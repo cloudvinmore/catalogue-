@@ -308,6 +308,8 @@ export type CatalogueCard = {
   availability?: string;
   /** Per-colour stock state across active variants (omitted when `'in_stock'`). */
   stockState?: StockSummary;
+  /** The colour code in the photo, when the product would open on another one (`?color=`). */
+  openColour?: string;
   /** "Added today", "Updated 2h ago": only for products changed in the last 7 days. */
   recency?: string;
   /** Anti-leak reference for this person and this product (`Ref · XXXXXX-YYYY`): every internal login except the owner, never the owner. */
@@ -321,10 +323,13 @@ export type CatalogueCard = {
  */
 export const CATALOGUE_SORTS = ['newest', 'updated', 'name', 'price-asc', 'price-desc'] as const;
 export type CatalogueSort = (typeof CATALOGUE_SORTS)[number];
+/** Under a brand's wordmark at the head of the catalogue. */
+export const BRAND_TAGLINE: Partial<Record<string, string>> = { WESTLA: 'Vividly modern', WONDERWOOD: 'Natural character' };
+
 export const SORT_LABEL: Record<CatalogueSort, string> = {
-  newest: 'New arrivals',
+  newest: 'Newest',
   updated: 'Recently updated',
-  name: 'A–Z',
+  name: 'Name: A to Z',
   'price-asc': 'Price: low to high',
   'price-desc': 'Price: high to low',
 };
@@ -483,6 +488,10 @@ export type SearchHit = {
   brand: Brand;
   thumbUrl: string | null;
   matchedVariant: string | null; // variant SKU when the hit came from a colour SKU/name
+  /** The unified search only: whether it can be had, in words ("Made to order", "Unavailable"). */
+  stock?: string;
+  /** The unified search only, and only for a viewer who is shown prices right now. */
+  price?: Price;
   /** Only when asked for (`/api/search?colours=1`, the claim picker): the product's active colours, price-free. */
   colours?: SearchColour[];
 };

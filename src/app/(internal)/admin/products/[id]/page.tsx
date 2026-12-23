@@ -7,7 +7,6 @@ import { loadEditExtras } from '@/lib/product-extras';
 import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
-import { PUBLISH_LABEL } from '@/lib/publish';
 import { outOfStockVariantIds } from '@/lib/specs';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { createClient } from '@/lib/supabase/server';
@@ -76,13 +75,13 @@ export default async function EditProductPage({
       <div>
         <PageBackLink href={backHref} label="Products" />
         <h1 className="page-title">
-          {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
+          {product.name} <span className="block font-sans text-sm font-normal tracking-normal text-muted">{product.sku_code}</span>
         </h1>
       </div>
       {product.publish_status !== 'PUBLISHED' ? (
-        <Alert>{PUBLISH_LABEL[product.publish_status]}: Graphics has this on their Pending list. It is not in the catalogue yet.</Alert>
+        <Alert>Waiting for a photo. It goes live in the catalogue once one is added.</Alert>
       ) : !product.is_active ? (
-        <Alert tone="error">Hidden from the catalogue and search. Use Restore to stock below to put it back on sale.</Alert>
+        <Alert tone="error">Hidden from the catalogue and search. Switch on “Visible in catalogue” at the end of this page to show it again.</Alert>
       ) : created === '1' ? (
         <Alert>
           Published to the catalogue.{' '}
@@ -91,39 +90,53 @@ export default async function EditProductPage({
           </Link>
         </Alert>
       ) : null}
-      <ProductQrCard
-        productName={product.name}
-        skuCode={product.sku_code}
-        brand={product.brand}
-        subBrand={product.sub_brand}
-        piecesPerSet={product.pieces_per_set}
-        variants={product.product_variants.map((v) => ({
-          id: v.id,
-          variant_sku: v.variant_sku,
-          color_name: v.color_name,
-          color_hex: v.color_hex,
-        }))}
-        justCreated={created === '1'}
+      <ProductForm
+        initial={initial}
+        categorySuggestions={categories}
+        signedUrls={signedUrls}
+        status={product.publish_status}
+        backHref={backHref}
+        extras={extras}
+        stock={
+          <AvailabilityCard
+            key={String(product.is_active)}
+            productId={product.id}
+            productName={product.name}
+            initial={initial.specs?.availability ?? ''}
+            initialOutOfStockVariantIds={outOfStockVariantIds(product.specs)}
+            variants={product.product_variants
+              .filter((v) => v.is_active)
+              .map((v) => ({
+                id: v.id,
+                variant_sku: v.variant_sku,
+                color_name: v.color_name,
+                color_hex: v.color_hex,
+                thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
+              }))}
+          />
+        }
+        tools={
+          <>
+            <ProductQrCard
+              productName={product.name}
+              skuCode={product.sku_code}
+              brand={product.brand}
+              subBrand={product.sub_brand}
+              piecesPerSet={product.pieces_per_set}
+              variants={product.product_variants.map((v) => ({
+                id: v.id,
+                variant_sku: v.variant_sku,
+                color_name: v.color_name,
+                color_hex: v.color_hex,
+              }))}
+              justCreated={created === '1'}
+            />
+            {product.publish_status === 'PUBLISHED' ? (
+              <ProductLifecycleCard productId={product.id} name={product.name} sku={product.sku_code} hidden={!product.is_active} backHref={backHref} />
+            ) : null}
+          </>
+        }
       />
-      <AvailabilityCard
-        productId={product.id}
-        productName={product.name}
-        initial={initial.specs?.availability ?? ''}
-        initialOutOfStockVariantIds={outOfStockVariantIds(product.specs)}
-        variants={product.product_variants
-          .filter((v) => v.is_active)
-          .map((v) => ({
-            id: v.id,
-            variant_sku: v.variant_sku,
-            color_name: v.color_name,
-            color_hex: v.color_hex,
-            thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
-          }))}
-      />
-      {product.publish_status === 'PUBLISHED' ? (
-        <ProductLifecycleCard productId={product.id} name={product.name} sku={product.sku_code} hidden={!product.is_active} backHref={backHref} />
-      ) : null}
-      <ProductForm key={String(product.is_active)} initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} extras={extras} />
     </div>
   );
 }
@@ -140,19 +153,9 @@ async function MediaEditor({ id, userId, backHref }: { id: string; userId: strin
       <div>
         <PageBackLink href={backHref} label="Products" />
         <h1 className="page-title">
-          {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
+          {product.name} <span className="block font-sans text-sm font-normal tracking-normal text-muted">{product.sku_code}</span>
         </h1>
       </div>
-      <p className="text-sm text-muted">Photos and colours save straight away. Prices, name and details change after a Manager approves your request.</p>
-      <UpdateRequest productId={product.id} categorySuggestions={categories} pending={pending} />
-      <ProductQrCard
-        productName={product.name}
-        skuCode={product.sku_code}
-        brand={product.brand}
-        subBrand={product.sub_brand}
-        piecesPerSet={product.pieces_per_set ?? 1}
-        variants={product.variants.filter((v) => v.is_active).map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex }))}
-      />
       <MediaForm
         productId={product.id}
         skuCode={product.sku_code}
@@ -163,6 +166,15 @@ async function MediaEditor({ id, userId, backHref }: { id: string; userId: strin
         categorySuggestions={categories}
         backHref={backHref}
         extras={extras}
+      />
+      <UpdateRequest productId={product.id} categorySuggestions={categories} pending={pending} />
+      <ProductQrCard
+        productName={product.name}
+        skuCode={product.sku_code}
+        brand={product.brand}
+        subBrand={product.sub_brand}
+        piecesPerSet={product.pieces_per_set ?? 1}
+        variants={product.variants.filter((v) => v.is_active).map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex }))}
       />
     </div>
   );

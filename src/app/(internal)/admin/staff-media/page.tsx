@@ -24,7 +24,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   const tabs = (
     <PillLinks
       variant="segmented"
-      label="Studio"
+      label="Photos of"
       layoutId="studio-tab"
       current={logos ? 'logos' : 'staff'}
       items={[
@@ -37,8 +37,8 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
     return (
       <div className="flex flex-col gap-5 pb-24 lg:pb-10">
         {back}
-        {tabs}
         <h1 className="page-title">Dealer logos</h1>
+        {tabs}
         {firms ? <DealerLogos firms={await withLogoUrls(firms)} /> : <Alert tone="error">Unable to load the dealer firms. Please try again.</Alert>}
       </div>
     );
@@ -58,8 +58,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   return (
     <div className="flex flex-col gap-5">
       {back}
-      {tabs}
-      <StaffMediaView staff={staff} managers={(managers ?? []) as ManagerOption[]} canRequest={canRequest} />
+      <StaffMediaView tabs={tabs} staff={staff} managers={(managers ?? []) as ManagerOption[]} canRequest={canRequest} />
     </div>
   );
 }

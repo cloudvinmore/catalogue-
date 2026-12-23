@@ -1,4 +1,4 @@
-import { Clock3 } from 'lucide-react';
+import { Ruler } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -10,21 +10,20 @@ import { cn } from '@/lib/utils';
  */
 export type SpecsAudience = 'staff' | 'dealer' | 'present';
 
-const BODY: Record<SpecsAudience, string> = {
-  staff: 'Detailed specifications are being updated. Contact the product team for exact measurements.',
-  dealer: 'Detailed specifications are being updated. Contact your INDFURN salesperson for exact measurements.',
+const ASK: Record<SpecsAudience, string | null> = {
+  staff: 'Ask the product team for exact sizes.',
+  dealer: 'Ask your INDFURN salesperson for exact sizes.',
   // Facing a customer: nothing about internal desks.
-  present: 'Detailed specifications for this piece are currently being updated.',
+  present: null,
 };
 
 export function SpecsUpdatingCard({ audience, className }: { audience: SpecsAudience; className?: string }) {
   return (
-    <div className={cn('flex items-start gap-3 rounded-panel border border-line bg-tint/55 p-4 sm:p-5', className)}>
-      <Clock3 className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-      <div className="min-w-0">
-        <h3 className="text-sm font-semibold text-ink">Product specifications are being updated</h3>
-        <p className="mt-1 max-w-[52ch] text-sm leading-relaxed text-ink-2">{BODY[audience]}</p>
-      </div>
-    </div>
+    <p className={cn('flex items-start gap-3 rounded-card border border-line bg-tint/55 px-4 py-3 text-sm text-ink-2', className)}>
+      <Ruler className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+      <span>
+        <span className="font-semibold text-ink">Measurements coming soon.</span> {ASK[audience]}
+      </span>
+    </p>
   );
 }

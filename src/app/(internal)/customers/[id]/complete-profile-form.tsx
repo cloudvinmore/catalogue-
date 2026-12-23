@@ -49,7 +49,8 @@ export function CompleteProfileForm({
   const [billing, setBilling] = useState('');
   const [shipSame, setShipSame] = useState(true);
   const [shipping, setShipping] = useState('');
-  const [salesman, setSalesman] = useState('');
+  // Whoever fills this in looks after the customer, unless they choose someone else.
+  const [salesman, setSalesman] = useState(() => (executives.some((x) => x.id === userId) ? userId : ''));
   const [error, setError] = useState<{ text: string; existingId?: string } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, startSave] = useTransition();
@@ -127,22 +128,22 @@ export function CompleteProfileForm({
       }));
       if (!res.ok) return setError({ text: res.error, existingId: res.existingId });
       draft.done();
-      showFlash('Profile completed. Their details now print on quotations and PIs.');
+      showFlash('Details saved. They now print on quotations.');
       router.refresh();
     });
   }
 
   return (
-    <section aria-label="Profile incomplete" className="rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:p-5">
+    <section aria-label="Details to add" className="rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
           <div>
-            <p className="font-semibold text-gold-ink">Profile incomplete</p>
-            <p className="text-sm text-ink-2">Saved from a quick entry.</p>
+            <p className="font-semibold text-gold-ink">{segment === 'B2B_REGISTERED' ? 'GST number missing' : 'Details to add'}</p>
+            <p className="text-sm text-ink-2">{isB2B(segment) ? 'Firm name, GST and address print on quotations.' : 'Their address prints on quotations.'}</p>
           </div>
         </div>
-        {open ? null : <Button onClick={() => setOpen(true)}>Complete profile</Button>}
+        {open ? null : <Button onClick={() => setOpen(true)}>Add details</Button>}
       </div>
 
       {open ? (
@@ -150,6 +151,7 @@ export function CompleteProfileForm({
           {draft.restored && draftNote ? (
             <DraftRestoredNote
               onDiscard={() => {
+                setDraftNote(false);
                 draft.discard();
                 setWhatsapp('');
                 setBusiness(initialBusiness);
@@ -159,7 +161,6 @@ export function CompleteProfileForm({
                 setShipping('');
                 setSalesman('');
               }}
-              onDismiss={() => setDraftNote(false)}
             />
           ) : null}
           <Field label="WhatsApp number" hint="Leave empty if it is the same as the mobile" error={fieldErrors.whatsapp_number || undefined}>
@@ -243,7 +244,7 @@ export function CompleteProfileForm({
           )}
           <Field label="Assigned salesperson" error={fieldErrors.assigned_salesman_id || undefined}>
             <Select value={salesman} onChange={(e) => setSalesman(e.target.value)}>
-              <option value="">None</option>
+              <option value="">No one yet</option>
               {executives.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.full_name}

@@ -3,13 +3,13 @@ import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 /** Home: unified top panel (greeting, search, today), actions, single-focus brand showcase, new arrivals. */
 export default function HomeLoading() {
   return (
-    <LoadingRegion label="Loading home" className="flex flex-col gap-4 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
+    <LoadingRegion label="Loading home" className="flex flex-col gap-3 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
       <div className="rounded-panel border border-line bg-surface shadow-contact">
         <div className="flex flex-col xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line">
-          <div className="px-5 py-3 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
+          <div className="px-5 py-2.5 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
             <Skeleton className="h-9 w-56 rounded-tag" />
           </div>
-          <div className="border-t border-line px-4 py-3 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
+          <div className="border-t border-line px-4 py-2.5 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
             <Skeleton className="h-12 w-full rounded-full" />
           </div>
         </div>
@@ -22,9 +22,9 @@ export default function HomeLoading() {
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <Skeleton className="h-[72px] rounded-card sm:h-14" />
-        <Skeleton className="h-[72px] rounded-card sm:h-14" />
-        <Skeleton className="h-[72px] rounded-card sm:h-14" />
+        <Skeleton className="h-16 rounded-card sm:h-14" />
+        <Skeleton className="h-16 rounded-card sm:h-14" />
+        <Skeleton className="h-16 rounded-card sm:h-14" />
       </div>
       <Skeleton className="h-[calc(3rem+56.25vw)] w-full rounded-gallery md:aspect-[5/2] md:h-auto md:max-h-[510px]" />
       <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-4">

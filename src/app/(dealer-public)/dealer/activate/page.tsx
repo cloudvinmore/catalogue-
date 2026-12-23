@@ -25,7 +25,7 @@ export default async function DealerActivatePage({ searchParams }: { searchParam
 
   // One tree for both states, so the flow keeps its place when the sign-in re-renders this page.
   return (
-    <DealerDoor wide bare eyebrow="Private partner access">
+    <DealerDoor wide bare title="Partner access">
       <ActivateFlow code={step ? step.code : typed} firm={step ? step.firm : ''} documentHash={agreementHash(step ? step.code : typed)} activated={activated} />
     </DealerDoor>
   );

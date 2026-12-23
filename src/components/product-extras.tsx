@@ -40,7 +40,7 @@ function MadeToOrder({ shades, priced }: { shades: MtoShade[]; priced: boolean }
           ))}
         </span>
         <span className="min-w-0 flex-1">
-          Made to order <span className="font-normal text-muted tabular-nums">· {shades.length === 1 ? '1 shade' : `${shades.length} shades`}</span>
+          Made to order <span className="font-normal text-muted tabular-nums">({shades.length === 1 ? '1 colour' : `${shades.length} colours`})</span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
       </button>

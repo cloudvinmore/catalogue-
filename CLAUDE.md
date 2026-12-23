@@ -620,3 +620,17 @@ Older notes above that say Start visit, Close visit, session or in session descr
 - **Page changes that did not appear**: with React 19.3 / Next 15.5 a same-page filter change (`?status=`, `?tab=`) could load and stay unshown until something else re-rendered (about 1 in 3 on `/orders` and `/customers` in a production build). `Nudge` in `components/nav-progress.tsx` makes a tiny transition update while `html[data-nav]` is loading. **Do not remove it without measuring again**; it makes no request.
 - **Back**: `PageBackLink throughProducts` reads **Home** when Home is the entry behind.
 - **Search fields**: the browser's own blue × is recoloured or hidden in `globals.css`.
+
+## Outside-audit upgrade (2026-12-23, no SQL, no new deps)
+Newer than the sections above: where they differ (metric strips, Workspace, B2C / B2B, stage names, the Team Home hero, `show=open` ranges, warehouse wording), this section is right.
+- **Bottom bars**: `TaskBar` (`components/ui/task-bar.tsx`) on every focused form, draft and product page; it marks itself with `data-task-bar`, and the dock and shortlist bar carry `DOCK_ASIDE`. A new focused screen uses it. `metric-strip.tsx` is deleted: counts go in `CountPills` (`components/list-tools.tsx`) or one sentence under the title.
+- **Shared controls**: `DateInput`, `DateRangeField`, `ScrollRail`, `pill-styles.ts`, `ListSearch` / `FilterTrigger`, `SignInDoor` (all four doors). Colours are ordered by `inColourOrder` everywhere.
+- **Pending** (`/pending`) opens on an overview in groups (`Needs your decision`, `Catalogue tidy-up`); each queue is `?tab=`. `PendingCounts.decisions` is the red number, `tidy` is never red (for Graphics it is their work). A new queue must be put in a group.
+- **Bell** (`BellState { due, unread }`): red = `due`, a dot = unread news.
+- **Operations counts come from ONE read**: `loadOpsWork(profile)` (`lib/ops/work.ts`, cached per request) feeds `/ops`, `/ops/jobs` and the Bell. `todo` counts only what the person must finish; planning, on-the-way and other teams' returns are listed beside it. **Never count Operations work anywhere else.** People without a duty are redirected from `/ops/jobs`.
+- **"Now with" on Operations** (`lib/ops/now-with.ts`) reads `complaint_tasks` with the person's own session, so a dispatcher sees only "Repair handled by Service". Do not fill that gap with the service role (rule 5): it needs a column in `ops_list_tasks`.
+- **Drivers**: dock Pickups / Scan / Settings, no product search, no More. `/pickup` keeps the camera closed for them until a tap or `?scan=1`. "Call the office" uses the desk number their own public card already carries (`lib/ops/office-phone.ts`).
+- **Digital Marketing** never receives a colleague's full mobile in the photo queue (`phoneEnds`, `keep_phone`): the server masks it, not the screen.
+- **Watermark**: the diagonal page mark is not drawn over a live camera (`/scan`, `/pickup`); everything else about tracing is unchanged. The Ref prints once per catalogue card.
+- **Settings**: Sign out is last for every role; Company & rules has three groups (Documents, Pricing, Dealers & returns); Home banners is only on the Admin hub. The Admin hub reads live counts by the same rules as the pages it links to, and no price.
+- **Edit product** order: photos, name, prices, stock, extras, details, search words, QR, then Visible in catalogue and Delete. The stock switch reads ON = In stock everywhere.

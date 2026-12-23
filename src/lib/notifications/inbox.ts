@@ -7,7 +7,8 @@ import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
 import { countBlockedSignInsToday } from '@/lib/device/owner-reads';
 import { istDay, formatDay } from '@/lib/ist-date';
 import { canOpen } from '@/lib/nav';
-import type { InboxAlert, InboxQueue } from '@/lib/notifications/shared';
+import type { BellState, InboxAlert, InboxQueue } from '@/lib/notifications/shared';
+import { loadOpsWork } from '@/lib/ops/work';
 import { getPendingCounts, sharedNumber } from '@/lib/pending';
 import { pendingSummary } from '@/lib/pending-shared';
 import { createClient } from '@/lib/supabase/server';
@@ -45,10 +46,15 @@ async function blockedSignIns() {
  * is listed twice, and add nothing to the badge while the dock carries that number.
  */
 export const staffQueues = cache(async (profile: SessionProfile): Promise<Queue[]> => {
+  if (isOpsStaff(profile)) {
+    // Only what this person must finish: the same count as their Home and task list. Alerts about other teams' steps are news.
+    const work = await loadOpsWork(profile).catch(() => null);
+    return work?.todo ? [{ key: 'tasks', label: work.todo === 1 ? '1 task to do' : `${work.todo} tasks to do`, detail: work.urgent ? `${work.urgent} urgent` : 'Open your task list', href: '/ops/jobs', count: work.todo, offDock: true }] : [];
+  }
   const tabs = pendingTabs(profile);
   // A salesperson's own dealer approvals (043) are on no dock tab: the Bell is the way in.
   const ownOnly = ownDealersOnly(profile);
-  const dockHasPending = tabs.length > 0 && !ownOnly && !isOpsStaff(profile);
+  const dockHasPending = tabs.length > 0 && !ownOnly;
   const [counts, complaints, blocked] = await Promise.all([
     tabs.length ? getPendingCounts(profile).catch(() => null) : null,
     can(profile, 'complaints') ? getComplaintCounts().catch(() => null) : null,
@@ -67,7 +73,7 @@ export const staffQueues = cache(async (profile: SessionProfile): Promise<Queue[
     if (count > 0) queues.push({ key: 'pending', label: 'Pending', detail: pendingSummary(rest).slice(0, 2).join(', '), href: '/pending', count, offDock: !dockHasPending });
   }
   if (complaintRows) {
-    queues.push({ key: 'complaints', label: 'Complaints', detail: 'Awaiting assessment or decision', href: '/complaints', count: complaintRows, offDock: !inPendingComplaints });
+    queues.push({ key: 'complaints', label: 'Complaints', detail: 'Waiting to be checked or approved', href: '/complaints', count: complaintRows, offDock: !inPendingComplaints });
   }
   if (dealers) {
     queues.push({ key: 'dealers', label: 'Dealer approvals', detail: ownOnly ? 'Awaiting your approval' : 'Awaiting approval', href: '/pending?tab=dealers', count: dealers, offDock: !dockHasPending });
@@ -75,8 +81,8 @@ export const staffQueues = cache(async (profile: SessionProfile): Promise<Queue[
   if (blocked?.count) {
     queues.push({
       key: 'blocked',
-      label: 'Blocked sign-ins today',
-      detail: blocked.mode === 'audit' ? 'Allowed: device lock is monitoring only' : 'Blocked by device lock',
+      label: blocked.mode === 'audit' ? 'Sign-ins from new devices today' : 'Blocked sign-ins today',
+      detail: blocked.mode === 'audit' ? 'Signed in anyway: the device lock is only watching' : 'Stopped by the device lock',
       href: '/admin/devices',
       count: blocked.count,
       offDock: true,
@@ -104,16 +110,16 @@ export async function dealerQueues(): Promise<Queue[]> {
 
 export const offDockTotal = (queues: Queue[]) => queues.reduce((n, q) => n + (q.offDock ? q.count : 0), 0);
 
-/** The staff badge: unread alerts plus what waits where the dock shows no number. */
-export async function staffBellCount(profile: SessionProfile): Promise<number> {
+/** The staff Bell: `due` (the red number) is what waits where the dock shows no number; `unread` alerts only light a calm dot. */
+export async function staffBellCount(profile: SessionProfile): Promise<BellState> {
   const [unread, queues] = await Promise.all([unreadAlerts(profile.id), staffQueues(profile).catch(() => [])]);
-  return unread + offDockTotal(queues);
+  return { due: offDockTotal(queues), unread };
 }
 
-/** The dealer badge: unread alerts plus pickup codes waiting to be shown. Never reads a code into the page. */
-export async function dealerBellCount(profileId: string): Promise<number> {
+/** The dealer Bell: pickup codes waiting to be shown, and unread alerts. Never reads a code into the page. */
+export async function dealerBellCount(profileId: string): Promise<BellState> {
   const [unread, pickups] = await Promise.all([unreadAlerts(profileId), dealerPickupTokens()]);
-  return unread + pickups.size;
+  return { due: pickups.size, unread };
 }
 
 const TIME = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });

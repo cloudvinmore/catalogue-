@@ -10,10 +10,10 @@ import { barcodeDataUrl, staffQrDataUrl } from '@/lib/qr/id-card';
  *   T50x50  thermal roll, one 50 × 50 mm label per page
  */
 export const STICKER_LAYOUTS = {
-  A4_24: { label: 'A4 sheet · 24 labels (70 × 37 mm)', kind: 'sheet', cols: 3, rows: 8, w: 70, h: 297 / 8 },
-  A4_40: { label: 'A4 sheet · 40 labels (52.5 × 30 mm)', kind: 'sheet', cols: 4, rows: 10, w: 52.5, h: 29.7 },
-  T50x25: { label: 'Thermal roll · 50 × 25 mm', kind: 'roll', cols: 1, rows: 1, w: 50, h: 25 },
-  T50x50: { label: 'Thermal roll · 50 × 50 mm', kind: 'roll', cols: 1, rows: 1, w: 50, h: 50 },
+  A4_24: { label: 'A4, 24 labels, 70 × 37 mm', kind: 'sheet', cols: 3, rows: 8, w: 70, h: 297 / 8 },
+  A4_40: { label: 'A4, 40 labels, 52.5 × 30 mm', kind: 'sheet', cols: 4, rows: 10, w: 52.5, h: 29.7 },
+  T50x25: { label: 'Label roll, 50 × 25 mm', kind: 'roll', cols: 1, rows: 1, w: 50, h: 25 },
+  T50x50: { label: 'Label roll, 50 × 50 mm', kind: 'roll', cols: 1, rows: 1, w: 50, h: 50 },
 } as const;
 export type StickerLayout = keyof typeof STICKER_LAYOUTS;
 

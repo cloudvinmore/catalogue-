@@ -1460,3 +1460,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Clicked through at 390 x 844 and 768 x 1024, screens checked at 375, 390, 768 and 1280px on a throwaway stand-in with made-up data (deleted afterwards; Cloud never touched).
 - [x] `npm run typecheck`, `npm run lint`, `npm run build`, `check-qa-fixes`, `check-loose-pieces`, `check-customer-paste`, `check-catalogue-access`, `check-framing`, `check-photo-edit`.
 - [ ] Not verified on Cloud or physical devices: real sessions, swiping on iPhone and Android, a product link on a real banner.
+
+## Outside-audit upgrade across all 13 roles (2026-12-23, zero SQL, zero new deps)
+Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outside-audit upgrade) and `DESIGN.md`.
+- [x] **Track 1, foundations**: one bottom bar on focused screens (dock steps aside), titles without entrance effects, one select, date field and scroll rail, quiet pills and trays, waiting buttons with readable contrast, stable colour order (in stock first), no edge stripes on ID and partner cards.
+- [x] **Track 2, sign-in doors**: one frame for all four, help behind a toggle, cross-links between staff, Operations and partner doors, nothing that names the owner door.
+- [x] **Track 3, showroom**: Home, search, Bell (red only for what needs an answer), More, catalogue header, Price: Retail / Dealer, product page with a two-column tablet layout.
+- [x] **Track 4, selling**: Customers and Follow-ups, Add customer, Quotations, the blocked draft fixed with Change colour and Add product, complaint stages in everyday words, Scan.
+- [x] **Track 5, consoles**: owner's morning summary, Pending in two groups, Your team, Staff, Products, Edit product, bulk sheet in three steps, Home banners, made-to-order colours, Staff photos, Dealers, Devices, QR stickers, Sales performance, Expo leads, Admin hub with live facts, Settings groups.
+- [x] **Track 6, marketing and Operations**: media work card, masked staff mobiles, one count for Home, Tasks and Bell (`loadOpsWork`), work first on Operations Home, driver screens with the camera closed until asked.
+- [ ] **Needs a decision**: a dispatcher cannot be told that a repair has moved on to Accounts. Their login may not read other teams' tasks, so the row says "Repair handled by Service" until the ticket closes. It needs one more field from `ops_list_tasks` (SQL).
+- [ ] Not verified on Cloud or physical devices: real sessions, camera and push on iPhone and Android.

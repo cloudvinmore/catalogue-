@@ -22,6 +22,8 @@ type HeroText = {
   headingAs?: 'h1' | 'h2';
   /** One quiet line under the picture at every size, in place of the collection name (staff Home: brand selector or lock note). */
   caption?: React.ReactNode;
+  /** The line sits above the picture instead of under it. */
+  captionAbove?: boolean;
 };
 
 type HeroProps = { view: BrandView; slides: HeroSlide[]; delayMs?: number; headroom?: number } & HeroText;
@@ -62,12 +64,13 @@ export function HomeHero(props: HeroProps) {
   return props.slides.length ? <HeroCarousel {...props} /> : <HeroPanel {...props} />;
 }
 
-function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', caption, ctaHref, ctaLabel }: HeroProps) {
+function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', caption, captionAbove, ctaHref, ctaLabel }: HeroProps) {
   const copy = BRAND_VIEW_HERO[view];
   const name = heroName(view, title);
   const wordmark = view === 'BOTH' && !title;
   return (
     <section aria-labelledby="hero-h" className="flex flex-col gap-1.5">
+      {caption && captionAbove ? <div className="flex min-h-11 items-center px-1">{caption}</div> : null}
       <div data-brand-theme={themeForView(view)} style={heroFrameVars(headroom) as React.CSSProperties} className={cn(STAGE, 'flex flex-col justify-end bg-primary p-6 text-on-primary md:p-10 xl:p-14')}>
         <Heading id="hero-h" className="flex flex-col gap-3">
           {!title && hasWordmark(view) ? (
@@ -91,7 +94,7 @@ function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', capti
         </Heading>
         <HeroLink href={ctaHref ?? catalogueHref(view)} label={ctaLabel ?? `Open the ${name} catalogue`} />
       </div>
-      {caption ? <div className="flex min-h-11 items-center px-1">{caption}</div> : null}
+      {caption && !captionAbove ? <div className="flex min-h-11 items-center px-1">{caption}</div> : null}
     </section>
   );
 }
@@ -104,7 +107,7 @@ function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', capti
  * - A drag never opens the link: the click that follows it is swallowed.
  * - One `<video>` at a time: the slide on screen, tab visible, not on data saver / mobile data, not with reduced motion.
  */
-function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', caption }: HeroProps) {
+function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', caption, captionAbove }: HeroProps) {
   // Signed links are kept while the files stay the same, so a later render never restarts a playing video.
   const mediaKey = [view, ...latest.map((s) => [s.url.split('?')[0], s.posterUrl?.split('?')[0], s.w, s.h, s.fx, s.fy, s.link?.href].join(' '))].join('|');
   const [held, setHeld] = useState({ key: mediaKey, slides: latest });
@@ -321,6 +324,29 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
   const hrefLabel = link?.label ?? ctaLabel ?? `Open the ${heroName(linkView, title)} catalogue`;
   const alt = (i: number) => `${title ?? BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`;
 
+  const line = (
+      <div className={cn('items-center justify-between gap-4 px-1', caption ? 'flex min-h-11' : 'contents md:flex md:min-h-11')}>
+        <Heading id="hero-h" translate="no" className={cn('sr-only', !caption && 'min-w-0 font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-lg md:leading-none')}>
+          {!title && hasWordmark(view) ? <BrandWordmark brand={view} height={view === 'WESTLA' ? '14px' : '18px'} /> : name}
+          {view === 'BOTH' && !title ? ' Collection' : null}
+        </Heading>
+        {caption ? <div className="min-w-0 flex-1">{caption}</div> : null}
+        {total > 1 ? (
+          <div role="group" aria-label="Slide controls" className="hidden shrink-0 items-center gap-2 [@media(min-width:1024px)_and_(hover:hover)_and_(pointer:fine)]:flex">
+            <button type="button" aria-label="Previous slide" onClick={() => goTo(current - 1)} className={SLIDE_BUTTON}>
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
+            <span className="min-w-12 text-center text-xs font-semibold text-ink-2 tabular-nums">
+              {current + 1} / {total}
+            </span>
+            <button type="button" aria-label="Next slide" onClick={() => goTo(current + 1)} className={SLIDE_BUTTON}>
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+          </div>
+        ) : null}
+      </div>
+  );
+
   return (
     <section
       ref={sectionRef}
@@ -334,6 +360,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
       }}
       className="flex flex-col gap-1.5"
     >
+      {captionAbove ? line : null}
       <div
         ref={stageRef}
         onPointerDown={onPointerDown}
@@ -442,26 +469,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
         ) : null}
       </div>
 
-      <div className={cn('items-center justify-between gap-4 px-1', caption ? 'flex min-h-11' : 'contents md:flex md:min-h-11')}>
-        <Heading id="hero-h" translate="no" className={cn('sr-only', !caption && 'min-w-0 font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-lg md:leading-none')}>
-          {!title && hasWordmark(view) ? <BrandWordmark brand={view} height={view === 'WESTLA' ? '14px' : '18px'} /> : name}
-          {view === 'BOTH' && !title ? ' Collection' : null}
-        </Heading>
-        {caption ? <div className="min-w-0 flex-1">{caption}</div> : null}
-        {total > 1 ? (
-          <div role="group" aria-label="Slide controls" className="hidden shrink-0 items-center gap-2 [@media(min-width:1024px)_and_(hover:hover)_and_(pointer:fine)]:flex">
-            <button type="button" aria-label="Previous slide" onClick={() => goTo(current - 1)} className={SLIDE_BUTTON}>
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
-            <span className="min-w-12 text-center text-xs font-semibold text-ink-2 tabular-nums">
-              {current + 1} / {total}
-            </span>
-            <button type="button" aria-label="Next slide" onClick={() => goTo(current + 1)} className={SLIDE_BUTTON}>
-              <ChevronRight className="size-4" aria-hidden />
-            </button>
-          </div>
-        ) : null}
-      </div>
+      {captionAbove ? null : line}
     </section>
   );
 }

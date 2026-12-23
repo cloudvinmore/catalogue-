@@ -6,7 +6,7 @@ import { staffDoorInstead } from '@/lib/auth/portal';
 import { readDeviceKey } from '@/lib/device/lock';
 import { sharedTabletState } from '@/lib/device/shared-tablet';
 import { safeNextPath } from '@/lib/utils';
-import { DoorFrame } from '@/components/door-frame';
+import { DoorCard, SignInDoor } from '@/components/sign-in-door';
 import { LockedNote } from '@/components/locked-note';
 import { DeviceBlockedNote } from '@/components/device-notes';
 import { parseExitReason } from '@/lib/idle';
@@ -29,23 +29,21 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
   if (profile) redirect(profile.role === 'super_admin' ? getPostSignInRoute(profile, next) : getHomeRouteForUser(profile));
 
   return (
-    <main className="relative flex min-h-dvh flex-col bg-paper">
-      <DoorFrame tone="brass" />
-      <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
-        <div className="mb-10 flex flex-col items-center gap-4 text-center">
-          <p className="door-in font-wordmark pl-[0.2em] text-[34px] leading-none md:text-[40px]">INDFURN</p>
-          <p className="door-in micro text-muted" style={{ '--d': '120ms' } as React.CSSProperties}>
-            Owner sign in
-          </p>
-        </div>
-        <LockedNote reason={parseExitReason(locked, expired)} />
-        {device === 'blocked' ? <DeviceBlockedNote owner /> : null}
-        <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
-          <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
-        </div>
-        {/* Installs the "INDFURN Owner" app (this page links the owner manifest): its icon opens this door, not the staff one. */}
-        <InstallAppButton label="Install Owner App" iosLabel="Add Owner App to Home Screen" className="mt-6" />
-      </div>
-    </main>
+    <SignInDoor
+      title="Owner sign in"
+      tone="brass"
+      notice={
+        <>
+          <LockedNote reason={parseExitReason(locked, expired)} />
+          {device === 'blocked' ? <DeviceBlockedNote owner /> : null}
+        </>
+      }
+      // Installs the owner's own app (this page links the owner manifest): its icon opens this door, not the staff one.
+      below={<InstallAppButton label="Install app" iosLabel="Add to Home Screen" className="mt-1" />}
+    >
+      <DoorCard>
+        <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
+      </DoorCard>
+    </SignInDoor>
   );
 }

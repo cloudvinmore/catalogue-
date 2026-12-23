@@ -248,7 +248,7 @@ export const VariantImages = memo(function VariantImages({
   return (
     <div className="flex min-w-0 flex-col gap-2" data-uploading={busy || undefined}>
       <div
-        className={cn('flex min-w-0 gap-2.5 overflow-x-auto rounded-card pt-0.5 pb-2', dragOver && 'bg-tint outline-2 outline-primary outline-dashed')}
+        className={cn('no-scrollbar flex min-w-0 gap-2.5 overflow-x-auto rounded-card pt-0.5 pb-2', dragOver && 'bg-tint outline-2 outline-primary outline-dashed')}
         onDragOver={(e) => {
           if (dragTile != null || !canAdd) return;
           e.preventDefault();

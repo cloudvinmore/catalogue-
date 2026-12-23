@@ -21,6 +21,8 @@ import { BannerProductLink } from './banner-product-link';
 import { compressToWebp } from '@/lib/images/compress';
 import { readVideo } from '@/lib/images/video-poster';
 import { getBrowserClient } from '@/lib/supabase/client';
+import { TRAY } from '@/components/ui/pill-styles';
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { cn } from '@/lib/utils';
 import { BANNER_ASPECTS } from '@/lib/images/photo-edit';
 import { removeHeroBannerSlide, reorderHeroBanners, replaceHeroBannerSlide, saveBannerDelay, saveHeroBanner, setBannerFocus, setBannerProduct } from './actions';
@@ -31,16 +33,16 @@ const PhotoStudio = dynamic(() => import('@/components/products/product-photo-ed
 
 const BUCKET = 'product-images';
 const TABS: { view: BrandView; label: string }[] = [
-  { view: 'BOTH', label: 'All / Home' },
+  { view: 'BOTH', label: 'Home' },
   { view: 'WESTLA', label: BRAND_VIEW_LABEL.WESTLA },
   { view: 'WONDERWOOD', label: BRAND_VIEW_LABEL.WONDERWOOD },
   { view: 'GENERAL', label: BRAND_VIEW_LABEL.GENERAL },
 ];
 const DELAY_PRESETS: { ms: number; label: string }[] = [
-  { ms: 3000, label: '3s' },
-  { ms: 4500, label: '4.5s' },
-  { ms: 6000, label: '6s' },
-  { ms: 8000, label: '8s' },
+  { ms: 4500, label: '4.5 seconds' },
+  { ms: 6000, label: '6 seconds (suggested)' },
+  { ms: 8000, label: '8 seconds' },
+  { ms: 3000, label: '3 seconds (quick)' },
 ];
 
 /** `url` is the image, or the video for a video slide (`posterUrl` = its still frame). */
@@ -351,7 +353,7 @@ export function BannerManager({
     return null;
   }
 
-  const speedLabel = DELAY_PRESETS.find((p) => p.ms === delayMs)?.label ?? `${(delayMs / 1000).toFixed(1)}s`;
+  const speedLabel = DELAY_PRESETS.find((p) => p.ms === delayMs)?.label ?? `${delayMs / 1000} seconds`;
   const dropProps = {
     onDragOver: (e: React.DragEvent) => {
       if (busy || full) return;
@@ -380,7 +382,7 @@ export function BannerManager({
           setConfirmingPath(null);
           requestAnimationFrame(() => document.getElementById(`banner-tab-${next}`)?.focus());
         }}
-        className="flex max-w-full gap-0.5 self-start overflow-x-auto rounded-full border border-line bg-surface p-0.5"
+        className={cn('no-scrollbar flex max-w-full gap-0.5 self-start overflow-x-auto', TRAY)}
       >
         {TABS.map((t) => (
           <button
@@ -398,7 +400,7 @@ export function BannerManager({
             translate="no"
             className={cn(
               'h-11 shrink-0 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-              view === t.view ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
+              view === t.view ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
             )}
           >
             {t.label}
@@ -408,7 +410,7 @@ export function BannerManager({
 
       <section id="banner-panel" role="tabpanel" aria-labelledby={`banner-tab-${view}`} className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5">
         {current ? (
-          <BannerPreview key={current.path} slide={current} name={view === 'BOTH' ? 'INDFURN' : label} index={selectedIndex} total={slides.length} onSave={saveFocus} />
+          <BannerPreview key={current.path} slide={current} index={selectedIndex} total={slides.length} onSave={saveFocus} />
         ) : (
           <p className="rounded-panel bg-tint px-4 py-6 text-center text-sm text-ink-2">
             {view === 'BOTH' ? 'No slides added. The VESLA and Wonderwud banners alternate instead.' : 'No slides added. The brand panel is shown instead.'}
@@ -419,7 +421,7 @@ export function BannerManager({
         {current ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
             {current.kind === 'video' ? (
-              <p className="text-[13px] text-muted">Videos keep the focal pin.</p>
+              <p className="text-[13px] text-muted">A video cannot be cropped. Move the pin instead.</p>
             ) : (
               <Button variant="outline" disabled={!!busy} onClick={() => void editSlide(current)}>
                 <Crop aria-hidden /> Edit photo
@@ -428,21 +430,21 @@ export function BannerManager({
             <div className="ml-auto flex items-center gap-1">
               <button
                 type="button"
-                aria-label={`Move slide ${selectedIndex + 1} left`}
+                aria-label={`Show slide ${selectedIndex + 1} earlier`}
                 disabled={!!busy || selectedIndex === 0}
                 onClick={() => void moveSlide(selectedIndex, -1)}
-                className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
+                className="press-sm inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:text-muted/60"
               >
-                <ArrowLeft className="size-4" aria-hidden />
+                <ArrowLeft className="size-4" aria-hidden /> Earlier
               </button>
               <button
                 type="button"
-                aria-label={`Move slide ${selectedIndex + 1} right`}
+                aria-label={`Show slide ${selectedIndex + 1} later`}
                 disabled={!!busy || selectedIndex === slides.length - 1}
                 onClick={() => void moveSlide(selectedIndex, 1)}
-                className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
+                className="press-sm inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:text-muted/60"
               >
-                <ArrowRight className="size-4" aria-hidden />
+                Later <ArrowRight className="size-4" aria-hidden />
               </button>
               <button
                 type="button"
@@ -455,7 +457,7 @@ export function BannerManager({
                 )}
               >
                 <Trash2 className="size-4" aria-hidden />
-                {confirmingPath === current.path ? 'Delete' : null}
+                {confirmingPath === current.path ? 'Tap again to delete' : 'Delete'}
               </button>
             </div>
           </div>
@@ -464,7 +466,7 @@ export function BannerManager({
         {current ? <BannerProductLink key={`link-${current.path}`} view={view} slide={current} disabled={!!busy} onLink={(sku) => linkProduct(current.path, sku)} /> : null}
 
         {/* Filmstrip: tap a slide to frame it; the last tile adds one (tap or drop). */}
-        <ul aria-label={`${label} slides`} className="-mx-1 flex snap-x scroll-px-1 gap-3 overflow-x-auto px-1 pt-1 pb-2">
+        <ScrollRail label={`${label} slides`} className="-mx-1 flex snap-x scroll-px-1 gap-3 px-1 pt-1 pb-2">
           {slides.map((slide, i) => {
             const shown = i === selectedIndex;
             return (
@@ -513,7 +515,7 @@ export function BannerManager({
               </button>
             </li>
           )}
-        </ul>
+        </ScrollRail>
         <input
           ref={input}
           type="file"
@@ -524,7 +526,7 @@ export function BannerManager({
           aria-label={`${label} photos or videos`}
           onChange={(e) => pickFiles(Array.from(e.target.files ?? []))}
         />
-        <p className="text-xs text-muted">{full ? `${MAX_HERO_SLIDES} slides is the limit. Delete one to add another.` : 'Photos open in the studio first. Videos: MP4 or WebM, 5 MB or less loads fastest.'}</p>
+        <p className="text-xs text-muted">{full ? `${MAX_HERO_SLIDES} slides is the limit. Delete one to add another.` : 'Photos open in the crop editor first. Videos: MP4 or WebM, best under 5 MB.'}</p>
         <p role={note && !note.ok ? 'alert' : 'status'} className={cn('text-xs font-medium empty:hidden', note?.ok ? 'text-ok' : 'text-danger')}>
           {note?.text}
         </p>
@@ -535,16 +537,17 @@ export function BannerManager({
         type="button"
         aria-haspopup="dialog"
         onClick={() => setSpeedOpen(true)}
-        className="press flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 text-left shadow-contact transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:outline-primary"
+        className="press flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left shadow-contact transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <Timer aria-hidden className="size-5 text-ink-2" />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium text-ink">Slide speed</span>
-          <span className="block text-[13px] text-muted">Every brand changes slide every {speedLabel}</span>
+          <span className="block text-[13px] text-muted">Each slide stays for {speedLabel.replace(/ \(.*/, '')}, on every banner</span>
         </span>
+        <span className="text-sm font-semibold text-primary">Change</span>
       </button>
       <FloatingDialog open={speedOpen} onClose={() => setSpeedOpen(false)} title="Slide speed" size="sm" busy={delayBusy} focusSelector={null}>
-        <div role="radiogroup" aria-label="Seconds per slide" className="grid grid-cols-2 gap-2">
+        <div role="radiogroup" aria-label="Seconds per slide" className="grid gap-2">
           {DELAY_PRESETS.map((p) => {
             const active = delayMs === p.ms;
             return (
@@ -557,7 +560,7 @@ export function BannerManager({
                 onClick={() => void selectDelay(p.ms)}
                 className={cn(
                   'press-sm h-12 rounded-field border text-sm font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60',
-                  active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink',
+                  active ? 'border-primary bg-primary/[0.07] text-ink ring-1 ring-primary ring-inset' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink',
                 )}
               >
                 {p.label}
@@ -571,7 +574,7 @@ export function BannerManager({
         <PhotoStudio
           files={studio.files}
           aspects={BANNER_ASPECTS}
-          title="Banner studio"
+          title="Crop editor"
           replaceNote="Replaces this slide"
           guides
           replacing={!!studio.replace}

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Camera, Crop, Loader2, Printer, Trash2 } from 'lucide-react';
+import { Camera, Crop, Loader2, Printer, Trash2 } from 'lucide-react';
 import { DialogActions, FloatingDialog, useFooterSlot } from '@/components/floating-dialog';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
@@ -39,7 +39,7 @@ export function StaffMediaSheet({
   const [saving, setSaving] = useState(false);
   const { slot, el } = useFooterSlot();
   const who = person ?? shown;
-  const note = who ? [who.employee_code, who.manager_name ? `Reports to ${who.manager_name}` : null].filter(Boolean).join(' · ') : undefined;
+  const note = who ? [who.employee_code, who.manager_name ? `Reports to ${who.manager_name}` : null].filter(Boolean).join(', ') : undefined;
   return (
     <FloatingDialog open={!!person} onClose={onClose} title={who?.full_name ?? 'Staff'} note={note} size="lg" focusSelector={null} busy={saving} footer={slot}>
       {shown ? <Editor key={shown.id} person={shown} onClose={onClose} onSaved={onSaved} onSavedAndNext={onSavedAndNext} hasNext={hasNext} confirm={confirm} footerEl={el} onBusyChange={setSaving} /> : null}
@@ -118,7 +118,7 @@ function Editor({
     const submitter = (event.nativeEvent as SubmitEvent | undefined)?.submitter as HTMLButtonElement | null;
     const goNext = submitter?.dataset?.next === '1' || (submitter?.dataset?.next !== '0' && nextAfterSave.current);
     nextAfterSave.current = false;
-    const values = { id: person.id, ...form, avatar_path: photo === null ? null : person.avatar_path };
+    const values = { id: person.id, ...form, ...(person.phoneEnds === undefined ? {} : { keep_phone: true }), avatar_path: photo === null ? null : person.avatar_path };
     const parsed = staffMediaSchema.safeParse(values);
     if (!parsed.success) {
       const next: Errors = {};
@@ -219,9 +219,13 @@ function Editor({
           <Input name="designation" autoComplete="off" value={form.designation} onChange={(e) => set({ designation: e.target.value })} />
         </Field>
         <EntityPicker value={form.organisation} code={person.employee_code} onChange={(organisation) => set({ organisation })} />
-        <Field label="Work phone (optional)" error={errors.phone}>
-          <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
-        </Field>
+        {person.phoneEnds === undefined ? (
+          <Field label="Work phone (optional)" error={errors.phone}>
+            <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+          </Field>
+        ) : (
+          <p className="text-sm text-muted">{person.phoneEnds ? `Work phone ending ${person.phoneEnds}. Their manager can change it.` : 'No work phone saved.'}</p>
+        )}
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
           <span>Show work phone on public ID card</span>
           <Switch checked={form.show_phone_on_card} aria-label="Show work phone on public ID card" disabled={saving} onCheckedChange={(on) => set({ show_phone_on_card: on })} />
@@ -229,6 +233,7 @@ function Editor({
 
       </form>
 
+      {person.phoneEnds === undefined ? (
       <section aria-label="Staff ID card" className="flex flex-col gap-3 border-t border-line pt-4">
         <h3 className="text-sm font-semibold">Staff ID card</h3>
         <CardPreview card={toCard({ ...cardOf(person), avatarUrl: src })} />
@@ -241,6 +246,7 @@ function Editor({
           {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Download card PDF
         </Button>
       </section>
+      ) : null}
 
       <PortraitCropper {...crop.cropperProps} />
 
@@ -264,7 +270,7 @@ function Editor({
                         nextAfterSave.current = false;
                       }}
                     >
-                      {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Confirm & Save'}
+                      {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Save'}
                     </Button>
                     {hasNext && onSavedAndNext ? (
                       <Button
@@ -277,8 +283,7 @@ function Editor({
                         }}
                       >
                         {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                        {saving ? 'Saving…' : 'Confirm & Next'}
-                        {!saving ? <ArrowRight className="size-4" aria-hidden /> : null}
+                        {saving ? 'Saving…' : 'Save and next'}
                       </Button>
                     ) : null}
                   </>

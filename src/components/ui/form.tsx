@@ -11,11 +11,11 @@ export function Input({ className, ...props }: React.ComponentProps<'input'>) {
 }
 
 export function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
-  return <textarea className={cn(control, 'min-h-20 py-2', className)} {...props} />;
+  return <textarea className={cn(control, 'field-sizing-content max-h-72 min-h-20 resize-none py-2', className)} {...props} />;
 }
 
 export function Select({ className, ...props }: React.ComponentProps<'select'>) {
-  return <select className={cn(control, 'h-11 pr-8', className)} {...props} />;
+  return <select className={cn(control, 'h-11 pr-10', className)} {...props} />;
 }
 
 export function Label({ className, ...props }: React.ComponentProps<'label'>) {
@@ -25,8 +25,8 @@ export function Label({ className, ...props }: React.ComponentProps<'label'>) {
 export function Checkbox({ className, label, ...props }: React.ComponentProps<'input'> & { label: React.ReactNode }) {
   return (
     <label className={cn('inline-flex cursor-pointer items-center gap-2 text-sm', className)}>
-      <input type="checkbox" className="size-[18px] accent-[var(--primary)]" {...props} />
-      <span>{label}</span>
+      <input type="checkbox" className="size-[18px] shrink-0 accent-[var(--primary)]" {...props} />
+      <span className="min-w-0">{label}</span>
     </label>
   );
 }

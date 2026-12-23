@@ -11,7 +11,7 @@ import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
-import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, dealerStageText, dealerStatusText, decisionTerms, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
+import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, dealerStageText, complaintStatusText, decisionTerms, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
@@ -53,13 +53,13 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       {c.status !== 'CLOSED' ? <LiveRefresh /> : null}
       <MarkRead entityId={c.id} />
-      <header className="reveal">
+      <header>
         <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title figures-title break-words" translate="no">
           <TicketNo no={c.token_no} />
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StatusPill status={c.status}>{dealerStatusText(c.status, c)}</StatusPill>
+          <StatusPill status={c.status}>{complaintStatusText(c.status, c)}</StatusPill>
           <p className="text-sm text-muted">Registered {complaintStamp(c.created_at)}</p>
         </div>
       </header>
@@ -113,7 +113,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
         photos={c.photos.map(file).filter((f): f is StoredFile => f !== null)}
         summary={
           <>
-            <span className="truncate font-semibold text-ink">{product?.name ?? c.product_text ?? 'No product named'}</span>
+            <span className="truncate font-semibold text-ink">{product?.name ?? c.product_text ?? 'Product not given'}</span>
             <span className="text-xs text-muted">
               {[`${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`, c.voice_path ? 'voice note' : null, complaintStamp(c.created_at)].filter(Boolean).join(' · ')}
             </span>

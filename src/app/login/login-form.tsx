@@ -74,7 +74,7 @@ export function LoginForm({ next }: { next: string }) {
     const value = normalizeEmployeeCode(raw);
     setLookupError(null);
     if (!EMPLOYEE_CODE_RE.test(value)) {
-      setLookupError('Enter your Staff ID, for example IN0000.');
+      setLookupError('Enter the Staff ID printed on your ID card.');
       return;
     }
     ask({ employee_code: value }, () => setLookupError(`No active account found for ${value}. Check the ID or contact your manager.`));
@@ -174,8 +174,8 @@ export function LoginForm({ next }: { next: string }) {
               <QrCode /> Scan ID card
             </Button>
           )}
-          <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or type it</span> <span className="h-px flex-1 bg-line" />
+          <div className="flex items-center gap-3 text-[13px] text-muted">
+            <span className="h-px flex-1 bg-line" /> or enter Staff ID <span className="h-px flex-1 bg-line" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="username">Staff ID</Label>
@@ -186,20 +186,20 @@ export function LoginForm({ next }: { next: string }) {
               autoComplete="username"
               autoCapitalize="characters"
               spellCheck={false}
-              placeholder="IN0000"
+              placeholder="As shown on your ID card"
               value={code}
               onChange={onIdChange}
               aria-invalid={lookupError ? true : undefined}
               aria-describedby={lookupError ? 'username-error' : undefined}
-              className="h-12 text-base tracking-wide uppercase tabular-nums"
+              className="h-12 text-base tracking-wide uppercase tabular-nums placeholder:tracking-normal placeholder:normal-case"
             />
             {lookupError ? (
-              <p id="username-error" role="alert" className="text-xs font-medium text-danger">
+              <p id="username-error" role="alert" className="text-[13px] font-medium text-danger">
                 {lookupError}
               </p>
             ) : null}
           </div>
-          <Button type="submit" variant="outline" size="lg" disabled={looking || !code.trim()}>
+          <Button type="submit" variant="outline" size="lg" className="disabled:border-transparent disabled:bg-soft" disabled={looking || !code.trim()}>
             {looking ? <Loader2 className="animate-spin" /> : null} Continue
           </Button>
         </form>
@@ -247,8 +247,8 @@ export function LoginForm({ next }: { next: string }) {
       {bioError ? <Alert tone="error">{bioError}</Alert> : null}
 
       {canUnlock ? (
-        <div className="flex items-center gap-3">
-          <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or</span> <span className="h-px flex-1 bg-line" />
+        <div className="flex items-center gap-3 text-[13px] text-muted">
+          <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
         </div>
       ) : null}
 
@@ -275,7 +275,7 @@ export function LoginForm({ next }: { next: string }) {
             className="h-12 text-base"
           />
           {passwordError ? (
-            <p id="password-error" role="alert" className="text-xs font-medium text-danger">
+            <p id="password-error" role="alert" className="text-[13px] font-medium text-danger">
               {passwordError}
             </p>
           ) : null}

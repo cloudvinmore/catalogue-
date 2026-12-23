@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/app-link';
-import { ImageOff, ListChecks, Palette, Pencil } from 'lucide-react';
+import { ImageOff, ListChecks, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
@@ -13,29 +13,30 @@ import { SendLookbook } from '@/components/send-lookbook';
 import { ShortlistToggle, useShortlist } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail, type ShortlistItem } from '@/lib/catalogue-shared';
-import { formatINR, gstBasisLabel } from '@/lib/money';
+import { formatINR } from '@/lib/money';
+import { isOutOfStock } from '@/lib/specs';
 import { revealGallery } from '@/lib/reveal-gallery';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
+import { PINNED_ON_PHONE } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
 /** Most colours that wrap as a plain row of swatches; one more and a phone gets a single sideways-scrolling row instead. */
 const SWATCH_ROW_MAX = 6;
 
 /**
- * The photo frame is square at the column's full width, and on a phone at most 44% of the screen's height (never under 15rem), so
- * the colour picker below it stays on the first screen. `w-full` is what keeps it full width: with `width: auto` the browser
+ * The photo frame is square at the column's full width, and on a phone at most 52% of the visible height (never under 15rem), so
+ * the name, price and colours below it stay on the first screen and a square photo fills it edge to edge. `w-full` is what keeps it full width: with `width: auto` the browser
  * carries the height cap over to the width and shrinks the frame instead. The whole photo shows (`object-contain`).
  */
-const STAGE_PHONE = 'aspect-square w-full max-h-[max(36svh,15rem)] md:max-h-none';
+const STAGE_PHONE = 'aspect-square w-full max-h-[max(52svh,15rem)] md:max-h-none';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
 type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
 
-/** A row of actions pinned above the dock on phones and drawn in the page from 768px. */
-export const PINNED_ACTIONS =
-  'max-md:fixed max-md:inset-x-3 max-md:w-auto max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] max-md:z-20 max-md:rounded-panel max-md:border max-md:border-line max-md:bg-surface max-md:p-2 max-md:shadow-float flex w-full flex-wrap items-center gap-2 md:gap-2.5';
+/** The product's actions: the one bar on the bottom edge of a phone (the dock steps aside), drawn in the page from 768px. */
+export const PINNED_ACTIONS = `${PINNED_ON_PHONE} flex w-full flex-wrap items-center gap-2 md:gap-2.5`;
 
 type Props = {
   product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'gst_rate' | 'pieces_per_set'> & { variants: ShowcaseVariant[] };
@@ -49,6 +50,8 @@ type Props = {
   outOfStock?: boolean;
   /** Individual variant UUIDs marked out of stock (`specs.out_of_stock_variants`). */
   outOfStockVariantIds?: readonly string[];
+  /** `specs.availability` as stored ("Ready stock", "Made to order"…): said beside the colour name. */
+  availability?: string;
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
   actions?: ReactNode;
   /** Drawn over the full-screen photos (the dealer watermark and reference): a modal dialog sits above anything on the page. */
@@ -77,7 +80,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  *
- * Phones (< md): the colour picker sits right under the photo, so a tap swaps the picture where it was tapped. The URL follows with
+ * Phones (< md): the colour picker sits under the name and price, all on the first screen with the photo. The URL follows with
  * `replaceState` (one history entry however many colours are tried, so one Back leaves the page). When the photo has been scrolled
  * out from under the top bar, `revealGallery` brings it back; when it is already whole the page does not move. From `md` the
  * photo column is sticky and the picker keeps its place in the details column.
@@ -90,6 +93,7 @@ export function ProductShowcase({
   presenting = false,
   outOfStock = false,
   outOfStockVariantIds = [],
+  availability,
   actions,
   overlay,
   photoTag,
@@ -118,6 +122,8 @@ export function ProductShowcase({
   const active: ShowcaseVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
   const activeOos = allColoursOos || isVariantOos(active);
+  // What decides the sale, in words beside the colour: can it be had, and how.
+  const stockWord = activeOos ? 'Unavailable' : availability ? (isOutOfStock(availability) ? 'In stock' : availability) : null;
 
   // Seven or more colours would wrap to a second row of swatches under the photo on a phone: they scroll sideways instead.
   const swatchRail = product.variants.length > SWATCH_ROW_MAX;
@@ -146,7 +152,7 @@ export function ProductShowcase({
 
   return (
     <div className="flex flex-col gap-7">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] md:gap-8 lg:gap-10 xl:gap-14">
         <div ref={galleryRef} className="md:sticky md:top-20 md:self-start">
           {/* popLayout lifts the outgoing colour out of the flow, so the two galleries overlap and crossfade instead of flashing. */}
           <AnimatePresence initial={false} mode="popLayout">
@@ -171,33 +177,40 @@ export function ProductShowcase({
           </AnimatePresence>
         </div>
 
-        {/* Phones: colour picker first (right under the photo), then name, price, actions. `order` only moves what is drawn: the reading and tab order stay name, price, colour. From md the order is the markup's. */}
+        {/* One order at every size: name, price, then the colour with whether it can be had. */}
         <div className="flex flex-col gap-4 md:gap-6 md:pt-1">
-          <div className="order-2 flex flex-col-reverse gap-1.5 md:order-1 md:flex-col md:gap-2.5">
+          <div className="flex flex-col gap-1.5 md:gap-2.5">
             <p className="text-[13px] font-medium text-muted tabular-nums">
               <span translate="no">{formatBrandLabel(product.brand)}</span>
               {presenting ? null : (
                 <>
-                  {' · Code '}
-                  <span translate="no">{sku}</span>
+                  <span aria-hidden className="mx-2 inline-block h-3 w-px bg-line-strong align-[-1px]" />
+                  Code{' '}
+                  <span className="text-ink-2" translate="no">
+                    {sku}
+                  </span>
                 </>
               )}
             </p>
             <h1 className="font-display text-[1.75rem] leading-[1.1] text-ink sm:text-4xl sm:leading-[1.1] lg:text-[40px]">{product.name}</h1>
           </div>
 
-          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} className="order-3 md:order-2" /> : null}
+          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
           {product.variants.length > 0 ? (
-            <div className="order-1 flex flex-col gap-2 md:order-3 md:gap-3">
+            <div className="flex flex-col gap-2 md:gap-3">
               {/* The one place that says a colour is unavailable, beside its name. The photo stays clear and the swatches never move. */}
-              <p aria-live="polite" className="flex min-w-0 items-center gap-2 text-sm text-muted">
-                <Palette className="size-4 shrink-0" aria-hidden />
-                <span className="shrink-0">Colour</span>
+              <p aria-live="polite" className="flex min-w-0 items-baseline gap-1.5 text-[15px]">
+                <span className="sr-only">Colour</span>
                 <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
                   {active?.color_name}
                 </span>
-                {activeOos ? <span className="shrink-0 text-ink-2">Currently unavailable</span> : null}
+                {stockWord ? (
+                  <span className={cn('shrink-0', activeOos ? 'font-medium text-danger' : 'text-ink-2')}>
+                    <span aria-hidden>· </span>
+                    {stockWord}
+                  </span>
+                ) : null}
               </p>
               {/* Rounded-square finish samples in their true unblurred colour; unavailable swatches carry a crisp diagonal slash. */}
               <div
@@ -243,12 +256,12 @@ export function ProductShowcase({
           ) : null}
 
           {product.pieces_per_set > 1 ? (
-            <p className="order-4 text-sm text-muted">
+            <p className="text-sm text-muted">
               Sold as a set of <span className="font-semibold text-ink tabular-nums">{product.pieces_per_set}</span>
             </p>
           ) : null}
 
-          <div className="order-5 flex flex-wrap gap-2.5 empty:hidden">
+          <div className="flex flex-wrap gap-2.5 empty:hidden">
             {actions !== undefined ? (
               actions
             ) : (
@@ -277,9 +290,9 @@ export function ProductShowcase({
             )}
           </div>
 
-          {details ? <div className="order-6 empty:hidden">{details}</div> : null}
+          {details ? <div className="empty:hidden">{details}</div> : null}
 
-          <p className="order-7 text-[13px] text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
+          <p className="text-[13px] text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
         </div>
       </div>
 
@@ -297,7 +310,7 @@ function ProductActions({ item, quote }: { item: ShortlistItem; quote: ReactNode
   const listed = list.has(item.id);
   return (
     <>
-      <div data-product-bar className={PINNED_ACTIONS}>
+      <div data-task-bar="phone" className={PINNED_ACTIONS}>
         <SendLookbook key={item.id} productIds={[item.id]} customerName={null} label="Share" short iconOnPhone={Boolean(quote)} className="shrink-0" />
         {/* A phone with a customer in session keeps its one row for Add to quotation: the shortlist is an icon there. */}
         <ShortlistToggle variant="button" item={item} iconOnPhone={Boolean(quote)} className={cn(quote ? 'max-md:w-12 max-md:px-0' : 'min-w-0 px-3 max-md:flex-1', 'md:px-6', listed && 'max-md:hidden')} />
@@ -333,27 +346,23 @@ function PriceBlock({ price, gstRate, note, staffRef, className }: { price: Pric
   return (
     <div className={cn('tick-in border-y border-line py-3 md:py-4', className)}>
       {price.dp != null ? (
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.dp)}</p>
-          <p className="text-sm text-muted tabular-nums">
-            MRP <span className="line-through">{rupees(price.mrp)}</span>
+        <div className="flex flex-col gap-1.5">
+          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px] font-medium text-ink-2">
+            <span className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.dp)}</span>
+            Dealer price{gstRate != null ? `, GST ${gstRate}% extra` : ''}
           </p>
+          <p className="text-[13px] text-muted tabular-nums">Retail price (MRP) {rupees(price.mrp)}, GST included</p>
         </div>
       ) : (
-        <div className="flex items-baseline gap-2">
-          <p className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.mrp)}</p>
-          <span className="text-[13px] font-medium text-muted">MRP</span>
-        </div>
+        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px] font-medium text-ink-2">
+          <span className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.mrp)}</span>
+          Retail price (MRP), GST included
+        </p>
       )}
-      {/* Dealer price is quoted before tax; MRP has the GST inside it. The reference sits on the same line, so a crop of the price carries it. */}
-      {gstRate != null || staffRef ? (
-        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-[13px] text-muted tabular-nums">
-          {gstRate != null ? <span>{gstBasisLabel(price.dp == null, gstRate)}</span> : null}
-          {staffRef ? (
-            <span className="text-xs font-medium" translate="no">
-              Ref · {staffRef}
-            </span>
-          ) : null}
+      {/* Close under the figure, so a photo of the price carries it. Quiet: it is not the product code. */}
+      {staffRef ? (
+        <p className="mt-1.5 text-[11px] leading-none text-muted tabular-nums" translate="no">
+          Ref {staffRef}
         </p>
       ) : null}
     </div>

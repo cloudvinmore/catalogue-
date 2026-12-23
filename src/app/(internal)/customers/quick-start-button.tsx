@@ -3,7 +3,7 @@
 import { OFFLINE_ERROR } from '@/lib/net-action';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ export function QuickStartButton({
   next,
   brand,
   quote = false,
+  quoteLabel,
   variant = 'default',
   className,
 }: {
@@ -35,13 +36,15 @@ export function QuickStartButton({
   /** Their usual catalogue, when the server cannot read it until the visit exists. */
   brand?: SessionBrand;
   quote?: boolean;
+  /** "Add product" on a draft they already have. */
+  quoteLabel?: string;
   variant?: 'default' | 'outline';
   className?: string;
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
-  const label = quote ? 'New quotation' : 'Attend';
+  const label = quote ? (quoteLabel ?? 'New quotation') : 'Attend';
 
   function begin() {
     start(async () => {
@@ -49,7 +52,7 @@ export function QuickStartButton({
       setConfirming(false);
       if (!res.ok) return showFlash(res.error);
       if (attendingName) clearShortlist();
-      showFlash(quote ? `Now attending ${name}. Add products to begin.` : `Now attending ${name}`);
+      showFlash(quote ? `Now attending ${name}. Add products to the quotation.` : `Now attending ${name}`);
       router.push(res.data.redirect);
     });
   }
@@ -61,10 +64,10 @@ export function QuickStartButton({
         variant={variant}
         className={cn('relative z-10 px-4', className)}
         disabled={pending}
-        aria-label={quote ? `New quotation for ${name}` : `Attend ${name}`}
+        aria-label={`${label} ${quote ? 'for ' : ''}${name}`}
         onClick={() => (attendingName ? setConfirming(true) : begin())}
       >
-        {pending && !confirming ? <Loader2 className="animate-spin" aria-hidden /> : null}
+        {pending && !confirming ? <Loader2 className="animate-spin" aria-hidden /> : quoteLabel ? <Plus aria-hidden /> : null}
         {label}
       </Button>
       {attendingName ? (

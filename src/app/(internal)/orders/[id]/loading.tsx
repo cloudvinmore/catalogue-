@@ -12,7 +12,7 @@ export default function OrderLoading() {
         </div>
         <Skeleton className="h-7 w-24 rounded-full" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
           {Array.from({ length: 3 }, (_, i) => (
             <div key={i} className="flex gap-4 p-4 sm:p-5">

@@ -1,4 +1,4 @@
-import { SEGMENT_LABEL, SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
+import { CUSTOMER_TYPE_LABEL, SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
 import { cn } from '@/lib/utils';
 
@@ -23,7 +23,13 @@ export function HealthBadge({ status, className }: { status: HealthStatus; class
 export function SegmentBadge({ segment, short = false, label, className }: { segment: Segment; short?: boolean; /** Overrides the standard wording. */ label?: string; className?: string }) {
   return (
     <span className={cn('inline-flex items-center rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-ink', className)}>
-      {label ?? (short ? SEGMENT_SHORT[segment] : SEGMENT_LABEL[segment])}
+      {label ?? (short ? SEGMENT_SHORT[segment] : CUSTOMER_TYPE_LABEL[segment === 'RETAIL' ? 'retail' : segment === 'ARCHITECT_DESIGNER' ? 'architect' : 'dealer'])}
     </span>
   );
+}
+
+/** What is still to be asked for: the GST number of a dealer registered for GST, else the rest of a quick entry. */
+export function MissingBadge({ gstMissing, complete, className }: { gstMissing: boolean; complete: boolean; className?: string }) {
+  if (!gstMissing && complete) return null;
+  return <span className={cn('inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-gold-ink', className)}>{gstMissing ? 'GST number missing' : 'Details to add'}</span>;
 }

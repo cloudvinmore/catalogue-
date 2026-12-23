@@ -1,73 +1,66 @@
 import Link from '@/components/app-link';
-import { brandDot } from '@/components/ui/badge';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { DailyPulseData } from '@/lib/pulse';
 import { cn } from '@/lib/utils';
 
-export function DailyPulseStrip({ pulse }: { pulse: DailyPulseData }) {
+/** Fewer quotations than this say nothing about what customers want. */
+const ENOUGH_QUOTES = 3;
+
+/**
+ * The day for whoever runs a team. Nothing yet = one calm line, never a row of zeros; only channels that had a visit are named, and
+ * "Most requested" waits until there are a few quotations to compare. The owner reads visits in the morning summary above.
+ */
+export function DailyPulseStrip({ pulse, owner }: { pulse: DailyPulseData; owner: boolean }) {
   const v = pulse.visitsToday;
   const channels = [
-    { label: 'Showroom', value: v.showroom },
-    { label: 'Phone', value: v.phone },
-    { label: 'Expo', value: v.expo },
-    { label: 'Field', value: v.field },
-  ];
+    { label: 'showroom', value: v.showroom },
+    { label: 'phone', value: v.phone },
+    { label: 'expo', value: v.expo },
+    { label: 'site', value: v.field },
+  ].filter((c) => c.value > 0);
+  const quoted = pulse.topProducts.filter((p) => p.quoteHits > 0);
+  const top = quoted.reduce((n, p) => n + p.quoteHits, 0) >= ENOUGH_QUOTES ? quoted : [];
+  if (owner && !top.length) return null;
 
   return (
     <section aria-labelledby="pulse-h" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="pulse-h" className="text-lg font-bold tracking-[-0.02em] text-ink">
-          Daily overview
-        </h2>
-        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-muted">
-          {pulse.scope === 'all' ? 'All teams' : 'Your team'}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {/* 1. Today's visits */}
-        <article className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-          <h3 className="micro text-muted">Visits today</h3>
-          <p className="text-4xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{v.total}</p>
-          <dl className="grid grid-cols-2 gap-1.5 border-t border-line pt-2.5 text-xs tabular-nums">
-            {channels.map((c) => (
-              <div key={c.label} className="flex items-center justify-between gap-2 rounded-tag bg-paper px-2 py-1">
-                <dt className="text-muted">{c.label}</dt>
-                <dd className="text-sm font-bold text-ink">{c.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </article>
-
-        {/* 2. Top 5 most active / quoted products this week */}
-        <article className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-4">
-          <h3 className="micro text-muted">Most requested this week</h3>
-          {pulse.topProducts.length === 0 ? (
-            <p className="my-auto text-sm text-muted">No activity this week</p>
-          ) : (
-            <ul className="divide-y divide-line text-xs">
-              {pulse.topProducts.map((p) => (
-                <li key={p.id} className="py-2 first:pt-0 last:pb-0">
-                  <Link href={`/products/${p.id}`} className="group flex items-center justify-between gap-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-start gap-1.5 text-[13px] font-semibold text-ink group-hover:text-primary group-hover:underline">
-                        <span className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', brandDot[p.brand])} aria-hidden />
-                        <span className="line-clamp-2 min-w-0 break-words">{p.name}</span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted tabular-nums" translate="no">
-                        {formatBrandLabel(p.brand)} · {p.skuCode}
-                      </span>
+      <h2 id="pulse-h" className="font-display text-2xl leading-[1.1] text-ink">
+        {owner ? 'This week' : 'Your team today'}
+      </h2>
+      <div className={cn('grid grid-cols-1 gap-3', !owner && top.length > 0 && 'md:grid-cols-2')}>
+        {owner ? null : (
+          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 self-start rounded-card border border-line bg-surface px-5 py-4 text-[15px] text-ink-2">
+            {v.total ? (
+              <>
+                <span className="text-2xl leading-none font-semibold tracking-[-0.02em] text-ink tabular-nums">{v.total}</span>
+                {v.total === 1 ? 'visit' : 'visits'}
+                {channels.length ? <span className="text-sm text-muted tabular-nums">{channels.map((c) => `${c.value} ${c.label}`).join(', ')}</span> : null}
+              </>
+            ) : (
+              'No visits yet today'
+            )}
+          </p>
+        )}
+        {top.length ? (
+          <article className="rounded-card border border-line bg-surface px-5 py-4">
+            <h3 className="text-[15px] font-semibold text-ink">Most quoted this week</h3>
+            <ul className="mt-1 divide-y divide-line">
+              {top.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/products/${p.id}`} className="group flex min-h-11 items-center justify-between gap-3 py-2">
+                    <span className="min-w-0">
+                      <span className="line-clamp-2 text-sm font-medium break-words text-ink group-hover:underline group-hover:underline-offset-4">{p.name}</span>
+                      <span className="block text-[13px] text-muted">{formatBrandLabel(p.brand)}</span>
                     </span>
-                    <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-xs font-medium text-ink-2 tabular-nums">
-                      <span className="text-[13px] font-bold text-ink">{p.quoteHits > 0 ? p.quoteHits : p.visitHits}</span>{' '}
-                      {p.quoteHits > 0 ? 'quoted' : 'viewed'}
+                    <span className="shrink-0 text-sm text-ink-2 tabular-nums">
+                      {p.quoteHits} {p.quoteHits === 1 ? 'time' : 'times'}
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          )}
-        </article>
+          </article>
+        ) : null}
       </div>
     </section>
   );

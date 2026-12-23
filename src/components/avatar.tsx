@@ -6,7 +6,7 @@ export function Avatar({ name, src, className }: { name: string; src: string | n
   return src ? (
     <img src={src} alt="" width={96} height={96} className={cn(shape, 'object-cover')} />
   ) : (
-    <span aria-hidden className={cn(shape, 'flex items-center justify-center bg-primary text-xs font-semibold text-on-primary')}>
+    <span aria-hidden className={cn(shape, 'flex items-center justify-center bg-ink text-xs font-semibold text-surface')}>
       {initialsOf(name)}
     </span>
   );

@@ -3,7 +3,7 @@ import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { canAccess } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import type { SessionProfile } from '@/lib/types';
-import { getComplaintCounts } from '@/lib/complaints/queue';
+import { countOpenComplaints } from '@/lib/complaints/queue';
 import { countDueFollowups } from '@/lib/followups';
 import { canOpen } from '@/lib/nav';
 import { countDraftOrders } from '@/lib/orders';
@@ -28,12 +28,12 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
   const [followups, drafts, complaints] = await Promise.all([
     show.followups ? countDueFollowups() : null,
     show.drafts ? countDraftOrders() : null,
-    show.complaints ? getComplaintCounts().then((c) => c.to_inspect + c.to_decide + c.to_close) : null,
+    show.complaints ? countOpenComplaints() : null,
   ]);
   const cells = [
-    ...(show.followups ? [{ href: '/customers?tab=followups', label: 'Follow-ups', shortLabel: 'Follow-ups', count: followups, lead: true }] : []),
-    ...(show.drafts ? [{ href: '/orders?status=draft&all=1', label: 'Draft quotations', shortLabel: 'Drafts', count: drafts, lead: false }] : []),
-    ...(show.complaints ? [{ href: '/complaints', label: 'Complaints', shortLabel: 'Complaints', count: complaints, lead: false }] : []),
+    ...(show.followups ? [{ href: '/customers?tab=followups', label: followups === 1 ? 'Follow-up due' : 'Follow-ups due', shortLabel: followups === 1 ? 'Follow-up' : 'Follow-ups', count: followups, lead: true }] : []),
+    ...(show.drafts ? [{ href: '/orders?status=draft&all=1', label: drafts === 1 ? 'Draft quotation' : 'Draft quotations', shortLabel: drafts === 1 ? 'Draft' : 'Drafts', count: drafts, lead: false }] : []),
+    ...(show.complaints ? [{ href: '/complaints', label: complaints === 1 ? 'Open complaint' : 'Open complaints', shortLabel: complaints === 1 ? 'Complaint' : 'Complaints', count: complaints, lead: false }] : []),
   ];
 
   return (
@@ -51,14 +51,14 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
             key={c.href}
             href={c.href}
             className={cn(
-              'flex min-h-[68px] min-w-0 basis-0 flex-col justify-center gap-1 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:flex-row sm:items-baseline sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
-              c.lead ? 'grow-[1.2] sm:grow-[1.15]' : 'grow',
+              'flex min-h-12 min-w-0 basis-0 items-baseline justify-center gap-1.5 px-2 py-3 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
+              c.lead ? 'grow-[1.1]' : 'grow',
             )}
           >
             <span
               className={cn(
                 'leading-none tabular-nums',
-                'text-2xl tracking-[-0.02em]',
+                'text-xl tracking-[-0.02em] sm:text-2xl',
                 quiet ? 'font-medium text-muted' : 'font-semibold text-ink',
               )}
             >

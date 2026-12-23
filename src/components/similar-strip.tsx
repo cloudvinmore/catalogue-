@@ -1,3 +1,4 @@
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const ROW = '-mx-4 flex gap-4 overflow-x-auto px-4 pt-2 pb-3 md:-mx-8 md:px-8 lg:-mx-2 lg:px-2';
@@ -12,14 +13,14 @@ export function SimilarStrip({ items }: { items: { id: string; card: React.React
       <h2 id="similar-h" className={HEADING}>
         Similar products
       </h2>
-      {/* It scrolls inside itself; the vertical padding leaves room for a card's hover lift. A mouse keeps its scrollbar. */}
-      <ul className={`${ROW} snap-x snap-mandatory scroll-px-4 pointer-coarse:no-scrollbar md:scroll-px-8 lg:scroll-px-2`}>
+      {/* It scrolls inside itself; the vertical padding leaves room for a card's hover lift. */}
+      <ScrollRail className={`${ROW} snap-x snap-mandatory scroll-px-4 md:scroll-px-8 lg:scroll-px-2`}>
         {items.map((item, i) => (
           <li key={item.id} className={`stagger-in ${ITEM}`} style={{ '--i': i } as React.CSSProperties}>
             {item.card}
           </li>
         ))}
-      </ul>
+      </ScrollRail>
     </section>
   );
 }

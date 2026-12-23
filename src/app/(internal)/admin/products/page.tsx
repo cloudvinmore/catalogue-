@@ -24,11 +24,17 @@ export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
   const rows = await loadProductRows(full);
+  // The same three numbers the Admin page counts from, so no total is left unexplained.
+  const live = rows.filter((r) => r.publish_status === 'PUBLISHED' && r.is_active).length;
+  const hidden = rows.filter((r) => r.publish_status === 'PUBLISHED' && !r.is_active).length;
+  const rejected = rows.filter((r) => r.publish_status === 'REJECTED').length;
+  const waiting = rows.length - live - hidden - rejected;
+  const summary = [`${live} live`, hidden && `${hidden} hidden`, waiting && `${waiting} waiting`, rejected && `${rejected} rejected`].filter(Boolean).join(', ');
   const owner = profile.role === 'super_admin';
   // Secondary tools: the bulk sheet always; Home banners and QR stickers unless the dock already has them (Graphics).
   const secondary = [
-    { key: 'bulk', href: '/admin/products/import', label: full ? 'Bulk import / update' : 'Bulk submit', icon: <FileUp aria-hidden /> },
-    ...(full ? [{ key: 'shades', href: '/admin/products/shades', label: 'Made-to-order shades', icon: <Palette aria-hidden /> }] : []),
+    { key: 'bulk', href: '/admin/products/import', label: full ? 'Update many in Excel' : 'Suggest many in Excel', icon: <FileUp aria-hidden /> },
+    ...(full ? [{ key: 'shades', href: '/admin/products/shades', label: 'Made-to-order colours', icon: <Palette aria-hidden /> }] : []),
     ...(navPlacement(profile, '/admin/products/banners') !== 'bar' ? [{ key: 'banners', href: '/admin/products/banners', label: 'Home banners', icon: <ImageIcon aria-hidden /> }] : []),
     ...(navPlacement(profile, '/admin/qr-studio') !== 'bar' ? [{ key: 'qr', href: '/admin/qr-studio', label: 'QR stickers', icon: <QrCode aria-hidden /> }] : []),
   ];
@@ -39,14 +45,9 @@ export default async function ProductsPage() {
       <div>
         {owner ? <PageBackLink href="/admin" label="Admin" /> : null}
         <header className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className="font-display text-[28px] leading-[1.1] text-ink md:text-[40px]">Products</h1>
-            <span
-              aria-label={`${rows.length} total ${rows.length === 1 ? 'product' : 'products'}`}
-              className="inline-flex h-6 shrink-0 items-center rounded-full border border-line bg-tint px-2 text-xs font-semibold text-ink-2 tabular-nums"
-            >
-              {rows.length}
-            </span>
+          <div className="min-w-0">
+            <h1 className="page-title">Products</h1>
+            <p className="mt-1 text-[13px] text-muted tabular-nums">{summary}</p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -59,7 +60,7 @@ export default async function ProductsPage() {
             <Link href="/admin/products/new" className={cn(buttonVariants(), 'px-3.5 sm:px-5')}>
               <Plus aria-hidden className="size-4" />
               <span className="sm:hidden">Add</span>
-              <span className="max-sm:hidden">{full ? 'Add product' : 'Submit new product'}</span>
+              <span className="max-sm:hidden">{full ? 'Add product' : 'Add product'}</span>
             </Link>
             <ActionMenu items={secondary} label="More product tools" className="xl:hidden" />
           </div>
@@ -83,16 +84,16 @@ export default async function ProductsPage() {
             ) : (
               <>
                 <Link href="/admin/products/new" className={buttonVariants()}>
-                  <Plus aria-hidden /> Submit new product
+                  <Plus aria-hidden /> Add a product
                 </Link>
                 <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
-                  <FileUp aria-hidden /> Bulk submit from Excel
+                  <FileUp aria-hidden /> Add many in Excel
                 </Link>
               </>
             )
           }
         >
-          {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Add the photos, details and prices; a Manager approves it before it shows in the catalogue.'}
+          {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Add the photos and details. A manager approves it before it goes live.'}
         </EmptyState>
       ) : (
         <ProductsManagerView rows={rows} full={full} />

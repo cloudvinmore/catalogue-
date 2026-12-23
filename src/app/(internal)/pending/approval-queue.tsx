@@ -137,7 +137,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                 onClick={() => setFilter(id)}
                 className={cn(
                   'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold',
-                  filter === id ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:bg-tint',
+                  filter === id ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink hover:bg-tint',
                 )}
               >
                 {label} <span className="tabular-nums opacity-80">{n}</span>
@@ -233,7 +233,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
               <Button onClick={approve} disabled={busy}>
                 Approve {plural(selected.length, 'item', 'items')}
               </Button>
-              <Button variant="ghost" className="mr-auto" onClick={() => setConfirming(false)} disabled={busy}>
+              <Button variant="ghost" className="mr-auto -ml-3" onClick={() => setConfirming(false)} disabled={busy}>
                 Back
               </Button>
             </>
@@ -242,7 +242,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
               <Button onClick={() => setConfirming(true)} disabled={busy}>
                 Approve selected ({selected.length})
               </Button>
-              <Button variant="ghost" className="mr-auto" onClick={clear} disabled={busy}>
+              <Button variant="ghost" className="mr-auto -ml-3" onClick={clear} disabled={busy}>
                 Clear
               </Button>
             </>

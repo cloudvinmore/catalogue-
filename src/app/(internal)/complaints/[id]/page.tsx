@@ -14,7 +14,7 @@ import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
-import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, nowWith, openOwnerTasks, PRIORITY_LABEL, RECOMMENDATION_LABEL, staffStatusText, TASK_LABEL } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, nowWith, openOwnerTasks, RECOMMENDATION_LABEL, complaintStatusText, TASK_LABEL } from '@/lib/complaints/shared';
 import { InspectionSummary, InternalCard, OfficeSummary } from './internal-cards';
 import { AssessmentPanel, CloseButton, DecisionPanel } from './working-panels';
 import { TicketNo } from '@/components/complaints/ticket-no';
@@ -49,16 +49,16 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       {/* Opening it reads the alerts about it. */}
       <MarkRead entityId={c.id} />
-      <header className="reveal">
+      <header>
         <PageBackLink href="/complaints" label="Complaints" />
         <h1 className="page-title figures-title break-words" translate="no">
           <TicketNo no={c.token_no} />
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StatusPill status={c.status}>{staffStatusText(c.status, c)}</StatusPill>
+          <StatusPill status={c.status}>{complaintStatusText(c.status, c)}</StatusPill>
           <p className="text-sm break-words text-muted">
             {c.firm}
-            {c.dealer_code ? ` · ${c.dealer_code}` : ''}
+            {c.dealer_code ? `, ${c.dealer_code}` : ''}
           </p>
         </div>
         <p className="mt-1.5 text-xs text-muted">
@@ -68,7 +68,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
         <ComplaintFlags className="mt-2.5" priority={(c.office ?? c.inspection)?.priority} />
         {now ? (
           <p className="mt-2.5 text-sm text-ink-2">
-            <span className="font-semibold text-ink">Currently with</span> · {now}
+            Now with: <span className="font-semibold text-ink">{now}</span>
           </p>
         ) : null}
       </header>
@@ -77,9 +77,9 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
         <section aria-label="Dealer contact" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm break-words">
-              <span className="font-bold">{contact.name ?? 'Dealer'}</span> <span className="text-ink-2 tabular-nums">· {contact.mobile}</span>
+              <span className="font-bold">{contact.name ?? 'Dealer'}</span> <span className="ml-1.5 text-ink-2 tabular-nums">{contact.mobile}</span>
             </p>
-            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Contact the dealer or begin the assessment.</p> : null}
+            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Call the dealer, then check the product.</p> : null}
           </div>
           <div className="flex gap-2 sm:w-64 sm:shrink-0">
             <ContactButtons contact={contact} tokenNo={c.token_no} />
@@ -118,29 +118,30 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
         photos={files(c.photos)}
         summary={
           <>
-            <span className="truncate font-semibold text-ink">{c.product_name ?? c.product_text ?? 'No product named'}</span>
+            <span className="truncate font-semibold text-ink">{c.product_name ?? c.product_text ?? 'Product not given'}</span>
             {cut ? <span className="line-clamp-1">{cut}</span> : null}
             <span className="text-xs text-muted">
-              {[plural(c.photos.length, 'photo'), c.voice_path ? 'voice note' : null, complaintStamp(c.created_at)].filter(Boolean).join(' · ')}
+              {[plural(c.photos.length, 'photo'), c.voice_path ? 'voice note' : null, complaintStamp(c.created_at)].filter(Boolean).join(', ')}
             </span>
           </>
         }
       />
 
       {toInspect ? (
-        <InternalCard title="Assessment">
+        <InternalCard title="Check the product">
           <AssessmentPanel id={c.id} status={c.status as 'REGISTERED' | 'AWAITING_INSPECTION'} defaultOpen={assess === '1'} />
         </InternalCard>
       ) : c.inspection ? (
         <InternalCard
-          title="Assessment report"
+          title="What the check found"
           summary={
             <>
               <span className="font-semibold text-ink">
-                {RECOMMENDATION_LABEL[c.inspection.recommendation]} · {PRIORITY_LABEL[c.inspection.priority]} priority
+                {RECOMMENDATION_LABEL[c.inspection.recommendation]}
+                {c.inspection.priority === 'HIGH' ? ', high priority' : ''}
               </span>
               <span className="text-xs text-muted">
-                {[c.inspection.inspector_name ?? 'Assessed by staff', complaintStamp(c.inspection.created_at), plural(c.inspection.photos.length, 'photo')].join(' · ')}
+                {[c.inspection.inspector_name ?? 'Checked by staff', complaintStamp(c.inspection.created_at), plural(c.inspection.photos.length, 'photo')].join(', ')}
               </span>
             </>
           }
@@ -156,7 +157,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
             <>
               <span className="font-semibold text-ink">{c.decision ? DECISION_LABEL[c.decision] : c.status === 'REJECTED' ? 'Not approved' : 'Decided'}</span>
               <span className="text-xs text-muted">
-                {[`${c.office.decided_by_name ? `${c.office.decided_by_name}, ` : ''}${complaintStamp(c.office.decided_at)}`, openTasks ? `${plural(openTasks, 'Operations task')} open` : null].filter(Boolean).join(' · ')}
+                {[`${c.office.decided_by_name ? `${c.office.decided_by_name}, ` : ''}${complaintStamp(c.office.decided_at)}`, openTasks ? `${plural(openTasks, 'Operations task')} open` : null].filter(Boolean).join(', ')}
               </span>
             </>
           }
@@ -168,9 +169,9 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
       {c.status === 'INSPECTED' ? (
         <section aria-labelledby="cmp-decide" className="flex flex-col gap-4 rounded-card border border-line-strong bg-surface p-4 shadow-lift sm:p-5">
           <h2 id="cmp-decide" className="text-xl font-bold tracking-[-0.02em]">
-            Approval
+            Your decision
           </h2>
-          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Awaiting management approval.</p>}
+          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Waiting for a manager to approve.</p>}
         </section>
       ) : null}
 

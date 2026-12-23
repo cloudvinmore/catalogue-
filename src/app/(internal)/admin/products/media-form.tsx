@@ -16,6 +16,7 @@ import { suggestColourSku } from '@/lib/sku-suggest';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { addProductColour, confirmProductMedia, discardUploads, saveProductMedia, saveProductPhotos } from './actions';
 import { SENT_FOR_APPROVAL, WAITING_FOR_PRICE } from './approval-copy';
+import { BAR_SECOND } from '@/components/ui/task-bar';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard, PresetRow } from './colour-card';
 import { ProductExtrasSection, type ExtrasHandle } from './extras-section';
@@ -33,7 +34,7 @@ export type MediaMode = 'edit' | 'confirm';
 type NextStep = { label: string; done: string };
 /** `approval`: this person cannot publish, so the photos send it to a Manager instead. */
 const nextStep = (approval: boolean): NextStep =>
-  approval ? { label: 'Send for approval', done: SENT_FOR_APPROVAL } : { label: 'Save & publish', done: 'Published to the catalogue' };
+  approval ? { label: 'Send for approval', done: SENT_FOR_APPROVAL } : { label: 'Save and publish', done: 'Published to the catalogue' };
 
 type Colour = { color_name: string; color_hex: string; images: string[]; is_hero: boolean };
 type Values = Details & { tags: string[]; colours: Record<string, Colour> };
@@ -222,12 +223,6 @@ export function MediaForm({
         noValidate
       >
         <EntryPanel>
-          {mode === 'confirm' ? (
-            <EntrySection title="Product">
-              <CoreFields categorySuggestions={categorySuggestions} sku={false} />
-            </EntrySection>
-          ) : null}
-
           <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and code on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
             {variants.length === 0 ? <Alert>This product has no colours yet. Add one below.</Alert> : null}
             <div className="divide-y divide-line empty:hidden">
@@ -252,10 +247,16 @@ export function MediaForm({
             <AddColour productId={productId} skuCode={skuCode} />
           </EntrySection>
 
+          {mode === 'confirm' ? (
+            <EntrySection title="Name and brand">
+              <CoreFields categorySuggestions={categorySuggestions} sku={false} />
+            </EntrySection>
+          ) : null}
+
           {extras ? <ProductExtrasSection ref={extrasRef} initial={extras} filesOnly /> : null}
 
           {mode === 'confirm' ? (
-            <EntrySection title="Details and search tags">
+            <EntrySection title="Details">
               <DetailFields />
               <TagsField />
             </EntrySection>
@@ -334,7 +335,7 @@ function SaveBar({
         {next ? (saving ? 'Saving…' : next.label) : saveLabel}
       </Button>
       {next ? (
-        <Button variant="outline" onClick={onSaveOnly} disabled={saving}>
+        <Button variant="outline" className={BAR_SECOND} onClick={onSaveOnly} disabled={saving}>
           {saveLabel}
         </Button>
       ) : null}

@@ -94,7 +94,7 @@ export function Sheet({
         <>
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line/60 px-5 py-4">
             <div className="min-w-0">
-              <h2 id={titleId} className="font-display text-2xl leading-[1.1]">
+              <h2 id={titleId} data-brand-theme="default" className="font-display text-2xl leading-[1.1]">
                 {title}
               </h2>
               {note ? (
@@ -108,9 +108,9 @@ export function Sheet({
               aria-label="Close"
               onClick={() => !busy && onClose()}
               disabled={busy}
-              className="press-sm -mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink disabled:opacity-45"
+              className="press-sm -mt-[9px] -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink disabled:opacity-45"
             >
-              <X className="size-4" aria-hidden />
+              <X className="size-5" aria-hidden />
             </button>
           </div>
           <div

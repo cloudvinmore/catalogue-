@@ -61,7 +61,7 @@ export function LifecycleDialog({
       <div className="flex flex-col gap-3 text-sm text-ink-2">
         <p className="rounded-field border border-line bg-tint/60 px-3 py-2">
           <span className="block font-semibold text-ink">{name}</span>
-          <span className="font-mono text-xs text-muted">{sku}</span>
+          <span className="text-xs tabular-nums text-muted">{sku}</span>
         </p>
         {deleting ? (
           <p className="text-pretty">
@@ -69,7 +69,7 @@ export function LifecycleDialog({
           </p>
         ) : (
           <p className="text-pretty">
-            The product will be removed from all catalogues. Its details are kept and it can be restored at any time.
+            It leaves every catalogue. Its details and photos are kept, and you can show it again at any time.
           </p>
         )}
       </div>

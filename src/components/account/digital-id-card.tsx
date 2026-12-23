@@ -27,7 +27,7 @@ export type DigitalIdCardProps = {
 
 /**
  * Apple Wallet–inspired medium-size horizontal Digital Staff ID Card shown by default at the top of `/account`.
- * Only staff with `canShowQr` get the `Show QR` pill and tap-to-open `MyCardSheet`; everyone else (including the Owner)
+ * Only staff with `canShowQr` get the `My QR` pill and tap-to-open `MyCardSheet`; everyone else (including the Owner)
  * sees a static card with zero QR control and zero card-link fetch.
  */
 export function DigitalIdCard({ fullName, role, designation, department, organisation, employeeCode, avatarUrl, canShowQr }: DigitalIdCardProps) {
@@ -35,7 +35,6 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
   const [card, setCard] = useState<CardLink>({ url: null, error: null });
 
   const entity = entityOf({ organisation, employee_code: employeeCode });
-  const isVinmore = entity.idPrefix === 'VN';
   const subtitle = designation?.trim() || role;
   const distinctDept = department && department !== role ? department : null;
   const qrDetail = distinctDept ? `${role}, ${distinctDept}` : role;
@@ -56,14 +55,6 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
 
   const inner = (
     <>
-      <span
-        aria-hidden
-        className={cn(
-          'absolute inset-y-0 left-0 w-1.5',
-          isVinmore ? 'bg-linear-to-b from-gold-ink via-primary to-gold' : 'bg-linear-to-b from-gold via-accent to-gold-ink',
-        )}
-      />
-
       <Avatar
         name={fullName}
         src={avatarUrl}
@@ -71,23 +62,20 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
       />
 
       <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span translate="no" className="micro inline-flex items-center gap-1.5 text-gold-ink">
+        <span translate="no" className="micro text-gold-ink">
           {entity.masthead}
-          <span aria-hidden className="size-1 rounded-full bg-gold" />
         </span>
         <span translate="no" className="mt-1 line-clamp-2 text-lg leading-[1.15] font-bold text-ink sm:text-[21px]">
           {fullName}
         </span>
         <span className="mt-0.5 truncate text-[13px] font-medium text-ink-2">{subtitle}</span>
-        <span className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium text-muted">
+        <span className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium text-muted">
           {employeeCode ? (
             <span translate="no" className="font-mono font-semibold tracking-tight text-ink-2 tabular-nums">
               {employeeCode}
             </span>
           ) : null}
-          {employeeCode && distinctDept ? <span aria-hidden>·</span> : null}
           {distinctDept ? <span className="truncate">{distinctDept}</span> : null}
-          {employeeCode || distinctDept ? <span aria-hidden>·</span> : null}
           <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-ok">
             <span aria-hidden className="size-1.5 rounded-full bg-ok" />
             Active
@@ -98,18 +86,17 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
       {canShowQr ? (
         <span
           aria-hidden
-          className="inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-card border border-line-strong/80 bg-surface px-2 text-[10px] font-semibold text-ink shadow-sm transition-colors group-hover:border-primary/40 group-hover:bg-tint/60 min-[440px]:flex-row min-[440px]:gap-1.5 min-[440px]:rounded-full min-[440px]:px-3 min-[440px]:text-xs"
+          className="inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-card border border-line-strong/80 bg-surface px-2 text-xs font-semibold text-ink shadow-sm transition-colors group-hover:border-primary/40 group-hover:bg-tint/60 min-[440px]:flex-row min-[440px]:gap-1.5 min-[440px]:rounded-full min-[440px]:px-3 min-[440px]:text-[13px]"
         >
-          <QrCode className="icon-strong size-4 shrink-0 text-primary" />
-          <span className="min-[440px]:hidden">QR</span>
-          <span className="hidden whitespace-nowrap min-[440px]:inline">Show QR</span>
+          <QrCode className="icon-strong size-5 shrink-0 text-primary min-[440px]:size-4" />
+          <span className="whitespace-nowrap">My QR</span>
         </span>
       ) : null}
     </>
   );
 
   const shellClass = cn(
-    'relative flex min-h-[142px] w-full max-w-md items-center gap-3 overflow-hidden rounded-gallery border border-line bg-surface bg-linear-to-br from-surface via-surface to-gold-soft/30 py-4 pr-4 pl-5 shadow-contact sm:gap-4 sm:py-5 sm:pr-5 sm:pl-6',
+    'relative flex min-h-[142px] w-full items-center gap-3 overflow-hidden rounded-gallery border border-line bg-surface p-4 shadow-contact sm:gap-4 sm:p-5',
     canShowQr && 'group press cursor-pointer text-left hover:border-line-strong hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
   );
 
@@ -129,7 +116,7 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
           setOpen(true);
           load();
         }}
-        aria-label={`Show QR card for ${fullName}`}
+        aria-label={`My QR: let customers save the contact of ${fullName}`}
         className={shellClass}
       >
         {inner}

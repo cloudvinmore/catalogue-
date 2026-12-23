@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from '@/components/app-link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronRight, MessageCircle, Phone, Repeat2, UserPlus, Zap } from 'lucide-react';
+import { ChevronRight, MessageCircle, Phone, Repeat2, UserPlus } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
 import { SkeletonRows } from '@/components/ui/skeleton';
@@ -102,10 +102,12 @@ export function useCustomerSearch(query: string, enabled: boolean) {
   return { typed, rows: key === 'none|' ? [] : rows, looking, searched: searched === key, error, retry: () => setRetry((n) => n + 1) };
 }
 
-export function CustomerResults({ search, query, rights, onDone }: { search: CustomerSearch; query: string; rights: CallerRights; onDone: () => void }) {
+export function CustomerResults({ search, query, rights, onDone, productsFound = false }: { search: CustomerSearch; query: string; rights: CallerRights; onDone: () => void; /** The same words found furniture: it was not a person's name, so no new customer is offered. */ productsFound?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const { typed, rows, looking, searched, error, retry } = search;
+  // "Chair" found furniture, "135" is half a code: neither is someone to add.
+  const notAPerson = typed.kind === 'name' && (productsFound || /\d/.test(typed.value));
   const [picked, setPicked] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -152,11 +154,11 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
     });
   }
 
-  /** Quick capture (default) or the full form, carrying a typed mobile through sessionStorage (never the URL). */
-  function newCustomer(full = false) {
+  /** The customer form, carrying a typed mobile through sessionStorage (never the URL). */
+  function newCustomer() {
     if (typed.kind === 'mobile') sessionStorage.setItem(PREFILL_MOBILE_KEY, typed.value);
     else sessionStorage.removeItem(PREFILL_MOBILE_KEY);
-    const target = full ? '/customers/new' : '/customers/new?quick=1';
+    const target = '/customers/new';
     onDone();
     if (pathname === '/customers/new') window.location.assign(target); // a fresh form reads the number
     else router.push(target);
@@ -215,7 +217,8 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
         </ul>
       ) : null}
 
-      {searched && !looking && !error && !rows.length ? (
+      {searched && !looking && !error && !rows.length && notAPerson ? <p className="px-1 text-sm text-muted">No customer matches.</p> : null}
+      {searched && !looking && !error && !rows.length && !notAPerson ? (
         <div className="flex flex-col gap-3 rounded-card border border-dashed border-line-strong p-4">
           <p className="text-sm break-words text-ink-2">
             {typed.kind === 'mobile'
@@ -226,9 +229,6 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant={typed.kind === 'name' ? 'outline' : 'default'} onClick={() => newCustomer()}>
-              <Zap aria-hidden /> Quick entry
-            </Button>
-            <Button variant="outline" onClick={() => newCustomer(true)}>
               <UserPlus aria-hidden /> Add customer
             </Button>
           </div>
@@ -273,7 +273,7 @@ function CallerCard({
             <p className="truncate text-base font-semibold text-ink">{row.business || row.name}</p>
             <SegmentBadge segment={row.segment} short />
           </div>
-          <p className="mt-0.5 truncate text-xs text-muted tabular-nums">
+          <p className="mt-0.5 truncate text-[13px] text-muted tabular-nums">
             {row.business ? `${row.name} · ` : ''}
             {row.mobile} · {row.lastVisitedAt ? `last visit ${fmtDate.format(new Date(row.lastVisitedAt))}` : 'returning customer'}
           </p>
@@ -299,7 +299,7 @@ function CallerCard({
               onClick={() => onChannel(c.id)}
               className={cn(
                 'press-sm h-11 flex-1 rounded-full border px-3 text-[13px] font-semibold transition-colors sm:flex-none sm:px-5',
-                channel === c.id ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink-2 hover:text-ink',
+                channel === c.id ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-paper text-ink-2 hover:text-ink',
               )}
             >
               {c.label}

@@ -36,7 +36,7 @@ export function DealerProductCard({
       className={cn('relative flex w-full flex-col', virtualize && '[contain-intrinsic-size:auto_300px] [content-visibility:auto]', rise !== undefined && 'card-rise')}
       style={rise === undefined ? undefined : ({ '--i': rise } as React.CSSProperties)}
     >
-    <Link href={`/dealer/products/${card.id}`} prefetch={prefetch} draggable={false} className="press group flex w-full flex-1 flex-col">
+    <Link href={card.openColour ? `/dealer/products/${card.id}?color=${encodeURIComponent(card.openColour)}` : `/dealer/products/${card.id}`} prefetch={prefetch} draggable={false} className="press group flex w-full flex-1 flex-col">
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
           <ProductPhoto src={card.heroUrl} alt="" frameAspect={1} draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" imgClassName={soldOut ? 'saturate-[0.42] opacity-90' : undefined} />
@@ -47,11 +47,12 @@ export function DealerProductCard({
         )}
         {soldOut ? <OutOfStockCardOverlay /> : null}
       </span>
-      <span className="flex min-w-0 flex-col gap-1.5 px-0.5 pt-3">
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
           <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>
         </span>
+        <span className="mt-auto flex min-w-0 flex-col gap-1.5">
         {/* With a price the reference sits on its line, so a photo of the figure carries it. */}
         {card.price ? (
           <DealerPriceLine price={card.price} traceRef={card.ref} />
@@ -61,6 +62,7 @@ export function DealerProductCard({
           </span>
         )}
         <ColourAvailability swatches={card.swatches} />
+        </span>
       </span>
     </Link>
     <WishlistHeart variant="card" productId={card.id} name={card.name} />

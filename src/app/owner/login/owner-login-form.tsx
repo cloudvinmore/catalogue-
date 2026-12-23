@@ -11,7 +11,7 @@ import { normalizeEmployeeCode } from '@/lib/auth/employee';
 import { runSafeAction } from '@/lib/net-action';
 import { biometricsAvailable, biometricsBlockedReason, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from '@/app/login/actions';
-import { upperCaseInput } from '@/lib/utils';
+import { cn, upperCaseInput } from '@/lib/utils';
 
 /** Owner sign-in: ID + password, or one tap with Face ID / fingerprint. No card scanning and no links to other doors. */
 export function OwnerLoginForm({ next }: { next: string }) {
@@ -22,6 +22,9 @@ export function OwnerLoginForm({ next }: { next: string }) {
   const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
   const passwordError = state.error && typedAfter !== state ? state.error : null;
   const [code, setCode] = useState('');
+  const [typed, setTyped] = useState(false);
+  // Looks as it does on the other doors until both boxes are filled, but is never disabled: a password manager can fill them unseen.
+  const waiting = !code.trim() || !typed;
   const [bio, setBio] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [bioBusy, setBioBusy] = useState(false);
@@ -53,8 +56,8 @@ export function OwnerLoginForm({ next }: { next: string }) {
             {bioBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} Use Face ID or fingerprint
           </Button>
           {bioError ? <Alert tone="error">{bioError}</Alert> : null}
-          <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or use your password</span> <span className="h-px flex-1 bg-line" />
+          <div className="flex items-center gap-3 text-[13px] text-muted">
+            <span className="h-px flex-1 bg-line" /> or use your password <span className="h-px flex-1 bg-line" />
           </div>
         </>
       ) : blocked ? (
@@ -73,10 +76,11 @@ export function OwnerLoginForm({ next }: { next: string }) {
             autoComplete="username"
             autoCapitalize="characters"
             spellCheck={false}
+            placeholder="Owner ID"
             value={code}
             onChange={(e) => setCode(upperCaseInput(e))}
             required
-            className="h-12 text-base tracking-wide uppercase tabular-nums"
+            className="h-12 text-base tracking-wide uppercase tabular-nums placeholder:tracking-normal placeholder:normal-case"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -85,20 +89,24 @@ export function OwnerLoginForm({ next }: { next: string }) {
             id="password"
             name="password"
             autoComplete="current-password"
+            placeholder="Password"
             required
-            onChange={() => setTypedAfter(state)}
+            onChange={(e) => {
+              setTyped(e.target.value !== '');
+              setTypedAfter(state);
+            }}
             aria-invalid={passwordError ? true : undefined}
             aria-describedby={passwordError ? 'password-error' : undefined}
             className="h-12 text-base"
           />
           {passwordError ? (
-            <p id="password-error" role="alert" className="text-xs font-medium text-danger">
+            <p id="password-error" role="alert" className="text-[13px] font-medium text-danger">
               {passwordError}
             </p>
           ) : null}
         </div>
-        <Button type="submit" size="lg" variant={bio ? 'outline' : 'default'} disabled={signingIn}>
-          {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in with password
+        <Button type="submit" size="lg" variant={bio ? 'outline' : 'default'} disabled={signingIn} className={cn(waiting && !bio && 'bg-soft text-muted hover:bg-soft')}>
+          {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in
         </Button>
       </form>
     </div>

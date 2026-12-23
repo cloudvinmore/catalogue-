@@ -166,7 +166,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="reveal flex items-end justify-between gap-3">
+      <header className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title">Cart</h1>
           {hydrated && lines.length ? (

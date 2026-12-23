@@ -14,6 +14,8 @@ import type { ActionResult } from '@/lib/utils';
 import { decideDealer, decideSeatRequest } from '../admin/dealers/actions';
 import { ApproveDealerDialog } from '../admin/dealers/dealers-view';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from '../admin/dealers/staff-approval';
+import { formatMobile } from '@/lib/customer-shared';
+import { formatHumanDay, istDay } from '@/lib/ist-date';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 
 const OFFLINE = { ok: false as const, error: OFFLINE_ERROR };
@@ -26,6 +28,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
   // Decided rows leave the queue at once; the refreshed page then agrees.
   const [decided, setDecided] = useState<ReadonlySet<string>>(() => new Set());
   const { salespeople } = requests;
+  const nameOf = (id: string | null) => salespeople.find((x) => x.id === id)?.name;
   const approvals = requests.approvals.filter((d) => !decided.has(`new-${d.id}`));
   const seats = requests.seats.filter((d) => !decided.has(`seats-${d.id}`));
   const staff = team.open(requests.staff);
@@ -52,9 +55,9 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
 
       {staff.length ? (
         <section aria-labelledby="team-h" className="flex flex-col gap-2">
-          <h3 id="team-h" className="micro text-muted">
+          <h2 id="team-h" className="text-[15px] font-semibold">
             Team logins to approve ({staff.length})
-          </h3>
+          </h2>
           <PendingStaffList people={staff} busy={team.busy} decide={team.decide} />
         </section>
       ) : null}
@@ -62,28 +65,30 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
       {approvals.length || seats.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
           {approvals.map((d) => (
-            <li key={`new-${d.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-              <Firm dealer={d}>New registration</Firm>
-              <div className="flex gap-2">
-                <Button size="sm" className="hit-44" disabled={busy} onClick={() => setApproving((prev) => ({ dealer: d, open: true, n: (prev?.n ?? 0) + 1 }))}>
+            <li key={`new-${d.id}`} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <Firm dealer={d} salesperson={nameOf(d.salesperson_id)}>
+                Registered {formatHumanDay(istDay(new Date(d.created_at))).replace(/^[TY]/, (c) => c.toLowerCase())}
+              </Firm>
+              <div className="flex shrink-0 gap-2 max-sm:[&>button]:flex-1">
+                <Button disabled={busy} onClick={() => setApproving((prev) => ({ dealer: d, open: true, n: (prev?.n ?? 0) + 1 }))}>
                   Approve
                 </Button>
-                <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Confirm rejection" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, `new-${d.id}`)}>
+                <ConfirmButton variant="outline" disabled={busy} confirmLabel="Confirm rejection" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, `new-${d.id}`)}>
                   Reject
                 </ConfirmButton>
               </div>
             </li>
           ))}
           {seats.map((d) => (
-            <li key={`seats-${d.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-              <Firm dealer={d}>
+            <li key={`seats-${d.id}`} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <Firm dealer={d} salesperson={nameOf(d.salesperson_id)}>
                 Asks for <span className="font-semibold tabular-nums">{d.seats_requested}</span> team logins, has <span className="tabular-nums">{d.max_sub_users}</span>
               </Firm>
-              <div className="flex gap-2">
-                <Button size="sm" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, true), `${d.firm} now has ${d.seats_requested} team logins.`, `seats-${d.id}`)}>
+              <div className="flex shrink-0 gap-2 max-sm:[&>button]:flex-1">
+                <Button disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, true), `${d.firm} now has ${d.seats_requested} team logins.`, `seats-${d.id}`)}>
                   Allow
                 </Button>
-                <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, false), `Request from ${d.firm} declined.`, `seats-${d.id}`)}>
+                <Button variant="outline" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, false), `Request from ${d.firm} declined.`, `seats-${d.id}`)}>
                   Decline
                 </Button>
               </div>
@@ -119,17 +124,22 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
   );
 }
 
-function Firm({ dealer: d, children }: { dealer: DealerRecord; children: React.ReactNode }) {
+function Firm({ dealer: d, salesperson, children }: { dealer: DealerRecord; salesperson?: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-sm font-semibold break-words">{d.firm}</p>
-      <p className="text-xs break-words text-muted">
-        <span className="tabular-nums" translate="no">
-          {d.dealer_code}
-        </span>
-        {[d.contact_name, d.mobile].filter(Boolean).map((v) => `, ${v}`)}
+      <p className="text-[15px] font-semibold break-words">{d.firm}</p>
+      <p className="text-sm break-words text-ink-2">
+        {d.contact_name}
+        {d.mobile ? (
+          <a href={`tel:+91${d.mobile}`} className="hit-44 relative ml-2 font-medium text-primary underline underline-offset-4 tabular-nums">
+            {formatMobile(d.mobile)}
+          </a>
+        ) : null}
       </p>
-      <p className="mt-0.5 text-[13px] text-ink-2">{children}</p>
+      <p className="mt-0.5 text-[13px] text-muted">
+        {children}
+        {salesperson ? `, with ${salesperson}` : ', no salesperson yet'}
+      </p>
     </div>
   );
 }

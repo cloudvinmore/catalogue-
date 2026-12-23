@@ -14,9 +14,9 @@ export function Portrait({ name, src, className }: { name: string; src: string |
 
 /**
  * The contact-sheet frame: a 4:5 portrait (the ID card's own proportion) with a neutral 10% photo edge, faces kept in the upper
- * third. A missing photo is a tinted frame with a dashed hairline and the initials, so gaps read at a glance down the sheet.
+ * third. The initials always sit under the photo, so a missing, late or broken picture is never an empty box. `children` goes on top.
  */
-export function PortraitFrame({ name, src, dim = false, className }: { name: string; src: string | null; dim?: boolean; className?: string }) {
+export function PortraitFrame({ name, src, dim = false, className, children }: { name: string; src: string | null; dim?: boolean; className?: string; children?: React.ReactNode }) {
   return (
     <span
       className={cn(
@@ -24,13 +24,13 @@ export function PortraitFrame({ name, src, dim = false, className }: { name: str
         className,
       )}
     >
+      <span aria-hidden className={cn('absolute inset-0 flex items-center justify-center text-4xl font-semibold text-muted', !src && children ? 'pb-10' : null)}>
+        {monogram(name)}
+      </span>
       {src ? (
-        <img src={src} alt="" width={320} height={400} crossOrigin="anonymous" loading="lazy" className={cn('size-full object-cover object-[50%_28%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100', dim && 'opacity-60 grayscale')} />
-      ) : (
-        <span aria-hidden className="absolute inset-2 flex items-center justify-center rounded-[calc(var(--radius-panel)-8px)] border border-dashed border-line-strong text-3xl font-bold text-muted">
-          {monogram(name)}
-        </span>
-      )}
+        <img src={src} alt="" width={320} height={400} crossOrigin="anonymous" loading="lazy" className={cn('absolute inset-0 size-full object-cover object-[50%_28%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100', dim && 'opacity-60 grayscale')} />
+      ) : null}
+      {children}
     </span>
   );
 }

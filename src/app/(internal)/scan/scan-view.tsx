@@ -125,7 +125,7 @@ export function ScanView({
           Scan an INDFURN product sticker, or search below.
         </QrRejectNotice>
       ) : (
-        <QrScanner onResult={onScanned} continuous onCameraState={setCamera} />
+        <QrScanner onResult={onScanned} continuous onCameraState={setCamera} fallbackTitle="Can’t scan?" />
       )}
 
       <section aria-labelledby="scan-manual-h" className={cameraDown ? 'flex flex-col gap-3 rounded-card border border-line bg-surface p-4' : 'flex flex-col gap-3'}>
@@ -142,8 +142,8 @@ export function ScanView({
             </div>
           </div>
         ) : (
-          <h2 id="scan-manual-h" className="sr-only">
-            Type a product code or name
+          <h2 id="scan-manual-h" className="text-[15px] font-semibold text-ink">
+            Or type it
           </h2>
         )}
         <form className="flex gap-2" onSubmit={submit} role="search">
@@ -162,13 +162,13 @@ export function ScanView({
               className="pl-10"
             />
           </div>
-          <Button type="submit">
-            Open
+          <Button type="submit" variant="outline">
+            Find
           </Button>
         </form>
 
         {term.length >= 2 ? (
-          <div className="overflow-hidden rounded-card border border-line bg-surface" aria-live="polite">
+          <div data-keep-mark className="overflow-hidden rounded-card border border-line bg-surface" aria-live="polite">
             {busy && !hits.length ? (
               <SkeletonRows count={3} label="Finding products" />
             ) : failed ? (

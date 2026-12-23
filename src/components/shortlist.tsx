@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
-import { Bookmark, Check, ListChecks, ListPlus, X } from 'lucide-react';
+import { Bookmark, ListChecks, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { flyToCart, SHORTLIST_TARGET } from '@/components/motion/fly-to-cart';
 import { MakeQuotation } from '@/components/shortlist-quote';
@@ -11,6 +11,7 @@ import { ShortlistSheet } from '@/components/shortlist-sheet';
 import { Button } from '@/components/ui/button';
 import type { ShortlistItem } from '@/lib/catalogue-shared';
 import { MAX_COMPARE, MAX_SHORTLIST, readShortlist, scopeShortlistToVisit, SHORTLIST_CLEARED_EVENT, SHORTLIST_KEY, toShortlistItem, writeShortlist } from '@/lib/shortlist-storage';
+import { DOCK_ASIDE } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
 type ShortlistContextValue = {
@@ -104,9 +105,6 @@ export function ShortlistProvider({ enabled = true, visitId = null, children }: 
   );
 }
 
-/** A phone's product page pins its own actions where this bar would float: never both (`data-product-bar`). */
-const UNDER_PRODUCT_BAR = 'max-md:[body:has([data-product-bar])_&]:hidden';
-
 export function useShortlist(): ShortlistContextValue | null {
   return useContext(ShortlistContext);
 }
@@ -119,7 +117,7 @@ export function ShortlistToggle({ item, variant = 'card', iconOnPhone = false, c
   if (variant === 'button') {
     return (
       <Button type="button" size="lg" variant={active || iconOnPhone ? 'outline' : 'default'} onClick={(e) => list.toggle(item, e.currentTarget)} aria-pressed={active} className={className}>
-        {active ? <Check aria-hidden /> : <ListPlus aria-hidden />}
+        {active ? <Bookmark className="fill-current" aria-hidden /> : <Bookmark aria-hidden />}
         <span className={cn(iconOnPhone && 'max-md:sr-only')}>{active ? 'On your shortlist' : 'Add to shortlist'}</span>
       </Button>
     );
@@ -181,7 +179,7 @@ function useBarShown(): boolean {
 
 /** Room at the end of the page, so the floating bar never covers the last row. */
 export function ShortlistSpacer() {
-  return useBarShown() ? <div aria-hidden className={cn('h-20', UNDER_PRODUCT_BAR)} /> : null;
+  return useBarShown() ? <div aria-hidden className={cn('h-20', DOCK_ASIDE)} /> : null;
 }
 
 export type ShortlistRights = {
@@ -212,7 +210,7 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
   return (
     <>
       {shown ? (
-        <div role="region" aria-label="Shortlist" className={cn('pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-28', UNDER_PRODUCT_BAR)}>
+        <div role="region" aria-label="Shortlist" className={cn('pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-28', DOCK_ASIDE)}>
           {/* One row at every size: on a phone the actions live in the sheet, so the bar covers as little of the page as it can. */}
           <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-2 rounded-panel border border-line/80 p-2 shadow-float">
             <div className="flex min-w-0 flex-1 items-center gap-1">

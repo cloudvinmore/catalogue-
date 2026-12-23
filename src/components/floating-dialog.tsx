@@ -125,7 +125,7 @@ export function FloatingDialog({
         <>
           <div className={cn('flex shrink-0 items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-6 sm:pt-6', mobileFullScreen && 'max-sm:pt-[calc(1.25rem+env(safe-area-inset-top))]')}>
             <div className="min-w-0">
-              <h2 ref={titleRef} id={titleId} tabIndex={-1} className="font-display text-2xl leading-[1.1] outline-none">
+              <h2 ref={titleRef} id={titleId} tabIndex={-1} data-brand-theme="default" className="font-display text-2xl leading-[1.1] outline-none">
                 {title}
               </h2>
               {note ? (
@@ -139,7 +139,7 @@ export function FloatingDialog({
               aria-label="Close"
               onClick={() => !busy && onClose()}
               disabled={busy}
-              className="press-sm -mt-1 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-ink disabled:opacity-45"
+              className="press-sm -mt-[9px] -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-ink disabled:opacity-45"
             >
               <X className="size-5" aria-hidden />
             </button>

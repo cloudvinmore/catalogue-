@@ -23,7 +23,9 @@ import type { PublishStatus } from '@/lib/publish';
 import { deleteProduct, discardUploads, saveProduct, submitProductForApproval } from './actions';
 import { SENT_FOR_APPROVAL } from './approval-copy';
 import { AVAILABILITY_EVENT } from './availability-card';
+import { VISIBILITY_EVENT } from './product-lifecycle-card';
 import { PriceWarning } from './price-warning';
+import { BAR_SECOND } from '@/components/ui/task-bar';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard } from './colour-card';
 import { ProductExtrasSection, type ExtrasHandle } from './extras-section';
@@ -67,6 +69,10 @@ type Props = {
   backHref?: string;
   /** Order quantities, shades, video and guide (057). Null or absent = not available, so nothing about them is shown or saved. */
   extras?: EditExtras | null;
+  /** The Stock section of a saved product (it saves by itself). Without it, availability is one of the details. */
+  stock?: React.ReactNode;
+  /** What follows the form's own panel: the QR label, the visibility switch and Delete. */
+  tools?: React.ReactNode;
 };
 
 /**
@@ -122,6 +128,8 @@ function ProductEditor({
   mode = 'direct',
   backHref = '/admin/products',
   extras,
+  stock,
+  tools,
   seed,
   onRestart,
   onAnother,
@@ -158,12 +166,17 @@ function ProductEditor({
   const waiting = !!status && status !== 'PUBLISHED';
   const autoSku = useAutoSku(form, { product: isNew });
 
-  // The "Out of stock" switch above this form saves by itself; the form's own availability follows it.
+  // The Stock section and the "Visible in catalogue" switch save by themselves; the form's own values follow them.
   useEffect(() => {
     if (isNew) return;
     const onSaved = (e: Event) => setValue('specs.availability', (e as CustomEvent<NonNullable<ProductInput['specs']>['availability']>).detail);
+    const onVisible = (e: Event) => setValue('is_active', (e as CustomEvent<boolean>).detail);
     window.addEventListener(AVAILABILITY_EVENT, onSaved);
-    return () => window.removeEventListener(AVAILABILITY_EVENT, onSaved);
+    window.addEventListener(VISIBILITY_EVENT, onVisible);
+    return () => {
+      window.removeEventListener(AVAILABILITY_EVENT, onSaved);
+      window.removeEventListener(VISIBILITY_EVENT, onVisible);
+    };
   }, [isNew, setValue]);
 
   // Text fields survive an idle lock for the same editor (2 h, this tab). Never prices, colours or photos.
@@ -244,7 +257,7 @@ function ProductEditor({
         setSaved({ status: res.data.status, active: !!getValues('is_active') });
         if (isNew) {
           // A new product moves to its own page, which would drop the note under the buttons.
-          if (res.data.status === 'PENDING_MEDIA') showFlash('Sent for photos. Track it in Pending.');
+          if (res.data.status === 'PENDING_MEDIA') showFlash('Saved. The photo team is asked for photos.');
           if (res.data.status === 'PUBLISHED') showFlash('Published to the catalogue');
           router.replace(`/admin/products/${res.data.id}?created=1`);
           return;
@@ -341,6 +354,40 @@ function ProductEditor({
     });
   }
 
+  const nameSection = (
+    <EntrySection title="Name and brand">
+      <CoreFields categorySuggestions={categorySuggestions} sku autoSku={isNew} autoFocus={isNew} />
+      <SubBrandField />
+    </EntrySection>
+  );
+  const photoSection = (
+    <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and code on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
+      <VariantsError />
+      <div className="divide-y divide-line">
+        {variants.fields.map((field, i) => (
+          <ColourCard
+            key={field.key}
+            prefix={`variants.${i}`}
+            index={i}
+            signedUrls={signedUrls}
+            watermark={watermark}
+            onHero={setHero}
+            onUploaded={onUploaded}
+            compareKey={field.key}
+            onPreviewUrl={onPreviewUrl}
+            onPendingHeroUrl={onPendingHeroUrl}
+            getCompareVariants={getCompareVariants}
+            onRemove={variants.fields.length > 1 ? removeColour : undefined}
+            Extra={VariantExtra}
+          />
+        ))}
+      </div>
+      <Button variant="outline" className="self-start" onClick={() => variants.append(newColour(false))}>
+        <Plus /> Add colour
+      </Button>
+    </EntrySection>
+  );
+
   return (
     <FormProvider {...form}>
       <AutoSkuContext.Provider value={autoSku}>
@@ -348,60 +395,43 @@ function ProductEditor({
           {draft.restored && draftNote ? (
             <DraftRestoredNote
               onDiscard={() => {
+                setDraftNote(false);
                 draft.discard();
                 onRestart();
               }}
-              onDismiss={() => setDraftNote(false)}
             />
           ) : null}
 
+          {/* A new product starts with its name: the photo folder is named after the codes, which come from it. */}
           <EntryPanel>
-            <EntrySection title="Product">
-              <CoreFields categorySuggestions={categorySuggestions} sku autoSku={isNew} autoFocus={isNew}>
-                <PricingFields />
-              </CoreFields>
+            {isNew ? nameSection : null}
+            {photoSection}
+            {isNew ? null : nameSection}
+
+            <EntrySection title="Prices">
+              <PricingFields />
             </EntrySection>
 
-            <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and code on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
-              <VariantsError />
-              <div className="divide-y divide-line">
-                {variants.fields.map((field, i) => (
-                  <ColourCard
-                    key={field.key}
-                    prefix={`variants.${i}`}
-                    index={i}
-                    signedUrls={signedUrls}
-                    watermark={watermark}
-                    onHero={setHero}
-                    onUploaded={onUploaded}
-                    compareKey={field.key}
-                    onPreviewUrl={onPreviewUrl}
-                    onPendingHeroUrl={onPendingHeroUrl}
-                    getCompareVariants={getCompareVariants}
-                    onRemove={variants.fields.length > 1 ? removeColour : undefined}
-                    Extra={VariantExtra}
-                  />
-                ))}
-              </div>
-              <Button variant="outline" className="self-start" onClick={() => variants.append(newColour(false))}>
-                <Plus /> Add colour
-              </Button>
-            </EntrySection>
+            {stock ? <EntrySection title="Stock">{stock}</EntrySection> : null}
 
             {extras ? <ProductExtrasSection ref={extrasRef} initial={extras} filesOnly={approval} /> : null}
 
-            <EntrySection title="Details and search tags">
-              <DetailFields moreFilled={!!initial?.manufacturer_info} more={<ManufacturerInfo />} />
+            <EntrySection title="Details">
+              <DetailFields moreFilled={!!initial?.manufacturer_info} more={<ManufacturerInfo />} availability={!stock} />
+            </EntrySection>
+
+            <EntrySection title="Search words">
               <TagsField />
             </EntrySection>
           </EntryPanel>
+
+          {tools}
 
           {approval ? (
             <Alert>A Manager checks every detail and price before this shows in the catalogue.</Alert>
           ) : (
             <Visibility
               isNew={isNew}
-              waiting={waiting}
               saving={saving}
               onSendForPhotos={() => {
                 requestSave('PENDING_MEDIA', false);
@@ -485,11 +515,12 @@ const PricingFields = memo(function PricingFields() {
   const pieces = useFieldError('pieces_per_set');
   return (
     <>
+      <p className="-mt-2 text-sm text-muted">In rupees. Retail includes GST; GST is added to the dealer price.</p>
       <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
-        <Field label="MRP ₹ (incl. GST)" htmlFor="mrp_price" error={mrp}>
+        <Field label="Retail price (MRP)" htmlFor="mrp_price" error={mrp}>
           <Input id="mrp_price" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!mrp} {...register('mrp_price', { valueAsNumber: true })} />
         </Field>
-        <Field label="DP ₹ (+ GST)" htmlFor="dp_price" error={dp}>
+        <Field label="Dealer price" htmlFor="dp_price" error={dp}>
           <Input id="dp_price" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!dp} {...register('dp_price', { valueAsNumber: true })} />
         </Field>
         <Field label="GST %" htmlFor="gst_rate" error={gst}>
@@ -504,9 +535,6 @@ const PricingFields = memo(function PricingFields() {
       </div>
       <PriceWarning />
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <Field label="Sub-brand" htmlFor="sub_brand" hint="Optional, e.g. Mango">
-          <Input id="sub_brand" maxLength={60} {...register('sub_brand')} />
-        </Field>
         <Field label="Pieces per set" htmlFor="pieces_per_set" error={pieces}>
           <Input id="pieces_per_set" type="number" inputMode="numeric" min="1" step="1" onWheel={noWheel} className="tabular-nums" aria-invalid={!!pieces} {...register('pieces_per_set', { valueAsNumber: true })} />
         </Field>
@@ -514,6 +542,15 @@ const PricingFields = memo(function PricingFields() {
     </>
   );
 });
+
+function SubBrandField() {
+  const { register } = useFormContext<ProductInput>();
+  return (
+    <Field label="Sub-brand (optional)" htmlFor="sub_brand" className="sm:max-w-[calc(50%-0.5rem)]">
+      <Input id="sub_brand" maxLength={60} placeholder="Mango" {...register('sub_brand')} />
+    </Field>
+  );
+}
 
 function ManufacturerInfo() {
   const { register } = useFormContext<ProductInput>();
@@ -537,10 +574,10 @@ function VariantExtra({ prefix }: { prefix: string }) {
         <label className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-2">
           Extra price ₹
           <Input type="number" inputMode="decimal" step="0.01" onWheel={noWheel} className="w-28 px-3 tabular-nums" aria-invalid={!!error} {...register(`${at}.price_delta`, { valueAsNumber: true })} />
-          <span className="font-normal text-muted">added to DP and MRP</span>
+          <span className="font-normal text-muted">added to both prices</span>
         </label>
       ) : (
-        <Button variant="ghost" size="sm" className="hit-44" onClick={() => setPriced(true)}>
+        <Button variant="ghost" size="sm" className="-ml-4 hit-44" onClick={() => setPriced(true)}>
           Extra price for this colour
         </Button>
       )}
@@ -561,19 +598,18 @@ function useHasPhoto() {
   return (variants ?? []).some((v) => (v.is_active ?? true) && (v.images?.length ?? 0) > 0);
 }
 
-function Visibility({ isNew, waiting, saving, onSendForPhotos }: { isNew: boolean; waiting: boolean; saving: boolean; onSendForPhotos: () => void }) {
+function Visibility({ isNew, saving, onSendForPhotos }: { isNew: boolean; saving: boolean; onSendForPhotos: () => void }) {
   const { register } = useFormContext<ProductInput>();
   const hasPhoto = useHasPhoto();
-  if (waiting) return null;
-  if (isNew && !hasPhoto) return <Alert>No photo added. The product will be sent to the Graphics team and published once photographed.</Alert>;
+  // A saved product has its own switch at the end of the page.
+  if (!isNew) return null;
+  if (!hasPhoto) return <Alert>No photo yet. The photo team is asked for one, and the product goes live once it is added.</Alert>;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-      <Checkbox label="Show this product in the catalogue" className="min-h-11" {...register('is_active')} />
-      {isNew ? (
-        <Button variant="outline" disabled={saving} onClick={onSendForPhotos}>
-          Send to Graphics for more photos
-        </Button>
-      ) : null}
+      <Checkbox label="Visible in catalogue" className="min-h-11" {...register('is_active')} />
+      <Button variant="outline" disabled={saving} onClick={onSendForPhotos}>
+        Ask for more photos first
+      </Button>
     </div>
   );
 }
@@ -607,8 +643,8 @@ function SaveBar({
           {sending}
         </Button>
         {isNew ? (
-          <Button type="submit" variant="outline" className="max-sm:hidden" disabled={saving} onClick={() => onIntent(undefined, true)}>
-            Send &amp; add another
+          <Button type="submit" variant="outline" className={BAR_SECOND} disabled={saving} onClick={() => onIntent(undefined, true)}>
+            Send and add another
           </Button>
         ) : null}
         <CancelButton onClick={onCancel} disabled={saving} />
@@ -621,24 +657,20 @@ function SaveBar({
         {saving ? (
           label
         ) : forPhotos ? (
-          <>
-            <span className="sm:hidden">Send for photos</span>
-            <span className="max-sm:hidden">Save &amp; send for photos</span>
-          </>
+          'Send for photos'
         ) : publish ? (
-          'Save & publish'
+          'Save and publish'
         ) : (
           label
         )}
       </Button>
       {isNew ? (
-        <Button type="submit" variant="outline" disabled={saving} onClick={() => onIntent(undefined, true)}>
-          <span className="sm:hidden">Save and add another</span>
-          <span className="max-sm:hidden">Save &amp; add another</span>
+        <Button type="submit" variant="outline" className={BAR_SECOND} disabled={saving} onClick={() => onIntent(undefined, true)}>
+          Save and add another
         </Button>
       ) : publish ? (
-        <Button type="submit" variant="outline" disabled={saving} onClick={() => onIntent(undefined, false)}>
-          Continue waiting
+        <Button type="submit" variant="outline" className={BAR_SECOND} disabled={saving} onClick={() => onIntent(undefined, false)}>
+          Save for later
         </Button>
       ) : null}
       <CancelButton onClick={onCancel} disabled={saving} />

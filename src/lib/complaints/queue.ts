@@ -61,6 +61,13 @@ export async function complaintFlags(ids: string[]): Promise<Map<string, Complai
   return flags;
 }
 
+/** Tickets not closed or refused yet, for this person's own scope (row security): the one meaning of "open complaints" on every screen. */
+export const countOpenComplaints = cache(async (): Promise<number | null> => {
+  const { count, error } = await (await createClient()).from('dealer_complaints').select('id', { count: 'exact', head: true }).not('status', 'in', '(CLOSED,REJECTED)');
+  if (error) console.error('[complaints] open', error.message);
+  return error ? null : (count ?? 0);
+});
+
 /** The numbers behind the Pending tab and the Complaints badges. Read once per request. */
 export const getComplaintCounts = cache(async (): Promise<{ to_inspect: number; to_decide: number; to_close: number }> => {
   const { data, error } = await (await createClient()).rpc('get_complaint_counts');

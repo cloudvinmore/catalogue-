@@ -169,7 +169,7 @@ export function StockVariantDialog({
                   onClick={() => setInStockChoice(choice)}
                   className={cn(
                     'press-sm min-h-11 rounded-[calc(var(--radius-field)-3px)] px-2 text-xs font-semibold transition-colors',
-                    selected ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:bg-surface/80',
+                    selected ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   {choice}

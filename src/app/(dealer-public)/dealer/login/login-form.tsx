@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
 import { DeviceHintField } from '@/components/device-hint-field';
-import { DoorCard } from '@/components/dealer/door';
+import { DOOR_LINK, DoorCard } from '@/components/sign-in-door';
 import { OnboardingStatus } from '@/components/dealer/onboarding-status';
 import { RegisterForm } from '@/components/dealer/register-form';
 import { isAutofilledId } from '@/lib/auth/autofill';
@@ -24,12 +24,11 @@ type View =
   | { at: 'invite' }
   | { at: 'register'; code: string; kind: InviteKind; firm: string; name: string };
 
-const quiet = 'inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-ink-2 underline-offset-4 hover:text-ink hover:underline';
 const title = 'text-center font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance';
 
 /**
- * Partner ID first, then the password (or, on the registered phone, the activation screen). "Have an invitation code?" is for the
- * installed Home Screen app, which cannot receive the invite link. One card, and one quiet link under it.
+ * Partner ID first, then the password (or, on the registered phone, the activation screen). "Use an invitation code" is for the
+ * installed Home Screen app, which cannot receive the invite link. One card, and one second button under it.
  * A password manager filling the Partner ID goes on by itself, and the password step carries the ID in an off-screen `username`
  * field so the same manager fills and saves the right password.
  */
@@ -99,7 +98,6 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="code" value={view.code} />
           <DeviceHintField />
-          <h1 className={title}>Partner sign in</h1>
           <div className="flex min-h-11 items-center justify-between gap-2 rounded-full border border-line bg-tint/60 pr-1 pl-4">
             <p className="min-w-0 text-sm text-muted">
               Partner ID <span className="ml-1 font-semibold break-all text-ink tabular-nums">{view.code}</span>
@@ -118,7 +116,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
           </div>
           {/* Off screen, not hidden: Chrome and Safari match and save the password against this ID. The action reads `code`. */}
           <input type="text" name="username" autoComplete="username" readOnly value={view.code} tabIndex={-1} aria-hidden="true" className="sr-only" />
-          <Field label="Password" error={state.error} hint={view.code.includes('-S') ? 'Forgotten your password? Contact your firm owner.' : 'Forgotten your password? Contact your INDFURN salesperson.'}>
+          <Field label="Password" error={state.error} hint={view.code.includes('-S') ? 'Forgot your password? Ask your firm’s owner to reset it.' : 'Forgot your password? Ask your INDFURN salesperson.'}>
             <PasswordInput name="password" autoComplete="current-password" autoFocus enterKeyHint="go" required className="h-12 text-base" />
           </Field>
           <Button type="submit" size="lg" disabled={signingIn}>
@@ -137,7 +135,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
           proceed(value);
         }}
       >
-        <h1 className={title}>{invite ? 'Enter your invitation code' : 'Partner sign in'}</h1>
+        {invite ? <h2 className={title}>Enter your invitation code</h2> : null}
         <Field label={invite ? 'Invitation code' : 'Partner ID'} error={error ?? undefined} hint={invite ? '10 characters, from your invitation.' : undefined}>
           <Input
             key={view.at}
@@ -146,7 +144,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
             autoComplete={invite ? 'off' : 'username'}
             autoCapitalize="characters"
             spellCheck={false}
-            placeholder={invite ? 'Enter invitation code' : 'DL1001'}
+            placeholder={invite ? 'Enter invitation code' : 'For example DL1001'}
             maxLength={invite ? 24 : 20}
             value={value}
             onChange={(e) => {
@@ -156,7 +154,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
               const inputType = (e.nativeEvent as Partial<InputEvent>).inputType;
               if (!invite && !busy && typed !== leftId.current && isAutofilledId(value, typed, inputType, DEALER_CODE_RE)) proceed(typed);
             }}
-            className="h-12 text-base tracking-wide uppercase tabular-nums"
+            className="h-12 text-base tracking-wide uppercase tabular-nums placeholder:tracking-normal placeholder:normal-case"
           />
         </Field>
         <Button type="submit" size="lg" disabled={busy || !value.trim()}>
@@ -168,18 +166,18 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <DoorCard className="w-full">
+      <DoorCard>
         {notice}
         <div key={view.at} className={dir ? 'step-in' : undefined} style={{ '--dx': dir === 'back' ? '-12px' : '12px' } as React.CSSProperties}>
           {card()}
         </div>
       </DoorCard>
-      {view.at === 'password' ? null : view.at === 'id' ? (
-        <button type="button" onClick={() => go({ at: 'invite' })} className={quiet}>
-          Have an invitation code?
-        </button>
-      ) : (
-        <button type="button" onClick={() => go({ at: 'id' })} className={quiet}>
+      {view.at === 'id' ? (
+        <Button variant="outline" size="lg" className="mt-1 w-full bg-surface" onClick={() => go({ at: 'invite' })}>
+          Use an invitation code
+        </Button>
+      ) : view.at === 'password' ? null : (
+        <button type="button" onClick={() => go({ at: 'id' })} className={DOOR_LINK}>
           Back to Partner ID
         </button>
       )}

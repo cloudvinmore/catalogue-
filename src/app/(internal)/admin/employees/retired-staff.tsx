@@ -111,7 +111,7 @@ export function RetiredStaff({ people }: { people: RetiredPerson[] }) {
 const chip = (on: boolean) =>
   cn(
     'press-sm min-h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-50',
-    on ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong',
+    on ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong',
   );
 
 function ActivateDialog({

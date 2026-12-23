@@ -71,9 +71,9 @@ export type ProductPhotoEditorProps = {
   files: File[];
   /** The frames offered, the first is the default. Products: square and 4:5 (the default); Home banners: `BANNER_ASPECTS`. */
   aspects?: readonly Aspect[];
-  /** Dialog title. Default "Photo studio". */
+  /** Dialog title. Default "Crop editor". */
   title?: string;
-  /** The line under the title while `replacing`. Default: the product form's ("Replaces in the form · Save to keep it"). */
+  /** The line under the title while `replacing`. Default: the product form's ("Save the product to keep it"). */
   replaceNote?: string;
   /** Show the Guides switch (thirds and the desktop crop band), on by default when given. Banners. */
   guides?: boolean;
@@ -90,7 +90,7 @@ export type ProductPhotoEditorProps = {
   onCancel: () => void;
 };
 
-export function ProductPhotoEditor({ files, aspects = PRODUCT_ASPECTS, title = 'Photo studio', replaceNote = 'Replaces in the form · Save to keep it', guides = false, replacing = false, compareVariants = EMPTY_COMPARE, onComplete, onCancel }: ProductPhotoEditorProps) {
+export function ProductPhotoEditor({ files, aspects = PRODUCT_ASPECTS, title = 'Crop editor', replaceNote = 'Save the product to keep it', guides = false, replacing = false, compareVariants = EMPTY_COMPARE, onComplete, onCancel }: ProductPhotoEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [index, setIndex] = useState(0);
@@ -572,13 +572,13 @@ function Studio({
             variant="ghost"
             disabled={!ready}
             aria-pressed={showGuides}
-            aria-label="Guides"
-            title="Guides: thirds and what the desktop stage keeps"
+            aria-label="Safe zones"
+            title="Safe zones: what a wide screen keeps"
             onClick={() => setShowGuides((v) => !v)}
             className={cn('min-w-11 px-3 sm:px-4', showGuides && 'bg-tint text-ink')}
           >
             <Grid3x3 aria-hidden />
-            <span className="sr-only sm:not-sr-only">Guides</span>
+            <span className="sr-only sm:not-sr-only">Safe zones</span>
           </Button>
         ) : null}
         <Button variant="ghost" disabled={!touched || busy} aria-label="Reset all changes" title="Reset all changes" onClick={resetAll} className="min-w-11 px-3 sm:px-4">
@@ -823,7 +823,7 @@ function CompareBar({
               onClick={() => onMode(o.id)}
               className={cn(
                 'press-sm flex min-h-11 items-center justify-center rounded-full px-3 text-[13px] font-semibold transition-[background-color,color,box-shadow] duration-150 ease-[var(--ease-arch)] motion-reduce:transition-none',
-                active ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
+                active ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
               )}
             >
               {o.label}
@@ -1012,7 +1012,7 @@ const ASPECT_OPTION: Record<Aspect, { label: string; hint: string }> = {
 function CropPanel({ aspects, edit, edge, disabled, onReframe, onBackdrop, onZoom, onInset, onCentre }: { aspects: readonly Aspect[]; edit: PhotoEdit; edge: string; disabled: boolean; onReframe: (patch: Partial<Pick<PhotoEdit, 'aspect' | 'mode'>>) => void; onBackdrop: (b: BackdropKind) => void; onZoom: (z: number) => void; onInset: (i: number) => void; onCentre: () => void }) {
   const chips: { id: BackdropKind; label: string; colour: string }[] = [
     { id: 'white', label: 'Pure white', colour: BACKDROP_HEX.white },
-    { id: 'stone', label: 'Studio stone', colour: BACKDROP_HEX.stone },
+    { id: 'stone', label: 'Warm stone', colour: BACKDROP_HEX.stone },
     { id: 'edge', label: 'Auto edge', colour: edge },
   ];
   return (

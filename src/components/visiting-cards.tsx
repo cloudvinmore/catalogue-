@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, X } from 'lucide-react';
+import { Camera, Loader2, X } from 'lucide-react';
 import { discardCardUploads } from '@/app/(internal)/customers/actions';
 import { compressToWebp } from '@/lib/images/compress';
 import { getBrowserClient } from '@/lib/supabase/client';
@@ -57,8 +57,8 @@ export function useVisitingCards(userId: string, onError: (message: string | nul
 export function VisitingCardFields({ cards }: { cards: ReturnType<typeof useVisitingCards> }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] font-semibold text-ink-2">Visiting card</p>
-      <p className="-mt-1 text-[13px] text-muted">Take a photo of each side. You type the details yourself.</p>
+      <p className="text-[13px] font-semibold text-ink-2">Visiting card (optional)</p>
+      <p className="-mt-1 text-[13px] text-muted">Saved for reference only.</p>
       <div className="grid grid-cols-2 gap-3">
         <CardSlot label="Front" card={cards.front} busy={cards.busy === 'front'} phase={cards.phase} onPick={(f) => void cards.add('front', f)} onRemove={() => cards.remove('front')} />
         <CardSlot label="Back" card={cards.back} busy={cards.busy === 'back'} phase={cards.phase} onPick={(f) => void cards.add('back', f)} onRemove={() => cards.remove('back')} />
@@ -72,7 +72,7 @@ function CardSlot({ label, card, busy, phase, onPick, onRemove }: { label: strin
   const slow = useSlowStatus(busy);
   return (
     <div className="flex flex-col gap-2">
-      <div className={cn('relative aspect-[3/2] overflow-hidden rounded-card border transition-colors', card ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-tint/30 hover:border-primary/50 hover:bg-tint/50')}>
+      <div className={cn('relative aspect-[3/2] max-h-44 w-full overflow-hidden rounded-card border transition-colors', card ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-tint/30 hover:border-primary/50 hover:bg-tint/50')}>
         {card ? (
           <>
             <img src={card.preview} alt={`${label} of the visiting card`} className="size-full object-cover" />
@@ -91,11 +91,6 @@ function CardSlot({ label, card, busy, phase, onPick, onRemove }: { label: strin
           </button>
         )}
       </div>
-      {!card ? (
-        <button type="button" onClick={() => input.current?.click()} className="inline-flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
-          <ImagePlus className="size-4" aria-hidden /> Add photo
-        </button>
-      ) : null}
       <input
         ref={input}
         type="file"

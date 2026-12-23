@@ -23,14 +23,15 @@ export function ProductQueue({ products, urls, showSender = false }: { products:
               <span className="block truncate text-sm font-semibold">{p.name}</span>
               <span className="block truncate text-xs text-muted">
                 <span translate="no">{p.sku_code}</span>
-                {` · ${p.colours} ${p.colours === 1 ? 'colour' : 'colours'}`}
-                {showSender && p.submitted_by_name ? ` · from ${p.submitted_by_name}` : ''}
+                {`, ${p.colours} ${p.colours === 1 ? 'colour' : 'colours'}`}
+                {showSender && p.submitted_by_name ? `, from ${p.submitted_by_name}` : ''}
               </span>
               <span className="mt-1 flex flex-wrap items-center gap-2">
                 <BrandBadge brand={p.brand} />
-                <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
+                {/* Every product to complete is live, so only the others say where they stand. */}
+                {p.publish_status === 'PUBLISHED' ? null : <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>}
               </span>
-              {p.missing?.length ? <span className="mt-1 block text-xs break-words text-ink-2">Missing {p.missing.join(', ')}</span> : null}
+              {p.missing?.length ? <span className="mt-1 block text-[13px] font-medium break-words text-ink">{addWhat(p.missing)}</span> : null}
               {p.publish_status === 'CHANGES_REQUESTED' && p.review_note ? <span className="mt-1 line-clamp-2 block text-xs break-words text-danger">{p.review_note}</span> : null}
             </span>
           </Link>
@@ -38,4 +39,11 @@ export function ProductQueue({ products, urls, showSender = false }: { products:
       ))}
     </ul>
   );
+}
+
+const PLAIN: Record<string, string> = { MOQ: 'minimum order' };
+/** "Add minimum order & packing". */
+function addWhat(missing: string[]) {
+  const words = missing.map((m) => PLAIN[m] ?? m.toLowerCase());
+  return `Add ${words.length > 1 ? `${words.slice(0, -1).join(', ')} & ${words.at(-1)}` : words[0]}`;
 }

@@ -145,7 +145,7 @@ export function usePushToggle(userId: string) {
 export function NotificationsRow({ userId, scope }: { userId: string; scope: string[] }) {
   const { status, busy, note, toggle } = usePushToggle(userId);
   return (
-    <SettingsDialogRow icon={status === 'on' ? <Bell /> : <BellOff />} label="Notifications" value={BADGE[status].short} title="Notifications" size="md">
+    <SettingsDialogRow icon={status === 'on' ? <Bell /> : <BellOff />} label="Notifications" value={status === 'off' ? <span className="font-medium text-gold-ink">Off. Turn on</span> : BADGE[status].short} title="Notifications" size="md">
       <NotificationsPanel status={status} busy={busy} note={note} scope={scope} onToggle={toggle} />
       <DialogFooterActions noSubmit cancelLabel="Close" pending={busy} />
     </SettingsDialogRow>

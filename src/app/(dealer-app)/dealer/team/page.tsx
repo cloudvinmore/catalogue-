@@ -23,7 +23,7 @@ export default async function DealerTeamPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="page-title reveal">Team</h1>
+      <h1 className="page-title">Team</h1>
       {team ? (
         <TeamView team={team} firm={context.org.firm} ownerName={context.me.full_name} photos={photos} logo={logoPath ? (photos[logoPath] ?? null) : null} />
       ) : (

@@ -12,6 +12,6 @@ const TASK_TITLE: Record<string, string> = {
 };
 
 export function taskTitle(kind: string, duty: string): string {
-  if (kind === 'COORDINATE') return duty === 'ops_dispatch' ? 'Repair task, for vehicle planning' : 'Return in transit';
+  if (kind === 'COORDINATE') return duty === 'ops_dispatch' ? 'Plan a vehicle for a repair' : 'Return on its way';
   return TASK_TITLE[kind] ?? kind;
 }

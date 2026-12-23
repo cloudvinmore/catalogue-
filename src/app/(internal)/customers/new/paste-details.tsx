@@ -11,7 +11,7 @@ export type PasteOutcome = { filled: string[]; kept: string[] };
 
 const list = (items: string[]) => items.join(', ');
 
-/** "Paste details": a forwarded WhatsApp message fills the empty boxes of the form. Read on this device only. */
+/** "Paste from a message": a forwarded WhatsApp message fills the empty boxes of the form. Read on this device only. */
 export function PasteDetails({
   onApply,
   offerGstin,
@@ -37,7 +37,7 @@ export function PasteDetails({
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="-mb-2.5 flex flex-col gap-2.5 sm:col-span-2">
       {open ? (
         <>
           <Field label="Pasted message" hint="Name, firm, mobile, address and GSTIN are detected automatically." error={nothing ? 'No details found in that text.' : undefined}>
@@ -70,16 +70,19 @@ export function PasteDetails({
           </div>
         </>
       ) : (
-        <Button
-          variant="outline"
-          className="self-start"
-          onClick={() => {
-            setOpen(true);
-            setResult(null);
-          }}
-        >
-          <ClipboardPaste aria-hidden /> Paste details
-        </Button>
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <p className="text-base font-semibold text-ink">Contact</p>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink underline underline-offset-4"
+            onClick={() => {
+              setOpen(true);
+              setResult(null);
+            }}
+          >
+            <ClipboardPaste aria-hidden className="size-4" /> Paste from a message
+          </button>
+        </div>
       )}
 
       <div role="status" className="flex flex-col gap-1 text-[13px] text-pretty text-ink-2 empty:hidden">

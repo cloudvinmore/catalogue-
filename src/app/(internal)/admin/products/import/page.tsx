@@ -4,7 +4,7 @@ import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { ImportView } from './import-view';
 
-export const metadata: Metadata = { title: 'Bulk import / update' };
+export const metadata: Metadata = { title: 'Update many products' };
 
 /**
  * One sheet for two kinds of person (051). A Manager or the owner (`manage_products`) imports and updates the catalogue, prices
@@ -15,15 +15,10 @@ export default async function ImportPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 pb-24 lg:pb-10">
       <div>
         <PageBackLink href="/admin/products" label="Products" />
-        <h1 className="page-title">{full ? 'Bulk import / update' : 'Bulk submit for approval'}</h1>
-        <p className="mt-1.5 text-pretty max-w-prose text-sm text-muted">
-          {full
-            ? 'Download the catalogue, edit it in Excel and upload it. Blank cells and photos remain unchanged. New codes are published once photographed.'
-            : 'Download the current products, fill in details or proposed prices and upload the sheet. Changes are published once approved. Published prices are not shown to you.'}
-        </p>
+        <h1 className="page-title">{full ? 'Update many products' : 'Suggest many changes'}</h1>
       </div>
       <ImportView full={full} />
     </div>

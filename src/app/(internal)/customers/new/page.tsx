@@ -19,7 +19,7 @@ export default async function NewCustomerPage({ searchParams }: { searchParams: 
   const channel = z.enum(VISIT_CHANNELS).catch(quick ? 'EXPO' : 'SHOWROOM').parse(sp.channel);
   const quickHref = next ? `/customers/new?quick=1&next=${encodeURIComponent(next)}` : '/customers/new?quick=1';
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pb-24 lg:pb-10">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div>
         <PageBackLink href="/customers" label="Customers" />
         <div className="flex items-center justify-between gap-3">
@@ -28,7 +28,7 @@ export default async function NewCustomerPage({ searchParams }: { searchParams: 
             {quick ? 'Full form' : 'Quick entry'}
           </Link>
         </div>
-        {quick ? <p className="mt-1.5 text-[15px] text-muted">Name, mobile and type. Complete the profile later.</p> : null}
+        {quick ? <p className="mt-1.5 text-[15px] text-muted">Type, name and mobile. Complete the profile later.</p> : null}
       </div>
       <OnboardingForm key={quick ? `quick-${channel}` : 'full'} quick={quick} channel={channel} userId={profile.id} executives={executives} mockMode={isGstMockMode() && !isGstLookupOff()} gstOff={isGstLookupOff()} next={next || undefined} />
     </div>

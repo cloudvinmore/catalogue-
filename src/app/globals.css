@@ -270,7 +270,7 @@ html,
   text-transform: uppercase;
 }
 
-/* Page titles: the display face, set like a gallery wall caption, 28px on phones and 40px from 768px. */
+/* Page titles: the display face, set like a gallery wall caption, 28px on phones and 40px from 768px. No entrance: a title is there, sharp, the moment the page is. */
 @utility page-title {
   font-family: var(--font-display);
   font-size: 28px;
@@ -280,7 +280,6 @@ html,
   font-synthesis: none;
   font-variant-numeric: lining-nums;
   text-wrap: balance;
-  animation: reveal-title 520ms var(--ease-arch) both;
   @media (width >= 48rem) {
     font-size: 40px;
   }
@@ -292,11 +291,6 @@ html,
   font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: lining-nums tabular-nums;
-}
-
-/* Editorial entrance for headlines: 8px rise, 4px blur to crisp, once per mount. */
-@utility reveal {
-  animation: reveal-title 360ms var(--ease-arch) both;
 }
 
 /* Headline mask reveal (Home hero, once per slide): the line rises out of a clip from below, 640ms. */
@@ -364,7 +358,7 @@ html,
 }
 
 /*
-  The sign-in doors' one authored moment: the INDFURN wordmark comes into focus (blur 6px to crisp, 6px rise, 420ms), then the
+  The sign-in doors' one authored moment: the INDFURN wordmark rises 6px and fades in (420ms), then the
   caption and the sign-in card follow. `--d` delays a part. Runs once per page load; reduced motion keeps the fade only.
 */
 @utility door-in {
@@ -619,13 +613,22 @@ html,
   }
 }
 
-/* A sideways pill rail dims its right edge while more is hidden there. `useScrollFade` (lib/use-scroll-fade.ts) sets
-   data-fade-right only while the rail overflows AND is not scrolled to the end, so the last pill is crisp once it is in view.
+/* A sideways rail dims whichever edge has more hidden behind it. `useScrollFade` (lib/use-scroll-fade.ts) sets data-fade-right /
+   data-fade-left only while there is more on that side, so the first and last items are crisp once they are in view.
    Keep a little vertical padding on the rail (py-0.5) so focus rings are not clipped by the mask. */
 @utility scroll-fade-x {
+  &[data-fade-right],
+  &[data-fade-left] {
+    --fade-l: 0px;
+    --fade-r: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+  }
   &[data-fade-right] {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    --fade-r: 28px;
+  }
+  &[data-fade-left] {
+    --fade-l: 28px;
   }
 }
 
@@ -667,6 +670,46 @@ html,
     margin-left: 0.5rem;
     background: var(--muted);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+    cursor: pointer;
+  }
+
+  /* Every dropdown: the app's own chevron in place of the system triangle, one line of text cut with an ellipsis (never a second
+     line sliced in half), centred at any height. */
+  select:not([multiple]) {
+    appearance: none;
+    padding-block: 0;
+    padding-inline-end: 2.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d3832' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1rem;
+  }
+
+  /* DateInput: the browser's empty mask ("dd-----yyyy") stays hidden while "Select date" shows; the whole field opens the calendar. */
+  .date-field {
+    appearance: none;
+    text-align: start;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23625b52' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v4M16 2v4M3 10h18'/%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1.125rem;
+    padding-inline-end: 2.5rem;
+  }
+  .date-field::-webkit-date-and-time-value {
+    text-align: start;
+  }
+  .date-field[data-empty]:not(:focus-visible)::-webkit-datetime-edit {
+    opacity: 0;
+  }
+  .date-field::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    opacity: 0;
     cursor: pointer;
   }
 
@@ -792,14 +835,6 @@ html,
   }
 }
 
-@keyframes reveal-title {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-    filter: blur(6px);
-  }
-}
-
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -869,7 +904,6 @@ html,
   from {
     opacity: 0;
     transform: translateY(6px);
-    filter: blur(6px);
   }
 }
 
@@ -1090,8 +1124,6 @@ html:has(.sheet-dialog[open]) {
   is still seen. (motion/react follows the same rule through MotionConfig reducedMotion="user".)
 */
 @media (prefers-reduced-motion: reduce) {
-  .page-title,
-  .reveal,
   .mask-reveal,
   .stagger-in,
   .step-in,
@@ -1452,4 +1484,10 @@ html[data-nav='done'] .nav-progress {
     inset 0 1px 0 var(--highlight),
     0 1px 2px color-mix(in srgb, var(--shadow-tint) 8%, transparent),
     0 8px 20px -8px color-mix(in srgb, var(--shadow-tint) 16%, transparent);
+}
+
+/* The live camera shows the room, not the catalogue: the page watermark steps aside while it runs, and is back as soon as a list of
+   products is on the same screen. */
+html:has([data-live-camera]):not(:has([data-keep-mark])) [data-staff-wm='page'] {
+  visibility: hidden;
 }

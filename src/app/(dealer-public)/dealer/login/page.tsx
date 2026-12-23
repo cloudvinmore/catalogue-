@@ -5,6 +5,8 @@ import { readSession } from '@/lib/auth/session';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { DEALER_CODE_RE, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { ForgetEnquiry } from '@/components/dealer/forget-enquiry';
+import Link from 'next/link';
+import { DOOR_LINK, DoorHelp } from '@/components/sign-in-door';
 import { DealerDoor } from '@/components/dealer/door';
 import { DealerLoginForm } from './login-form';
 
@@ -32,7 +34,22 @@ export default async function DealerLoginPage({ searchParams }: { searchParams: 
     ) : null;
 
   return (
-    <DealerDoor bare>
+    <DealerDoor
+      bare
+      title="Partner sign in"
+      titleAs="h1"
+      footer={
+        <>
+          <DoorHelp label="Need help? Contact INDFURN">
+            <li>Call or message your INDFURN salesperson. Keep your Partner ID ready.</li>
+            <li>New dealer? They will send you an invitation code.</li>
+          </DoorHelp>
+          <Link href="/login" className={DOOR_LINK}>
+            INDFURN staff? Sign in here
+          </Link>
+        </>
+      }
+    >
       <ForgetEnquiry />
       <DealerLoginForm startWithCode={code === '1'} initialId={DEALER_CODE_RE.test(typed) ? typed : ''} notice={notice} />
     </DealerDoor>

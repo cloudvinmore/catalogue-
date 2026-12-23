@@ -4,16 +4,16 @@ import { listMyAssignedPickups } from '@/lib/ops/my-pickups';
 import { TicketNo } from '@/components/complaints/ticket-no';
 import { whatsappHref } from '@/lib/customer-shared';
 
-/** The pickups dispatch gave this person, above the QR scanner. With none it is one quiet line. */
-export async function AssignedPickups() {
+/** The pickups dispatch gave this person, above the QR scanner. `quiet`: with none it draws nothing (Home). */
+export async function AssignedPickups({ quiet = false, heading = true }: { quiet?: boolean; /** False where the page's own title says it. */ heading?: boolean }) {
   const pickups = await listMyAssignedPickups();
-  if (!pickups) return <p className="text-xs text-muted">Unable to load your assigned pickups. You can still scan.</p>;
-  if (!pickups.length) return <p className="text-xs text-muted">No pickups assigned.</p>;
+  if (!pickups) return <p className="text-sm text-muted">Unable to load your assigned pickups. You can still scan.</p>;
+  if (!pickups.length) return quiet ? null : <p className="text-sm text-muted">No pickups are assigned to you now.</p>;
 
   return (
     <section aria-labelledby="my-pickups" className="flex flex-col gap-3">
-      <h2 id="my-pickups" className="flex items-baseline justify-between gap-3 text-sm font-semibold text-ink">
-        My assigned pickups
+      <h2 id="my-pickups" className={heading ? 'flex items-baseline justify-between gap-3 text-sm font-semibold text-ink' : 'sr-only'}>
+        Your pickups
         <span className="text-xs font-medium text-muted tabular-nums">{pickups.length}</span>
       </h2>
       <ul className="flex flex-col gap-3">
@@ -37,7 +37,7 @@ export async function AssignedPickups() {
               <dl className="grid gap-2 rounded-field bg-tint p-3 text-sm">
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="shrink-0 text-muted">Item</dt>
-                  <dd className="min-w-0 text-right font-medium break-words text-ink">{p.item_label ?? 'Not named'}</dd>
+                  <dd className="min-w-0 text-right font-medium break-words text-ink">{p.item_label ?? 'Ask the dealer'}</dd>
                 </div>
                 {p.vehicle_no ? (
                   <div className="flex items-baseline justify-between gap-3">

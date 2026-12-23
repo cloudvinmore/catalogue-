@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BellOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PUSH_SAVED_KEY } from '@/lib/notifications/shared';
 import { PUSH_PUBLIC_KEY, pushChosenOff, pushRefused, setPushChosenOff, subscribeThisBrowser } from '@/lib/push-client';
 import { cn } from '@/lib/utils';
-
-const DISMISSED = 'indfurn_push_dismissed';
 
 type State = 'hidden' | 'ask' | 'ios';
 
@@ -30,9 +29,8 @@ export function resaveSubscription(userId: string) {
 }
 
 /**
- * The one-tap "Turn on instant alerts" card inside the Bell's panel. Shows only when this browser can ask and has not been
- * asked; once allowed it stays out of the way. On an iPhone in Safari (no push there) it says how to get it instead. "Not now"
- * is remembered on this device.
+ * "Phone alerts are off · Turn on": one slim row, in the Bell's panel and on the Team's Home. Shows only while this browser could
+ * receive alerts and does not (never asked, or switched off here). On an iPhone in Safari (no push there) it says how to get them.
  */
 export function PushOptIn({ userId, note, className }: { userId: string; note: string; className?: string }) {
   const [state, setState] = useState<State>('hidden');
@@ -41,24 +39,14 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
 
   useEffect(() => {
     if (!PUSH_PUBLIC_KEY || !window.isSecureContext) return;
-    let dismissed = false;
-    try {
-      dismissed = localStorage.getItem(DISMISSED) === '1';
-    } catch {
-      /* storage blocked */
-    }
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
       const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const installed = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
-      if (ios && !installed && !dismissed) setState('ios');
+      if (ios && !installed) setState('ios');
       return;
     }
-    if (Notification.permission === 'default') {
-      if (!dismissed) setState('ask');
-      return;
-    }
-    // Already allowed: nothing to ask (`resaveSubscription` keeps it saved).
-  }, []);
+    if (Notification.permission === 'default' || (Notification.permission === 'granted' && pushChosenOff(userId))) setState('ask');
+  }, [userId]);
 
   async function turnOn() {
     setBusy(true);
@@ -78,42 +66,27 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
     }
   }
 
-  function dismiss() {
-    try {
-      localStorage.setItem(DISMISSED, '1');
-    } catch {
-      /* storage blocked */
-    }
-    setState('hidden');
-  }
-
   if (state === 'hidden') return null;
   const ios = state === 'ios';
   return (
-    <section aria-labelledby="push-h" className={cn('flex flex-col gap-3 rounded-card border border-line-strong bg-surface p-4 shadow-contact sm:flex-row sm:items-center sm:justify-between', className)}>
-      <div className="min-w-0">
-        <h2 id="push-h" className="text-sm font-bold text-ink">
-          {ios ? 'Enable notifications on this iPhone' : 'Enable notifications'}
+    <section aria-labelledby="push-h" className={cn('flex items-center gap-3 rounded-card border border-line bg-tint/60 py-2.5 pr-2.5 pl-4', className)}>
+      <BellOff className="size-5 shrink-0 text-ink-2" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <h2 id="push-h" className="text-sm font-semibold text-ink">
+          {ios ? 'Get alerts on this iPhone' : 'Phone alerts are off'}
         </h2>
-        <p className="mt-0.5 text-[13px] text-pretty text-muted">
-          {ios ? 'In Safari, tap Share, then Add to Home Screen. Open INDFURN from there to enable notifications.' : note}
-        </p>
+        <p className="text-[13px] leading-snug text-pretty text-muted">{ios ? 'In Safari, tap Share, then Add to Home Screen. Open INDFURN from there and turn alerts on.' : note}</p>
         {error ? (
           <p role="alert" className="mt-1 text-[13px] text-danger">
             {error}
           </p>
         ) : null}
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2">
-        {ios ? null : (
-          <Button onClick={() => void turnOn()} disabled={busy}>
-            {busy ? 'Enabling…' : 'Enable'}
-          </Button>
-        )}
-        <Button variant="ghost" onClick={dismiss} disabled={busy}>
-          Later
+      {ios ? null : (
+        <Button size="sm" className="hit-44 h-10" onClick={() => void turnOn()} disabled={busy}>
+          {busy ? 'Turning on…' : 'Turn on'}
         </Button>
-      </div>
+      )}
     </section>
   );
 }

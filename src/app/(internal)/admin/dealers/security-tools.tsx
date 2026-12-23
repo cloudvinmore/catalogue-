@@ -41,8 +41,8 @@ export function SecurityTools({ owner, className }: { owner: boolean; className?
 
   return (
     <div ref={ref} className={cn('relative', className)}>
-      <Button variant="outline" aria-haspopup="menu" aria-expanded={menu} aria-controls={menu ? menuId : undefined} onClick={() => setMenu((v) => !v)} aria-label="Security tools" className="max-sm:px-3.5">
-        <ShieldCheck aria-hidden /> <span className="max-sm:hidden">Security tools</span>
+      <Button variant="outline" aria-haspopup="menu" aria-expanded={menu} aria-controls={menu ? menuId : undefined} onClick={() => setMenu((v) => !v)} aria-label="Security tools" className="max-sm:px-4">
+        <ShieldCheck aria-hidden /> Security
         <ChevronDown className={cn('transition-transform duration-200', menu && 'rotate-180')} aria-hidden />
       </Button>
       {menu ? (

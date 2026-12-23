@@ -299,7 +299,7 @@ export function DealerManageDialog({
               {device ? (
                 <DeviceInfoLabel uaSummary={device.ua_summary} meta={deviceMeta(device)} />
               ) : (
-                <p className="text-[13px] text-muted">No registered device.</p>
+                <p className="text-[13px] text-muted">Not signed in on a phone yet.</p>
               )}
             </div>
           ) : null}

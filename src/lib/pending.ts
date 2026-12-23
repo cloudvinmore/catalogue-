@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
-import { MEDIA_ACCESS, canAccess, canApproveDealers, pendingTabs } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, isGraphics, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { getComplaintCounts } from '@/lib/complaints/queue';
 import { needsLogo } from '@/lib/dealer/branding';
@@ -37,12 +37,13 @@ export function sharedNumber<T>(name: string, seconds: number, read: () => Promi
 const detailsCount = (supabase: Client) => sharedNumber('details', 300, async () => (await readMissingDetails(supabase)).size);
 
 /** Short: a dealer registers on their own phone, which refreshes nothing on the staff side. */
-const dealerCounts = (supabase: Client) =>
-  sharedNumber('dealers', 60, async () => {
+export const dealerCounts = (supabase: Client) =>
+  sharedNumber('dealers-2', 60, async () => {
     const { data, error } = await supabase.rpc('admin_list_dealers');
     if (error) throw new Error(error.message);
-    const { approvals, seats, staff } = waitingOnIndfurn((data as DealerOverview).dealers);
-    return { approvals: approvals.length, seats: seats.length, staff: staff.length };
+    const { dealers } = data as DealerOverview;
+    const { approvals, seats, staff } = waitingOnIndfurn(dealers);
+    return { active: dealers.filter((d) => d.status === 'ACTIVE').length, approvals: approvals.length, seats: seats.length, staff: staff.length };
   });
 
 const logoCount = (supabase: Client) =>
@@ -97,7 +98,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     dealerSeats: dealers?.seats ?? 0,
     dealerStaff: dealers?.staff ?? 0,
     dealerLogos: logos,
-    complaints: has('complaints') ? cc.to_inspect + cc.to_decide + cc.to_close : 0,
+    complaints: has('complaints') ? cc.to_inspect + cc.to_decide : 0,
     productApprovals: has('approvals') ? (data.productsAwaitingApproval ?? 0) + (data.productUpdateRequests ?? 0) : 0,
     myChangesRequested: has('mine') ? (data.myChangesRequested ?? 0) : 0,
   };
@@ -107,23 +108,11 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
 
   counts.waitingOnGraphics = has('waiting') ? withGraphics + counts.teamStaffNeedPhoto : 0;
   counts.mySubmissions = mine.length + myRequests + (updates?.count ?? 0);
-  // Each item once: a list this person already acts on is not counted again as one they follow.
-  counts.total =
-    counts.productsNeedMedia +
-    counts.productsNeedPricing +
-    counts.staffNeedPhoto +
-    counts.staffToVerify +
-    counts.productsNeedDetails +
-    counts.teamStaffNeedPhoto +
-    counts.dealerApprovals +
-    counts.dealerSeats +
-    counts.dealerStaff +
-    counts.dealerLogos +
-    counts.complaints +
-    counts.productApprovals +
-    counts.myChangesRequested +
-    (has('photos') ? 0 : has('waiting') ? withGraphics : 0) +
-    (has('pricing') ? 0 : mine.filter((p) => p.publish_status === 'PENDING_PRICING').length) +
-    (has('staff-verify') ? 0 : myRequests);
+  // Red: someone is waiting for this person's answer. Grey: catalogue housekeeping, which never ends and must not hide it.
+  counts.decisions =
+    counts.dealerApprovals + counts.dealerSeats + counts.dealerStaff + counts.productApprovals + counts.staffToVerify + counts.complaints + counts.productsNeedPricing + counts.myChangesRequested;
+  counts.tidy = counts.productsNeedMedia + counts.staffNeedPhoto + counts.teamStaffNeedPhoto + counts.productsNeedDetails + counts.dealerLogos;
+  // For the media team the photos and logos are the job itself; finishing old product details is not urgent for anyone.
+  counts.total = counts.decisions + (isGraphics(profile) ? counts.productsNeedMedia + counts.staffNeedPhoto + counts.dealerLogos : 0);
   return counts;
 });

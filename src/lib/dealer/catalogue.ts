@@ -6,7 +6,7 @@ import { sanitizeSearch } from '@/lib/products';
 import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
-import { INTERNAL_SPEC_KEYS, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary, type StockSummary } from '@/lib/specs';
+import { INTERNAL_SPEC_KEYS, inColourOrder, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary, type StockSummary } from '@/lib/specs';
 import {
   collectStartingLetters,
   isPriceSort,
@@ -49,6 +49,8 @@ export type DealerCard = {
   availability?: string;
   /** Per-colour stock state across active variants (omitted when `'in_stock'`). */
   stockState?: StockSummary;
+  /** The colour code in the photo, when the product would open on another one (`?color=`). */
+  openColour?: string;
   price?: DisplayPrice;
 };
 
@@ -214,10 +216,16 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
 
   const page = found.rows.slice(0, query.limit);
   const variants = await variantsOf(supabase, page.map((r) => r.id));
+  // The colour on the tile: the one asked for by the Colour filter, else the first in the shared order that has a photo.
+  const asked = query.colour?.toLowerCase();
+  const heroes = new Map<string, VariantRow | undefined>();
   const heroPaths = new Map<string, string | null>();
   for (const r of page) {
-    const oosSet = new Set(outOfStockVariantIds({ out_of_stock_variants: r.out_of_stock_variants }));
-    heroPaths.set(r.id, heroPath(variants.get(r.id), oosSet));
+    const vs = inColourOrder({ out_of_stock_variants: r.out_of_stock_variants }, variants.get(r.id) ?? []);
+    variants.set(r.id, vs);
+    const shown = (asked && vs.find((v) => v.color_name.toLowerCase() === asked && v.images.length)) || vs.find((v) => v.images.length);
+    heroes.set(r.id, shown);
+    heroPaths.set(r.id, shown?.images[0] ?? null);
   }
   const urls = await signDealerImages([...heroPaths.values()].filter((p): p is string => !!p));
 
@@ -243,6 +251,8 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
     };
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     if (summary !== 'in_stock') card.stockState = summary;
+    const shown = heroes.get(r.id);
+    if (shown && shown !== vs[0]) card.openColour = shown.variant_sku;
     const price = viewer.showPrices ? toPrice(r) : null;
     if (price) card.price = price;
     return card;
@@ -303,7 +313,7 @@ export async function getDealerProduct(viewer: DealerViewer, productId: string):
   if (error || variantError) throw new Error((error ?? variantError)!.message);
   if (!row) return null;
   const r = row as unknown as Row;
-  const variants = (variantRows ?? []) as unknown as VariantRow[];
+  const variants = inColourOrder(r.specs as Record<string, unknown> | null, (variantRows ?? []) as unknown as VariantRow[]);
   const [urls, extras] = await Promise.all([signDealerImages(variants.flatMap((v) => v.images)), loadDealerExtras(r.id)]);
 
   const rawSpecs = (r.specs as Record<string, unknown>) ?? {};

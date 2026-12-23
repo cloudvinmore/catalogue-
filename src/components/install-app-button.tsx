@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Download, Share, SquarePlus, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { IOS_INSTALL_NOTE } from '@/components/device-notes';
 import { SETTLE } from '@/components/motion/presets';
 import { cn } from '@/lib/utils';
 
@@ -82,6 +83,12 @@ export function useInstallState() {
   }
 
   return { mode, android, install };
+}
+
+/** On an iPhone or iPad in the browser only: the installed app keeps its own sign-in, so it comes first. */
+export function IosInstallNote() {
+  const { mode } = useInstallState();
+  return mode === 'ios' ? <li>{IOS_INSTALL_NOTE}</li> : null;
 }
 
 /**

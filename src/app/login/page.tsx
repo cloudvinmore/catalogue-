@@ -5,10 +5,11 @@ import { getHomeRouteForUser, getPostSignInRoute } from '@/lib/auth/permissions'
 import { readSession } from '@/lib/auth/session';
 import { readDeviceKey } from '@/lib/device/lock';
 import { getSharedTabletInfo } from '@/lib/device/shared-tablet';
-import { safeNextPath } from '@/lib/utils';
-import { DoorFrame } from '@/components/door-frame';
+import { cn, safeNextPath } from '@/lib/utils';
+import { DOOR_LINK, DoorCard, SignInDoor } from '@/components/sign-in-door';
+import { StaffDoorHelp } from '@/components/staff-door-help';
 import { LockedNote } from '@/components/locked-note';
-import { DeviceBlockedNote, IOS_INSTALL_NOTE } from '@/components/device-notes';
+import { DeviceBlockedNote } from '@/components/device-notes';
 import { parseExitReason } from '@/lib/idle';
 import { InstallAppButton } from '@/components/install-app-button';
 import { LoginForm } from './login-form';
@@ -32,42 +33,34 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (tablet?.paired && pair === '1') redirect('/login');
 
   return (
-    <main className="relative flex min-h-dvh flex-col bg-paper">
-      <DoorFrame />
-      <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
-        <div className="mb-10 flex flex-col items-center gap-4 text-center">
-          <p className="door-in font-wordmark pl-[0.2em] text-[34px] leading-none md:text-[40px]">INDFURN</p>
-          <p className="door-in micro text-muted" style={{ '--d': '120ms' } as React.CSSProperties}>
-            Showroom catalogue for staff
-          </p>
-        </div>
-        <LockedNote reason={parseExitReason(locked, expired)} />
-        {device === 'blocked' ? <DeviceBlockedNote /> : null}
-        <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
-          {pair === '1' ? <PairTablet /> : <LoginForm next={next ? safeNextPath(next, '') : ''} />}
-        </div>
-        <p className="mt-4 text-center text-xs text-muted">Forgotten your password? Contact your manager.</p>
-        <p className="mt-1.5 text-center text-xs text-pretty text-muted">{IOS_INSTALL_NOTE}</p>
-      </div>
-      <div className="relative flex flex-col items-center gap-4 px-6 pb-8">
-        <InstallAppButton />
-        {tablet?.paired ? (
-          <p className="max-w-full text-center text-xs text-balance text-muted [overflow-wrap:anywhere]">
-            {tablet.label ? `Shared showroom tablet · ${tablet.label}` : 'Shared showroom tablet'}
-          </p>
-        ) : pair === '1' ? null : (
-          <Link href="/login?pair=1" className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-muted underline underline-offset-4 hover:text-ink">
-            Set up as showroom tablet
+    <SignInDoor
+      title="Staff sign in"
+      titleAs={pair === '1' ? 'p' : 'h1'}
+      notice={
+        <>
+          <LockedNote reason={parseExitReason(locked, expired)} />
+          {device === 'blocked' ? <DeviceBlockedNote /> : null}
+        </>
+      }
+      below={
+        <>
+          <StaffDoorHelp />
+          <InstallAppButton className="my-1" />
+          <Link href="/dealer/login" className={DOOR_LINK}>
+            Dealer or partner? Sign in here
           </Link>
-        )}
-        <p className="text-center text-xs text-muted">
-          For INDFURN staff only. Partners may use the{' '}
-          <Link href="/dealer/login" className="underline underline-offset-4 hover:text-ink">
-            partner sign-in
-          </Link>
-          .
-        </p>
-      </div>
-    </main>
+          {tablet?.paired ? (
+            <p className="max-w-full text-center text-[13px] text-balance text-muted [overflow-wrap:anywhere]">{tablet.label ? `Shared showroom tablet: ${tablet.label}` : 'Shared showroom tablet'}</p>
+          ) : pair === '1' ? null : (
+            // A phone is never the showroom's shared tablet.
+            <Link href="/login?pair=1" className={cn(DOOR_LINK, 'hidden md:inline-flex')}>
+              Manager: set up a shared tablet
+            </Link>
+          )}
+        </>
+      }
+    >
+      <DoorCard>{pair === '1' ? <PairTablet /> : <LoginForm next={next ? safeNextPath(next, '') : ''} />}</DoorCard>
+    </SignInDoor>
   );
 }

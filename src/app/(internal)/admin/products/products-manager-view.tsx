@@ -87,7 +87,7 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
   const at = shownLetter ? LETTERS.indexOf(shownLetter as (typeof LETTERS)[number]) : -1;
 
   return (
-    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-6">
+    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-8">
       <div className="sticky top-[4.5rem] h-[min(34rem,calc(100dvh-11.5rem))]">
         <div
           ref={ref}
@@ -120,7 +120,7 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
                 }
               }}
               className={cn(
-                'flex w-full flex-1 items-center justify-center text-[10px] leading-none',
+                'flex w-full flex-1 items-center justify-center text-xs leading-none',
                 available.has(l) ? 'font-semibold text-ink-2' : 'pointer-events-none text-muted/30',
                 l === active && 'text-primary',
               )}
@@ -132,7 +132,7 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
         {dragging && at >= 0 ? (
           <span
             aria-hidden
-            className="pointer-events-none absolute right-8 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-lg font-semibold text-on-primary shadow-float"
+            className="pointer-events-none absolute right-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-lg font-semibold text-on-primary shadow-float"
             style={{ top: `${((at + 0.5) / LETTERS.length) * 100}%` }}
           >
             {dragging}
@@ -151,13 +151,13 @@ const STATUSES = [
   { slug: 'all', label: 'All', test: () => true },
   // Includes BOTH full-product OOS and partial-colour OOS so managers see every stock issue in one tap.
   { slug: 'out-of-stock', label: OUT_OF_STOCK, test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && rowStockSummary(p) !== 'in_stock' },
-  { slug: 'needs-angles', label: 'Needs angles', test: needsAngles },
-  { slug: 'pending-pricing', label: 'Needs pricing', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' },
-  { slug: 'awaiting-approval', label: 'Pending', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
-  { slug: 'pending-photos', label: 'Pending photos', test: (p: ProductListRow) => p.publish_status === 'PENDING_MEDIA' },
+  { slug: 'needs-angles', label: 'Needs more photos', test: needsAngles },
+  { slug: 'pending-pricing', label: 'Price to set', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' },
+  { slug: 'awaiting-approval', label: 'Waiting for approval', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
+  { slug: 'pending-photos', label: 'Waiting for photos', test: (p: ProductListRow) => p.publish_status === 'PENDING_MEDIA' },
   { slug: 'changes-requested', label: 'Changes requested', test: (p: ProductListRow) => p.publish_status === 'CHANGES_REQUESTED' },
   { slug: 'rejected', label: 'Rejected', test: (p: ProductListRow) => p.publish_status === 'REJECTED' },
-  { slug: 'missing-photos', label: 'Missing photos', test: (p: ProductListRow) => p.colours === 0 || p.uncovered > 0 },
+  { slug: 'missing-photos', label: 'No photo', test: (p: ProductListRow) => p.colours === 0 || p.uncovered > 0 },
   { slug: 'inactive', label: 'Hidden', test: isHiddenRow },
 ] as const;
 type StatusSlug = (typeof STATUSES)[number]['slug'];
@@ -537,8 +537,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       : inStockOptionOf(p.availability);
     const toast =
       nextOosIds.length === 0
-        ? `${p.name} · all colours in stock (${nextAvailability})`
-        : `${p.name} · ${colourName} ${inStock ? 'in stock' : 'out of stock'} (${nextOosIds.length}/${variants.length} out)`;
+        ? `${p.name}: all colours in stock`
+        : `${p.name}: ${colourName} ${inStock ? 'in stock' : 'out of stock'}`;
     void commitStock(
       p,
       { availability: nextAvailability, outOfStockVariantIds: nextOosIds },
@@ -571,7 +571,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     if (res.ok) {
       setActiveOverrides((prev) => ({ ...prev, [p.id]: true }));
       setOverrides((prev) => ({ ...prev, [p.id]: { availability: res.data.availability, outOfStockVariantIds: [] } }));
-      showFlash(`${p.name} restored to the catalogue`);
+      showFlash(`${p.name} is back in the catalogue`);
     } else setFailed((prev) => ({ ...prev, [p.id]: res.error }));
   }
 
@@ -688,7 +688,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     stopSelecting();
     const what = productCount(done.length);
     showFlash(
-      kind === 'delete' ? `${what} deleted` : kind === 'hide' ? `${what} hidden. Find ${done.length === 1 ? 'it' : 'them'} under Hidden.` : `${what} restored to the catalogue`,
+      kind === 'delete' ? `${what} deleted` : kind === 'hide' ? `${what} hidden. Find ${done.length === 1 ? 'it' : 'them'} under Hidden.` : `${what} is back in the catalogue`,
     );
   }
 
@@ -789,12 +789,12 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       {/* 2-Tier Smart Toolbar */}
       <div className="flex flex-col gap-2">
         {/* Row 1: Search + Filters button (< lg) OR inline Brand / Category / Colour / Sort (lg+) */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SearchField
             name="product-search"
             label="Search products by name, code or colour"
-            placeholder="Name, code, colour…"
-            className="min-w-0 flex-1"
+            placeholder="Search name or code"
+            className="min-w-0 flex-1 max-sm:basis-full"
             value={q}
             onChange={(v) => apply(setQ, v)}
           />
@@ -808,17 +808,13 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
             className={cn(
               'press-sm relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:hidden',
               activeFilterCount > 0
-                ? 'border-primary bg-primary text-on-primary shadow-sm'
+                ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink'
                 : 'border-field bg-surface text-ink hover:bg-tint',
             )}
           >
             <SlidersHorizontal aria-hidden className="size-4" />
             <span>Filters</span>
-            {activeFilterCount > 0 ? (
-              <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-on-primary text-[11px] leading-none font-bold text-primary tabular-nums">
-                {activeFilterCount}
-              </span>
-            ) : null}
+            {activeFilterCount > 0 ? <span className="tabular-nums">{activeFilterCount}</span> : null}
           </button>
 
           {/* Desktop inline selects — single row, zero wrap */}
@@ -849,7 +845,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               </Select>
             ) : null}
             {anglesView ? null : (
-              <div role="group" aria-label="Sort products" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface p-0.5">
+              <div role="group" aria-label="Sort products" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-tint/80 p-0.5">
                 {([['az', 'A–Z'], ['recent', 'Recent']] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -858,7 +854,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                     onClick={() => apply(setSort, value)}
                     className={cn(
                       'hit-44 h-9.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors',
-                      sort === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint',
+                      sort === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
                     )}
                   >
                     {label}
@@ -877,7 +873,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               onClick={() => (selecting ? stopSelecting() : startSelecting())}
               className={cn(
                 'press-sm inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-45',
-                selecting ? 'border-primary bg-primary text-on-primary shadow-sm' : 'border-field bg-surface text-ink hover:bg-tint',
+                selecting ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-field bg-surface text-ink hover:bg-tint',
+                'max-sm:ml-auto',
               )}
             >
               <ListChecks aria-hidden className="size-4 max-sm:hidden" />
@@ -911,12 +908,12 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   className={cn(
                     'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition-colors',
                     on
-                      ? 'border-transparent bg-primary text-on-primary shadow-sm'
+                      ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink'
                       : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                   )}
                 >
                   <span>{s.label}</span>
-                  <span className={cn('tabular-nums', on ? 'text-on-primary/75' : 'text-muted')}>{count}</span>
+                  <span className={cn('tabular-nums', on ? 'text-ink-2' : 'text-muted')}>{count}</span>
                 </button>
               );
             })}
@@ -957,7 +954,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                     className={cn(
                       'press-sm hit-44 inline-flex h-8.5 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors',
                       on
-                        ? 'border-primary bg-primary font-semibold text-on-primary shadow-sm'
+                        ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink'
                         : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                     )}
                   >
@@ -967,7 +964,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                       style={{ background: c.hex ?? 'var(--tint)' }}
                     />
                     <span>{c.name}</span>
-                    <span className={cn('tabular-nums', on ? 'text-on-primary/75' : 'text-muted')}>{c.count}</span>
+                    <span className={cn('tabular-nums', on ? 'text-ink-2' : 'text-muted')}>{c.count}</span>
                   </button>
                 );
               })}
@@ -987,40 +984,34 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         ) : null}
       </div>
 
-      {/* Compact meta row */}
-      <div className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted">
-        <p role="status" className="tabular-nums">
-          {filtered
-            ? `Showing ${shown.length} of ${rows.length}${anglesView ? ', most quoted first' : ''}`
-            : `${rows.length} ${rows.length === 1 ? 'product' : 'products'}${sort === 'recent' ? ' · Recent first' : ''}`}
-        </p>
-        {filtered ? (
-          <button
-            type="button"
-            onClick={reset}
-            className="hit-44 text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary-hover"
-          >
-            Reset filters
+      {filtered ? (
+        <div className="flex min-h-11 items-center justify-between gap-3 text-[13px] text-muted">
+          <p role="status" className="tabular-nums">
+            {shown.length} {shown.length === 1 ? 'product' : 'products'}
+            {anglesView ? ', most quoted first' : ''}
+          </p>
+          <button type="button" onClick={reset} className="hit-44 font-semibold text-primary underline underline-offset-4">
+            Show all
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {shown.length === 0 ? (
         <EmptyState
           icon={<SearchX />}
           title="No products match"
-          actions={<Button onClick={reset}>Clear search &amp; filters</Button>}
+          actions={<Button onClick={reset}>Clear search and filters</Button>}
         >
-          Try clearing filters or searching by name, code or colour.
+          Check the spelling, or clear the filters.
         </EmptyState>
       ) : (
         <div className="relative">
-          <div className={cn(railOn && 'pr-7')}>
+          <div className={cn(railOn && 'pr-9')}>
             <div className="overflow-clip rounded-card border border-line bg-surface shadow-contact">
               {groups.map((g) => (
                 <section key={g.letter ?? 'all'} id={g.letter ? `az-${g.letter === '#' ? 'other' : g.letter}` : undefined} className="-scroll-mt-6">
                   {g.letter ? (
-                    <h2 className="sticky top-14 z-10 border-y border-line bg-paper/95 px-3 py-1 text-[11px] font-bold tracking-wider text-muted backdrop-blur-sm first:border-t-0">
+                    <h2 className="sticky top-14 z-10 border-y border-line bg-paper/95 px-3 py-1 text-xs font-semibold text-muted backdrop-blur-sm first:border-t-0">
                       {g.letter}
                     </h2>
                   ) : null}
@@ -1030,8 +1021,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               {visibleTail.length ? (
                 <section className="-scroll-mt-6">
                   {main.length ? (
-                    <h2 className="border-y border-line bg-paper px-3 py-1.5 text-[11px] font-bold tracking-wider text-muted">
-                      Rejected · {tail.length}
+                    <h2 className="border-y border-line bg-paper px-3 py-1.5 text-xs font-semibold text-muted">
+                      Rejected ({tail.length})
                     </h2>
                   ) : null}
                   <ul className="divide-y divide-line">{visibleTail.map(renderRow)}</ul>
@@ -1102,7 +1093,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           onClose={() => setMenu(null)}
           items={[
             isHiddenRow(menuRow)
-              ? { key: 'restore', label: 'Restore', icon: <RotateCcw aria-hidden />, onSelect: () => api.restore(menuRow.id) }
+              ? { key: 'restore', label: 'Show again', icon: <RotateCcw aria-hidden />, onSelect: () => api.restore(menuRow.id) }
               : { key: 'hide', label: 'Hide', icon: <EyeOff aria-hidden />, onSelect: () => askLifecycle(menuRow.id, 'hide') },
             { key: 'delete', label: 'Delete', icon: <Trash2 aria-hidden />, tone: 'danger', onSelect: () => askLifecycle(menuRow.id, 'delete') },
           ]}
@@ -1147,7 +1138,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   onClick={() => apply(setBrand, b)}
                   className={cn(
                     'press-sm hit-44 h-10 rounded-full border px-3.5 text-sm font-medium transition-colors',
-                    on ? 'border-transparent bg-primary text-on-primary shadow-sm' : 'border-line bg-surface text-ink hover:border-line-strong',
+                    on ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink hover:border-line-strong',
                   )}
                 >
                   {b === 'All' ? 'All brands' : b}
@@ -1204,7 +1195,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   onClick={() => apply(setSort, value)}
                   className={cn(
                     'press-sm min-h-11 rounded-[calc(var(--radius-field)-3px)] text-sm font-semibold transition-colors',
-                    sort === value ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:bg-surface/80',
+                    sort === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   {label}
@@ -1217,6 +1208,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
 
       {selecting ? (
         <ActionBar
+          width="max-w-[1440px]"
           status={
             <span className="font-semibold tabular-nums">
               {picked.length} selected{picked.length >= MAX_SELECTED ? ' (the most at one time)' : ''}

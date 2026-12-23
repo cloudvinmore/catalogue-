@@ -3,7 +3,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { createClient } from '@/lib/supabase/server';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
-import { listPublicVariants } from '@/lib/products';
+import { listPublicVariants, signImagePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
 import type { Brand } from '@/lib/types';
 import { QrStudio, type StudioProduct } from './qr-studio';
@@ -25,11 +25,14 @@ export default async function QrStudioPage() {
   const companyPhone = /^[6-9][0-9]{9}$/.test(phone) ? phone : '';
 
   const byProduct = new Map<string, StudioProduct['variants']>();
+  const cover = new Map<string, string>();
   for (const v of variants) {
     const list = byProduct.get(v.product_id) ?? [];
     list.push({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex });
     byProduct.set(v.product_id, list);
+    if (v.images?.[0] && (v.is_hero || !cover.has(v.product_id))) cover.set(v.product_id, v.images[0]);
   }
+  const urls = await signImagePaths([...new Set(cover.values())]);
   const data: StudioProduct[] = (products ?? []).map((p) => ({
     id: p.id,
     sku_code: p.sku_code,
@@ -38,16 +41,17 @@ export default async function QrStudioPage() {
     sub_brand: p.sub_brand,
     categories: p.categories,
     pieces_per_set: p.pieces_per_set,
+    thumbUrl: urls[cover.get(p.id) ?? ''] ?? null,
     variants: byProduct.get(p.id) ?? [],
   }));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 md:pb-24 lg:pb-10">
       <div>
         {profile.role === 'super_admin' ? <PageBackLink href="/admin" label="Admin" /> : null}
         <h1 className="page-title">QR stickers</h1>
         <p className="mt-1.5 text-pretty text-sm text-muted">
-          Stickers open the product inside the app for signed-in staff. Tent cards open WhatsApp for visitors, or the staff product page.
+          Choose products, then print stickers for the furniture or table cards for visitors.
         </p>
       </div>
       <QrStudio products={data} companyPhone={companyPhone} />

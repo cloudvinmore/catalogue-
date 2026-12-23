@@ -34,7 +34,7 @@ export default async function DealerJoinPage({ params }: { params: Promise<{ cod
   if (profile && isDealerRole(profile.role)) redirect('/dealer');
   if (profile) {
     return (
-      <DealerDoor eyebrow={EYEBROW}>
+      <DealerDoor title={EYEBROW}>
         <Notice title="This invitation is for your partner" signIn={false}>
           You are signed in on this device. Please share the link for your partner to open on their own phone.
         </Notice>
@@ -49,7 +49,7 @@ export default async function DealerJoinPage({ params }: { params: Promise<{ cod
 
   // One tree for every state of the invite: see RegisterForm.
   return (
-    <DealerDoor eyebrow={EYEBROW} footer={open && code ? <IosSetup code={code} /> : null}>
+    <DealerDoor title={EYEBROW} footer={open && code ? <IosSetup code={code} /> : null}>
       <RegisterForm
         code={code ?? ''}
         kind={open?.kind ?? 'OWNER'}

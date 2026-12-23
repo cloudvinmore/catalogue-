@@ -32,15 +32,15 @@ const CAMERA_KEY = 'indfurn.camera.choice';
 const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
   insecure: {
     title: 'Camera unavailable',
-    body: 'Open the app from its secure link, or scan from a photo.',
+    body: 'Open the app from its secure link, or choose a photo.',
   },
   denied: {
     title: 'Camera access required',
     body: 'Allow camera access in your browser settings, then select Retry camera.',
   },
-  'no-camera': { title: 'No camera found', body: 'This device has no usable camera. Scan from a photo or screenshot instead.' },
+  'no-camera': { title: 'No camera found', body: 'This device has no usable camera. Choose a photo instead.' },
   busy: { title: 'Camera is in use', body: 'Close the other app or browser tab that is using the camera, then tap Retry camera.' },
-  unknown: { title: 'Unable to start the camera', body: 'Tap Retry camera, or scan from a photo or screenshot.' },
+  unknown: { title: 'Unable to start the camera', body: 'Tap Retry camera, or choose a photo.' },
 };
 
 function classify(e: unknown): ErrorKind {
@@ -104,10 +104,13 @@ export function QrScanner({
   mode = 'qr',
   className,
   onCameraState,
+  fallbackTitle,
 }: {
   onResult: (text: string) => void;
   /** Told when the live camera starts or fails (and why), so the page can offer a typed lookup instead. */
   onCameraState?: (state: 'scanning' | ErrorKind) => void;
+  /** Heading of what is offered when scanning does not work, beside "Choose a photo". */
+  fallbackTitle?: string;
   continuous?: boolean;
   /** 'qr' = QR stickers only (square box). 'id' = staff ID cards: QR plus 1D barcodes in a wide box. */
   mode?: ScanKind;
@@ -364,7 +367,7 @@ export function QrScanner({
 
   const photoButton = (
     <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={photoBusy} className="h-auto min-h-11 px-4 py-2 whitespace-normal">
-      {photoBusy ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {photoBusy ? 'Reading image…' : 'Scan from photo / screenshot'}
+      {photoBusy ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {photoBusy ? 'Reading image…' : 'Choose a photo'}
     </Button>
   );
   const overlayButton = 'glass-scrim inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold text-on-scrim';
@@ -372,7 +375,7 @@ export function QrScanner({
   return (
     <div className={className}>
       {/* The video stays in the page in every phase: it must exist, with its attributes, before a stream is attached. */}
-      <div className={cn('relative min-h-72 w-full items-center overflow-hidden rounded-card bg-scrim', phase === 'error' ? 'hidden' : 'flex')}>
+      <div data-live-camera={phase === 'error' ? undefined : ''} className={cn('relative min-h-72 w-full items-center overflow-hidden rounded-card bg-scrim', phase === 'error' ? 'hidden' : 'flex')}>
         <div className="relative w-full">
           <video
             ref={videoRef}
@@ -408,7 +411,7 @@ export function QrScanner({
         {phase === 'starting' ? (
           <div className="absolute inset-0 grid place-items-center text-sm text-on-scrim/85" role="status">
             <span className="flex items-center gap-2">
-              <Loader2 className="size-4 animate-spin" aria-hidden /> Starting camera
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Starting camera…
             </span>
           </div>
         ) : null}
@@ -456,7 +459,8 @@ export function QrScanner({
       ) : null}
 
       {phase === 'error' ? null : (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {fallbackTitle ? <h2 className="mr-auto text-[15px] font-semibold text-ink">{fallbackTitle}</h2> : null}
           {photoButton}
           {phase === 'scanning' && cameras.length > 1 ? (
             <Button variant="outline" onClick={switchCamera}>

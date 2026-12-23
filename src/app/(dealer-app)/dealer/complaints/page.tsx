@@ -5,10 +5,10 @@ import { ComplaintList } from '@/components/complaints/complaint-list';
 import { PillLinks } from '@/components/pill-links';
 import { buttonVariants } from '@/components/ui/button';
 import {
-  CARD_STATUS_TEXT,
+  DEALER_STATUS_TEXT,
   COMPLAINT_FILTERS,
   DEALER_COMPLAINT_COLS,
-  dealerStatusText,
+  complaintStatusText,
   matchesFilter,
   parseComplaintFilter,
   type ComplaintTicket,
@@ -42,7 +42,7 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
       tokenNo: r.token_no,
       status: r.status,
       // The short word, except the two milestones a dealer is waiting for, which are written out.
-      statusText: (r.status === 'PICKED_UP' && r.received_at) || (r.status === 'CLOSED' && r.credit_note_ref) ? dealerStatusText(r.status, r) : CARD_STATUS_TEXT[r.status],
+      statusText: (r.status === 'PICKED_UP' && r.received_at) || (r.status === 'CLOSED' && r.credit_note_ref) ? complaintStatusText(r.status, r) : DEALER_STATUS_TEXT[r.status],
       createdAt: r.created_at,
       item: product?.name ?? r.product_text,
       preview: r.description,
@@ -60,7 +60,7 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <header className="reveal flex flex-wrap items-end justify-between gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Complaints</h1>
           <p className="mt-1.5 text-sm text-muted tabular-nums">
@@ -69,7 +69,6 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
         </div>
         {newComplaint}
       </header>
-
 
       {rows.length ? (
         <PillLinks
@@ -83,7 +82,7 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
       <ComplaintList
         key={filter.key}
         tickets={tickets}
-        emptyTitle={rows.length ? `No complaints at ${filter.label}` : 'No complaints'}
+        emptyTitle={rows.length ? `No complaints under ${filter.label}` : 'No complaints'}
         emptyText={rows.length ? 'Select All to view every complaint.' : 'Register a complaint here and follow its progress.'}
         emptyAction={rows.length ? undefined : newComplaint}
       />

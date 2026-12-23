@@ -72,6 +72,8 @@ export const staffMediaSchema = z.strictObject({
   phone: mobile,
   show_phone_on_card: z.boolean(),
   avatar_path: z.string().max(200).nullable(),
+  /** The person saving was not shown the number: keep the stored one, whatever `phone` holds. */
+  keep_phone: z.boolean().optional(),
 });
 export type StaffMediaInput = z.input<typeof staffMediaSchema>;
 

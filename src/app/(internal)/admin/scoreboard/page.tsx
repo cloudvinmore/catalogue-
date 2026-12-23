@@ -5,11 +5,12 @@ import { ChartNoAxesColumn, ScrollText } from 'lucide-react';
 import { LedgerPanel, groupByMonth, ledgerRow } from '@/components/ledger';
 import { PillLinks } from '@/components/pill-links';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Disclosure } from '@/components/ui/disclosure';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input, Select } from '@/components/ui/form';
+import { DateInput } from '@/components/ui/date-input';
 import { ErrorNotice } from '@/components/ui/notice';
 import { requireRole } from '@/lib/auth/session';
-import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { CHANNEL_LABEL, SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, VISIT_CHANNELS } from '@/lib/customer-shared';
 import {
   AUDIT_ACTIONS,
@@ -26,10 +27,9 @@ import {
 import { cn } from '@/lib/utils';
 import { DateControls } from './date-controls';
 
-export const metadata: Metadata = { title: 'Sales performance & price audit' };
+export const metadata: Metadata = { title: 'Sales performance' };
 export const dynamic = 'force-dynamic';
 
-const dayName = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
 const stamp = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Kolkata' });
 
 type Search = AuditFilters & { tab?: string };
@@ -40,19 +40,19 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
   const tab = sp.tab === 'audit' ? 'audit' : 'board';
 
   return (
-    <div className="flex flex-col gap-5 pb-24 lg:pb-10">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-24 lg:pb-10">
       <div>
         <PageBackLink href="/admin" label="Admin" />
-        <h1 className="page-title">Scoreboard &amp; Audit</h1>
+        <h1 className="page-title">Sales performance</h1>
       </div>
       <PillLinks
         variant="segmented"
-        label="Scoreboard views"
+        label="Sales performance views"
         layoutId="scoreboard-tab"
         current={tab}
         items={[
-          { key: 'board', label: 'Expo performance', href: '/admin/scoreboard' },
-          { key: 'audit', label: 'B2B price audit', href: '/admin/scoreboard?tab=audit' },
+          { key: 'board', label: 'Performance', href: '/admin/scoreboard' },
+          { key: 'audit', label: 'Dealer price log', href: '/admin/scoreboard?tab=audit' },
         ]}
       />
       {tab === 'audit' ? <AuditTab filters={sp} /> : <BoardTab asked={sp.date} />}
@@ -66,14 +66,13 @@ async function BoardTab({ asked }: { asked?: string }) {
   const { today, yesterday } = istDays();
   const parsed = parseDay(asked);
   const date = parsed && parsed <= today ? parsed : today;
-  const [board, split] = await Promise.all([getScoreboard(date), getDaySplit(date)]);
-  const day = dayName.format(new Date(`${date}T12:00:00+05:30`));
+  const before = istDays(Date.parse(`${date}T12:00:00+05:30`)).yesterday;
+  const [board, split, prior] = await Promise.all([getScoreboard(date), getDaySplit(date), getScoreboard(before)]);
 
   return (
     <div className="flex flex-col gap-5">
       <DateControls date={date} today={today} yesterday={yesterday} />
-      <p className="text-sm text-muted">{day}, India time</p>
-      {board ? <Board board={board} split={split} /> : <ErrorNotice title="Unable to load sales performance">{NOT_LOADED}</ErrorNotice>}
+      {board ? <Board board={board} split={split} prior={prior ? { date: before, label: date === today ? 'Yesterday' : 'The day before', visits: prior.summary.totalVisits, quotes: prior.summary.quotationsCount } : null} /> : <ErrorNotice title="Unable to load sales performance">{NOT_LOADED}</ErrorNotice>}
     </div>
   );
 }
@@ -94,19 +93,21 @@ function splitRows(board: Scoreboard, split: DaySplit) {
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-panel border border-line bg-surface p-4 shadow-contact sm:p-5">
-      <dt className="micro text-muted">{label}</dt>
+      <dt className="text-sm text-muted">{label}</dt>
       <dd className="text-[clamp(1.5rem,6vw,2.25rem)] leading-none font-bold tracking-[-0.03em] break-words text-ink tabular-nums">{value}</dd>
-      {note ? <dd className="text-xs leading-relaxed text-muted tabular-nums">{note}</dd> : null}
+      {note ? <dd className="text-[13px] text-muted tabular-nums">{note}</dd> : null}
     </div>
   );
 }
 
 function SplitList({ title, rows }: { title: string; rows: readonly (readonly [string, number])[] }) {
+  const shown = rows.filter(([, n]) => n > 0);
   return (
     <div className="min-w-0">
-      <h3 className="micro text-muted">{title}</h3>
+      <h3 className="text-[13px] font-semibold text-ink-2">{title}</h3>
+      {shown.length ? null : <p className="mt-2 text-sm text-muted">None</p>}
       <dl className="mt-2 flex flex-col gap-1.5">
-        {rows.map(([label, n]) => (
+        {shown.map(([label, n]) => (
           <div key={label} className="flex items-baseline justify-between gap-3 text-sm">
             <dt className="min-w-0 truncate text-ink-2">{label}</dt>
             <dd className="font-semibold text-ink tabular-nums">{n}</dd>
@@ -117,22 +118,55 @@ function SplitList({ title, rows }: { title: string; rows: readonly (readonly [s
   );
 }
 
-function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) {
+type Prior = { date: string; label: string; visits: number; quotes: number };
+const nVisits = (n: number) => `${n} ${n === 1 ? 'visit' : 'visits'}`;
+const nQuotes = (n: number) => `${n} ${n === 1 ? 'quotation' : 'quotations'}`;
+
+function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | null; prior: Prior | null }) {
   const s = board.summary;
+  const isToday = board.date === istDays().today;
+  // A place in a ranking is earned: people with nothing on the day are named below it, without a number.
+  const active = board.leaderboard.filter((r) => r.visitsCount || r.quotationsCount);
+  const idle = board.leaderboard.filter((r) => !r.visitsCount && !r.quotationsCount);
+
+  if (!s.totalVisits && !s.quotationsCount && !active.length) {
+    return (
+      <section className="rounded-panel border border-line bg-surface p-5 shadow-contact sm:p-6">
+        <h2 className="font-display text-2xl leading-[1.15] text-balance text-ink">{isToday ? 'No visits or quotations yet today' : 'No visits or quotations on this day'}</h2>
+        {prior ? (
+          <p className="mt-2 text-[15px] text-ink-2 tabular-nums">
+            {prior.label} had {prior.visits || prior.quotes ? `${nVisits(prior.visits)} and ${nQuotes(prior.quotes)}` : 'none either'}.
+          </p>
+        ) : null}
+        {split?.followUpsNextDay ? (
+          <p className="mt-1 text-[15px] text-ink-2 tabular-nums">
+            {split.followUpsNextDay} {split.followUpsNextDay === 1 ? 'follow-up is' : 'follow-ups are'} due {isToday ? 'tomorrow' : 'the next day'}.
+          </p>
+        ) : null}
+        {prior && (prior.visits || prior.quotes) ? (
+          <Link href={`/admin/scoreboard?date=${prior.date}`} replace scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}>
+            Show {prior.label.toLowerCase()}
+          </Link>
+        ) : null}
+      </section>
+    );
+  }
+
   return (
     <>
       {/* Locked PIs and their value are not shown: PI locking was retired (028), so both would read zero for ever. */}
       <dl className="grid grid-cols-2 gap-3">
-        <Tile label="Total visits" value={String(s.totalVisits)} note={`Showroom ${s.showroomVisits} · Phone ${s.phoneVisits} · Expo ${s.expoVisits} · Field ${s.fieldVisits}`} />
-        <Tile label="Quotations" value={String(s.quotationsCount)} />
+        <Tile label="Visits" value={String(s.totalVisits)} note={prior ? `${prior.label}: ${prior.visits}` : undefined} />
+        <Tile label="Quotations" value={String(s.quotationsCount)} note={prior ? `${prior.label}: ${prior.quotes}` : undefined} />
       </dl>
 
       {split ? (
-        <section aria-label="Visit split" className="grid gap-5 rounded-panel border border-line bg-surface p-4 shadow-contact sm:grid-cols-3 sm:p-5">
+        <section aria-label="Visit split" className="grid gap-5 rounded-panel border border-line bg-surface p-4 shadow-contact sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
+          <SplitList title="Kind of visit" rows={splitRows(board, split).channels} />
           <SplitList title="Customer type" rows={splitRows(board, split).segments} />
           <SplitList title="Catalogue shown" rows={splitRows(board, split).brands} />
           <div className="min-w-0">
-            <h3 className="micro text-muted">{followUpLabel(board.date)}</h3>
+            <h3 className="text-[13px] font-semibold text-ink-2">{followUpLabel(board.date)}</h3>
             <p className="mt-2 text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{split.followUpsNextDay}</p>
           </div>
         </section>
@@ -142,42 +176,38 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="leaders-h" className="flex flex-col gap-3">
-          <h2 id="leaders-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
-            Sales team ranking
+          <h2 id="leaders-h" className="text-lg font-semibold text-ink">
+            Sales team
           </h2>
-          {board.leaderboard.length ? (
+          {active.length ? (
             <ol className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-              {board.leaderboard.map((row, i) => {
-                const idle = !row.visitsCount && !row.quotationsCount;
-                return (
-                  <li key={row.staffId} className="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className={cn('w-6 shrink-0 text-right text-sm font-bold tabular-nums', !idle && i < 3 ? 'text-gold-ink' : 'text-muted')}>{i + 1}</span>
-                      <div className="min-w-0">
-                        <p className={cn('truncate font-semibold', idle ? 'text-ink-2' : 'text-ink')}>{row.fullName}</p>
-                        <p translate="no" className="text-xs text-muted tabular-nums">
-                          {row.employeeCode}
-                        </p>
-                      </div>
-                    </div>
-                    <dl className="grid grid-cols-2 gap-2 pl-9 text-right sm:w-40 sm:shrink-0 sm:pl-0">
-                      <Figure label="Visits" value={String(row.visitsCount)} />
-                      <Figure label="Quotes" value={String(row.quotationsCount)} />
-                    </dl>
-                  </li>
-                );
-              })}
+              {active.map((row, i) => (
+                <li key={row.staffId} className="flex min-h-14 items-center gap-3 px-4 py-2.5 sm:px-5">
+                  <span className="w-5 shrink-0 text-right text-sm font-semibold text-muted tabular-nums">{i + 1}</span>
+                  <p className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{row.fullName}</p>
+                  <p className="shrink-0 text-sm text-ink-2 tabular-nums">
+                    {[row.visitsCount ? nVisits(row.visitsCount) : null, row.quotationsCount ? `${row.quotationsCount} ${row.quotationsCount === 1 ? 'quote' : 'quotes'}` : null].filter(Boolean).join(', ')}
+                  </p>
+                </li>
+              ))}
             </ol>
+          ) : board.leaderboard.length ? (
+            <p className="rounded-panel border border-line bg-surface px-5 py-6 text-sm text-muted">No visit or quotation by the sales team on this day.</p>
           ) : (
             <EmptyState icon={<ChartNoAxesColumn />} title="No sales staff yet">
               Active sales staff and managers who handle customers or quotations are ranked here.
             </EmptyState>
           )}
+          {idle.length ? (
+            <Disclosure label={`Nothing ${isToday ? 'yet today' : 'on this day'} (${idle.length})`}>
+              <p className="text-sm leading-relaxed text-ink-2">{idle.map((r) => r.fullName).join(', ')}</p>
+            </Disclosure>
+          ) : null}
         </section>
 
         <section aria-labelledby="models-h" className="flex flex-col gap-3">
-          <h2 id="models-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
-            Top Viewed &amp; Quoted Models
+          <h2 id="models-h" className="text-lg font-semibold text-ink">
+            Most viewed and quoted
           </h2>
           {board.topProducts.length ? (
             <ol className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
@@ -186,12 +216,12 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
                   <Link href={`/products/${p.productId}`} className={cn(ledgerRow, 'flex items-center justify-between gap-3')}>
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-ink">{p.name}</span>
-                      <span className="block truncate text-xs text-muted tabular-nums">
-                        {formatBrandLabel(p.brand)} · {p.sku}
+                      <span translate="no" className="block truncate text-[13px] text-muted">
+                        {p.sku}
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-xs text-muted tabular-nums">
-                      <span className="block text-sm font-semibold text-ink">{p.quotedQty} pcs quoted</span>
+                      <span className="block text-sm font-semibold text-ink">{p.quotedQty ? `${p.quotedQty} quoted` : ''}</span>
                       <span className="block">
                         {p.viewsCount} {p.viewsCount === 1 ? 'view' : 'views'}
                       </span>
@@ -209,14 +239,6 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="truncate text-[11px] text-muted">{label}</dt>
-      <dd className="truncate text-sm font-medium text-ink-2 tabular-nums">{value}</dd>
-    </div>
-  );
-}
 
 async function AuditTab({ filters }: { filters: Search }) {
   const log = await listPriceAudit(filters);
@@ -235,11 +257,11 @@ async function AuditTab({ filters }: { filters: Search }) {
       >
         <input type="hidden" name="tab" value="audit" />
         <Field label="Search">
-          <Input type="search" name="q" autoComplete="off" maxLength={60} placeholder="Name, Staff ID, customer or code…" defaultValue={filters.q} />
+          <Input type="search" name="q" autoComplete="off" maxLength={60} placeholder="Name, customer or code" defaultValue={filters.q} />
         </Field>
-        <Field label="Action">
+        <Field label="What was done">
           <Select name="action" defaultValue={filters.action ?? ''}>
-            <option value="">All actions</option>
+            <option value="">Anything</option>
             {AUDIT_ACTIONS.map((a) => (
               <option key={a} value={a}>
                 {AUDIT_ACTION_LABEL[a]}
@@ -247,11 +269,11 @@ async function AuditTab({ filters }: { filters: Search }) {
             ))}
           </Select>
         </Field>
-        <Field label="Date">
-          <Input type="date" name="date" defaultValue={filters.date} />
+        <Field label="Day">
+          <DateInput name="date" defaultValue={filters.date} />
         </Field>
         <div className="flex items-center gap-3 sm:col-span-3">
-          <Button type="submit">Apply filters</Button>
+          <Button type="submit" variant="outline">Apply filters</Button>
           {filtered ? (
             <Link href="/admin/scoreboard?tab=audit" className="hit-44 text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
               Clear filters
@@ -261,11 +283,11 @@ async function AuditTab({ filters }: { filters: Search }) {
       </form>
 
       {!log ? (
-        <ErrorNotice title="Unable to load the audit log">{NOT_LOADED}</ErrorNotice>
+        <ErrorNotice title="Unable to load the price log">{NOT_LOADED}</ErrorNotice>
       ) : log.rows.length ? (
         <>
           <LedgerPanel
-            label="B2B price audit log"
+            label="Dealer price log"
             groups={groupByMonth(log.rows, (r) => r.createdAt)}
             rowKey={(r) => String(r.id)}
             renderRow={(r) => (
@@ -285,7 +307,7 @@ async function AuditTab({ filters }: { filters: Search }) {
                       {r.productSku}
                     </span>
                   ) : null}
-                  <span className="block text-xs text-muted">{r.customerName ? `Customer: ${r.customerName}` : 'No active customer'}</span>
+                  <span className="block text-xs text-muted">{r.customerName ? `Customer: ${r.customerName}` : 'No customer at the time'}</span>
                 </p>
               </div>
             )}
@@ -298,7 +320,7 @@ async function AuditTab({ filters }: { filters: Search }) {
         </>
       ) : (
         <EmptyState icon={<ScrollText />} title={filtered ? 'No entries match these filters' : 'No entries logged'}>
-          {filtered ? 'Change or clear the filters.' : 'Staff switching to B2B prices or opening a product with dealer price are listed here.'}
+          {filtered ? 'Change or clear the filters.' : 'Each time someone shows dealer prices, it is listed here.'}
         </EmptyState>
       )}
     </div>

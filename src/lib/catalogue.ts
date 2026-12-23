@@ -1,5 +1,5 @@
 import 'server-only';
-import { INTERNAL_SPEC_KEYS, hasDetailedSpecs, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary } from '@/lib/specs';
+import { INTERNAL_SPEC_KEYS, hasDetailedSpecs, inColourOrder, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary } from '@/lib/specs';
 import { createHash } from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
@@ -10,7 +10,7 @@ import { getPresentMode } from '@/lib/present';
 import type { PresentState } from '@/lib/present-shared';
 import { isB2B, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
-import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
+import { guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { logPriceAudit } from '@/lib/price-audit';
 import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
@@ -332,28 +332,25 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   // Swatches + hero photo always come from the price-free variants view.
   const ids = page.map((r) => r.id);
   const { data: variantRows } = ids.length
-    ? await supabase.from('product_variants_public').select('id, product_id, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false })
+    ? await supabase.from('product_variants_public').select('id, product_id, variant_sku, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false }).order('variant_sku')
     : { data: [] };
-  const byProduct = new Map<string, { id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
-  for (const v of (variantRows ?? []) as { id: string; product_id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]) {
+  type Colour = { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean };
+  const byProduct = new Map<string, Colour[]>();
+  for (const v of (variantRows ?? []) as Colour[]) {
     const list = byProduct.get(v.product_id) ?? [];
     list.push(v);
     byProduct.set(v.product_id, list);
   }
-  const heroPath = (id: string, oosSet: ReadonlySet<string>) => {
-    const vs = byProduct.get(id) ?? [];
-    const inStock = vs.filter((v) => !oosSet.has(v.id.toLowerCase()));
-    return (
-      inStock.find((v) => v.is_hero && v.images.length) ??
-      inStock.find((v) => v.images.length) ??
-      vs.find((v) => v.is_hero && v.images.length) ??
-      vs.find((v) => v.images.length)
-    )?.images[0] ?? null;
-  };
+  // The colour on the tile: the one asked for by the Colour filter, else the first in the shared order that has a photo.
+  const asked = query.colour?.toLowerCase();
+  const heroes = new Map<string, Colour | undefined>();
   const heroPaths = new Map<string, string | null>();
   for (const r of page) {
-    const oosSet = new Set(outOfStockVariantIds({ out_of_stock_variants: r.out_of_stock_variants }));
-    heroPaths.set(r.id, heroPath(r.id, oosSet));
+    const vs = inColourOrder({ out_of_stock_variants: r.out_of_stock_variants }, byProduct.get(r.id) ?? []);
+    byProduct.set(r.id, vs);
+    const shown = (asked && vs.find((v) => v.color_name.toLowerCase() === asked && v.images.length)) || vs.find((v) => v.images.length);
+    heroes.set(r.id, shown);
+    heroPaths.set(r.id, shown?.images[0] ?? null);
   }
   const urls = await signImagePaths([...heroPaths.values()].filter((p): p is string => !!p));
 
@@ -380,6 +377,9 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
     if (viewer.priced && viewer.priceMode) card.price = toPrice(r, viewer.priceMode);
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     if (summary !== 'in_stock') card.stockState = summary;
+    // The product opens on the colour in the photo. Only said when it is not the one it would open on anyway.
+    const shown = heroes.get(r.id);
+    if (shown && shown !== vs[0]) card.openColour = shown.variant_sku;
     const recency = recencyLabel(r.created_at as string, r.updated_at as string);
     if (recency) card.recency = recency;
     // Everyone but the owner: Home's new arrivals, the grid and "Show more" all come through here.
@@ -438,15 +438,16 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
     q,
     supabase
       .from('product_variants_public')
-      .select('product_id, color_name, color_hex, images, is_hero')
+      .select('id, product_id, variant_sku, color_name, color_hex, images, is_hero')
       .in('product_id', ids)
       .order('is_hero', { ascending: false })
       .order('variant_sku'),
   ]);
 
   const byId = new Map(((productRows ?? []) as unknown as (Record<string, unknown> & { id: string })[]).map((r) => [r.id, r]));
-  const variantsByProduct = new Map<string, { color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
-  for (const v of (variantRows ?? []) as { product_id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]) {
+  type Colour = { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean };
+  const variantsByProduct = new Map<string, Colour[]>();
+  for (const v of (variantRows ?? []) as Colour[]) {
     const list = variantsByProduct.get(v.product_id) ?? [];
     list.push(v);
     variantsByProduct.set(v.product_id, list);
@@ -469,7 +470,7 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
       categories: (r.categories as string[]) ?? [],
       pieces_per_set: Number(r.pieces_per_set ?? 1),
       heroUrl: hero ? (urls[hero] ?? null) : null,
-      swatches: (variantsByProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+      swatches: inColourOrder(r.specs as Record<string, unknown> | null, variantsByProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
       specs: Object.fromEntries(
         Object.entries((r.specs as Record<string, unknown>) ?? {})
           .filter(([k]) => !INTERNAL_SPEC_KEYS.has(k))
@@ -582,8 +583,9 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   if (!row) return null;
   const r = row as unknown as Record<string, unknown>;
 
-  const variants = ((variantRows ?? []) as unknown as (Record<string, unknown> & { images: string[]; is_active: boolean })[]).filter(
-    (v) => v.is_active || isAdmin,
+  const variants = inColourOrder(
+    r.specs as Record<string, unknown> | null,
+    ((variantRows ?? []) as unknown as (Record<string, unknown> & { id: string; variant_sku: string; is_hero: boolean; images: string[]; is_active: boolean })[]).filter((v) => v.is_active || isAdmin),
   );
   const [urls, extras] = await Promise.all([signImagePaths(variants.flatMap((v) => v.images)), loadStaffExtras(r.id as string)]);
 
@@ -656,7 +658,7 @@ export async function closestProductIds(userId: string, term: string, limit: num
 export async function searchProducts(
   term: string,
   limit = 8,
-  opts: { colours?: boolean; /** Only these brands (Present mode's locked pool). */ brands?: Brand[]; /** Skip matching and load these (from `closestProductIds`), in this order. */ ids?: string[] } = {},
+  opts: { colours?: boolean; /** Only these brands (Present mode's locked pool). */ brands?: Brand[]; /** Skip matching and load these (from `closestProductIds`), in this order. */ ids?: string[]; /** The unified search: adds availability, and the price this viewer sees right now. */ facts?: Viewer } = {},
 ): Promise<SearchHit[]> {
   let t = sanitizeSearch(term);
   if (t.length < 2) return [];
@@ -701,19 +703,31 @@ export async function searchProducts(
   }
   if (!rows.length) return [];
 
-  const { data: vs } = await supabase
-    .from('product_variants_public')
-    .select('product_id, variant_sku, color_name, color_hex, images, is_hero')
-    .in('product_id', rows.map((r) => r.id))
-    .order('is_hero', { ascending: false })
-    .order('variant_sku');
-  const variants = (vs ?? []) as { product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[] }[];
+  const found = rows.map((r) => r.id);
+  const viewer = opts.facts;
+  const factCols = 'id, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
+  const [{ data: vs }, facts] = await Promise.all([
+    supabase
+      .from('product_variants_public')
+      .select('id, product_id, variant_sku, color_name, color_hex, images, is_hero')
+      .in('product_id', found)
+      .order('is_hero', { ascending: false })
+      .order('variant_sku'),
+    viewer
+      ? supabase
+          .from(pricedSource(viewer))
+          .select(viewer.priced && viewer.priceMode ? `${factCols}, ${priceCols(viewer.priceMode)}` : factCols)
+          .in('id', found)
+      : null,
+  ]);
+  const factById = new Map(((facts?.data ?? []) as unknown as (Record<string, unknown> & { id: string })[]).map((f) => [f.id, f]));
+  const variants = (vs ?? []) as { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[] }[];
   const thumbPath = new Map<string, string>();
   for (const v of variants) if (!thumbPath.has(v.product_id) && v.images[0]) thumbPath.set(v.product_id, v.images[0]);
   const urls = await signImagePaths([...thumbPath.values(), ...(opts.colours ? variants.map((v) => v.images[0]).filter(Boolean) : [])]);
   const upper = t.toUpperCase();
 
-  return assertPriceFree(
+  return guardPricePayload(
     rows.map((r) => {
       const hit: SearchHit = {
         id: r.id,
@@ -723,6 +737,13 @@ export async function searchProducts(
         thumbUrl: thumbPath.has(r.id) ? urls[thumbPath.get(r.id)!] ?? null : null,
         matchedVariant: matches.find((m) => m.product_id === r.id && m.variant_sku.includes(upper))?.variant_sku ?? null,
       };
+      const fact = viewer ? factById.get(r.id) : undefined;
+      if (viewer && fact) {
+        const out = stockSummary(fact, variants.filter((v) => v.product_id === r.id).map((v) => v.id)) === 'out_of_stock';
+        const stock = out ? 'Unavailable' : typeof fact.availability === 'string' ? fact.availability : '';
+        if (stock) hit.stock = stock;
+        if (viewer.priced && viewer.priceMode) hit.price = toPrice(fact, viewer.priceMode);
+      }
       if (opts.colours) {
         hit.colours = variants
           .filter((v) => v.product_id === r.id)
@@ -730,6 +751,7 @@ export async function searchProducts(
       }
       return hit;
     }),
+    viewer ? payloadAccess(viewer) : 'none',
     'search',
   );
 }

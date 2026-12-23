@@ -1,16 +1,17 @@
 import Link from '@/components/app-link';
 import { CalendarDays, MessageCircle, Phone } from 'lucide-react';
-import { SegmentBadge } from '@/components/customer-badges';
+import { MissingBadge, SegmentBadge } from '@/components/customer-badges';
 import { Monogram } from '@/components/monogram';
 import { buttonVariants } from '@/components/ui/button';
 import { VisitLockPill } from '@/components/visit-lock';
 import type { CustomerRow as Row } from '@/lib/customers';
-import { formatDay, formatMoment, istDay } from '@/lib/ist-date';
+import { formatHumanDay, formatMoment, istDay } from '@/lib/ist-date';
 import { formatMobile, whatsappHref, type VisitLock } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
 import { QuickStartButton } from './quick-start-button';
 
 const outline = cn(buttonVariants({ variant: 'outline' }), 'relative z-10 px-3');
+const round = cn(outline, 'shrink-0 max-sm:size-11 max-sm:px-0');
 
 /**
  * One customer: who, how to reach them, the last interaction beside the next follow-up, and the four things done next. The name's
@@ -23,6 +24,7 @@ export function CustomerRow({
   attending,
   next,
   followup,
+  showSalesperson,
   openDraft,
   canQuote,
 }: {
@@ -33,6 +35,8 @@ export function CustomerRow({
   next?: string;
   /** Earliest open follow-up date (YYYY-MM-DD). */
   followup?: string;
+  /** The owner and managers see everyone's customers, so the card says whose this is. */
+  showSalesperson: boolean;
   /** Their open draft. */
   openDraft?: string;
   canQuote: boolean;
@@ -55,19 +59,18 @@ export function CustomerRow({
               </Link>
             </h3>
             <SegmentBadge segment={row.segment} short />
-            {row.profile_complete ? null : (
-              <span className="ml-auto inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-gold-ink">Incomplete profile</span>
-            )}
+            <MissingBadge gstMissing={row.gstMissing} complete={row.profile_complete} />
           </div>
           {contact ? <p className="mt-2 text-sm break-words text-ink-2">{contact}</p> : null}
           <p className="mt-0.5 text-sm text-ink-2 tabular-nums">{formatMobile(row.mobile_number)}</p>
+          {showSalesperson ? <p className="mt-0.5 text-sm text-muted">{row.salesperson ? `with ${row.salesperson}` : 'No salesperson yet'}</p> : null}
           {lock ? <VisitLockPill lock={lock} className="mt-2" /> : null}
         </div>
       </div>
 
       <dl className="mt-auto grid grid-cols-2 divide-x divide-line border-t border-line">
         <div className="min-w-0 px-4 py-3 sm:px-5">
-          <dt className="text-[13px] text-muted">Last interaction</dt>
+          <dt className="text-[13px] text-muted">Last contact</dt>
           <dd className="mt-0.5 text-sm font-medium text-ink tabular-nums">{formatMoment(row.last_visited_at)}</dd>
         </div>
         <div className="min-w-0 px-4 py-3 sm:px-5">
@@ -76,32 +79,32 @@ export function CustomerRow({
             Next follow-up
           </dt>
           <dd className={cn('mt-0.5 text-sm tabular-nums', !followup ? 'text-muted' : overdue ? 'font-medium text-danger' : 'font-medium text-ink')}>
-            {followup ? formatDay(followup) : 'Not scheduled'}
+            {followup ? formatHumanDay(followup) : 'None planned'}
             {overdue ? <span className="sr-only">, overdue</span> : null}
           </dd>
         </div>
       </dl>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-line p-3 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:px-4">
-        <a href={`tel:+91${row.mobile_number}`} aria-label={`Call ${name}`} className={outline}>
-          <Phone className="size-4" aria-hidden /> Call
+      <div className="flex items-center gap-2 border-t border-line p-3 sm:px-4">
+        <a href={`tel:+91${row.mobile_number}`} aria-label={`Call ${name}`} className={round}>
+          <Phone className="size-4" aria-hidden /> <span className="max-sm:sr-only">Call</span>
         </a>
-        <a href={whatsappHref(row.whatsapp_number || row.mobile_number)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${name}`} className={outline}>
-          <MessageCircle className="size-4" aria-hidden /> WhatsApp
+        <a href={whatsappHref(row.whatsapp_number || row.mobile_number)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${name}`} className={round}>
+          <MessageCircle className="size-4" aria-hidden /> <span className="max-sm:sr-only">WhatsApp</span>
         </a>
         {openDraft ? (
-          <Link href={`/orders/${openDraft}`} aria-label={`View draft for ${name}`} className={outline}>
-            View draft
+          <Link href={`/orders/${openDraft}`} aria-label={`Continue draft for ${name}`} className={cn(outline, 'min-w-0 flex-1')}>
+            Continue draft
           </Link>
         ) : canQuote && !lock && !isAttending ? (
-          <QuickStartButton customerId={row.id} name={name} attendingName={attending?.name} quote variant="outline" className="px-3" />
+          <QuickStartButton customerId={row.id} name={name} attendingName={attending?.name} quote variant="outline" className="min-w-0 flex-1 px-3" />
         ) : null}
         {isAttending ? (
-          <Link href="/catalogue" aria-label={`Open catalogue for ${name}`} className={cn(buttonVariants(), 'relative z-10 px-3', !openDraft && 'max-sm:col-span-2')}>
-            Open catalogue
+          <Link href="/catalogue" aria-label={`Open catalogue for ${name}`} className={cn(buttonVariants(), 'relative z-10 min-w-0 flex-1 px-3')}>
+            Catalogue
           </Link>
         ) : lock ? null : (
-          <QuickStartButton customerId={row.id} name={name} attendingName={attending?.name} next={next} className={cn('px-3', !openDraft && !canQuote && 'max-sm:col-span-2')} />
+          <QuickStartButton customerId={row.id} name={name} attendingName={attending?.name} next={next} className="min-w-0 flex-1 px-3" />
         )}
       </div>
     </article>

@@ -11,11 +11,13 @@ import { draftFromFollowup, FollowupFields, followupPayload, useFollowupDraft } 
 import { DotList } from '@/components/dot-list';
 import { Monogram } from '@/components/monogram';
 import { Expand } from '@/components/motion/expand';
+import { ScrollRail } from '@/components/ui/scroll-rail';
+import { FILTER_ON } from '@/components/ui/pill-styles';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { diffIstDays, readFollowupNote, todayIstDate, type FollowupRow, type RecentContact } from '@/lib/followups-shared';
-import { formatDay, formatMoment, formatRecentDay } from '@/lib/ist-date';
+import { formatHumanDay, formatMoment, formatRecentDay } from '@/lib/ist-date';
 import { whatsappLink } from '@/lib/money';
 import { runSafeAction } from '@/lib/net-action';
 import { cn } from '@/lib/utils';
@@ -51,7 +53,7 @@ function Plan({ item, className }: { item: FollowupRow; className?: string }) {
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] font-medium text-ink tabular-nums">
         <span className="inline-flex items-center gap-1.5">
           <CalendarClock className="size-4 text-muted" aria-hidden />
-          {formatDay(item.dueDate)}
+          {formatHumanDay(item.dueDate)}
         </span>
         {plan.time ? (
           <span className="inline-flex items-center gap-1.5">
@@ -88,7 +90,7 @@ function FollowupActions({ item, busy, onDone, onMove, primary }: { item: Follow
         Reschedule
       </Button>
       <Button type="button" variant="outline" className="px-3" onClick={onDone} disabled={busy}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />} Complete
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />} Mark done
       </Button>
     </div>
   );
@@ -121,40 +123,35 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
       setBusyId(null);
       if (!res.ok) return setError(res.error);
       setItems((prev) => prev.filter((x) => x.id !== item.id));
-      showFlash(`Follow-up with ${nameOf(item)} completed`);
+      showFlash(`Follow-up with ${nameOf(item)} done`);
       router.refresh();
     });
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2.5">
-        <div role="group" aria-label="Follow-ups by date" className="grid grid-cols-3 divide-x divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-contact">
-          {BUCKETS.map((b) => {
-            const on = bucket === b.key;
-            return (
-              <button
-                key={b.key}
-                type="button"
-                aria-pressed={on}
-                disabled={!counts[b.key]}
-                onClick={() => {
-                  setBucket(on ? null : b.key);
-                  setOpenId(null);
-                }}
-                className={cn('flex min-h-[76px] flex-col items-center justify-center gap-1.5 px-2 py-3 transition-colors enabled:hover:bg-tint/55 focus-visible:-outline-offset-2', on && 'bg-tint shadow-[inset_0_-2px_0_var(--primary)]')}
-              >
-                <span className={cn('text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums', counts[b.key] ? 'text-ink' : 'text-muted')}>{counts[b.key]}</span>
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap text-ink-2">
-                  <span className={cn('size-1.5 rounded-full', b.dot)} aria-hidden />
-                  {b.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {counts.today === 0 ? <p className="px-1 text-sm text-muted">No follow-ups due today.</p> : null}
-      </div>
+    <div className="flex flex-col gap-5">
+      <ScrollRail as="div" label="Follow-ups by date" className="-mx-4 flex gap-2 px-4 md:mx-0 md:px-0">
+        {[{ key: null, label: 'All', dot: null }, ...BUCKETS].map((b) => {
+          const n = b.key ? counts[b.key] : counts.overdue + counts.today + counts.upcoming;
+          return (
+            <button
+              key={b.label}
+              type="button"
+              aria-pressed={bucket === b.key}
+              disabled={!n && b.key !== null}
+              onClick={() => {
+                setBucket(b.key);
+                setOpenId(null);
+              }}
+              className={cn('press-sm inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors disabled:border-line disabled:bg-transparent disabled:text-muted', bucket === b.key ? FILTER_ON : 'border-line-strong bg-surface text-ink enabled:hover:bg-tint')}
+            >
+              {b.dot ? <span className={cn('size-1.5 rounded-full', n ? b.dot : 'bg-line-strong')} aria-hidden /> : null}
+              {b.label}
+              <span className="text-muted tabular-nums">{n}</span>
+            </button>
+          );
+        })}
+      </ScrollRail>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
@@ -188,7 +185,7 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
         </section>
       ) : (
         <EmptyState icon={<CalendarClock />} title="No open follow-ups">
-          Schedule one when you finish with a customer, or from the customer’s page.
+          Add one when you finish with a customer, or from the customer’s page.
         </EmptyState>
       )}
 
@@ -207,8 +204,9 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-[15px] leading-snug font-semibold break-words text-ink">{nameOf(item)}</span>
                       <span className="mt-1 block text-sm text-ink-2 tabular-nums">
-                        <DotList parts={[formatDay(item.dueDate), plan.time, item.town].filter((p): p is string => Boolean(p))} />
+                        <DotList parts={[formatHumanDay(item.dueDate), plan.time, item.town].filter((p): p is string => Boolean(p))} />
                       </span>
+                      {plan.note && !open ? <span className="mt-0.5 line-clamp-1 text-sm break-words text-ink-2">{plan.note}</span> : null}
                     </span>
                     {bucketOf(item.dueDate, today) === 'upcoming' ? null : <StatusPill bucket={bucketOf(item.dueDate, today)} />}
                     <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
@@ -318,7 +316,7 @@ export function RescheduleDialog({ item, onClose, onMoved }: { item: Pick<Follow
       const payload = followupPayload(draft);
       const res = await runSafeAction(() => rescheduleFollowup(item.id, payload));
       if (!res.ok) return setError(res.error);
-      showFlash(`Follow-up moved to ${formatDay(payload.dueDate)}`);
+      showFlash(`Follow-up moved to ${formatHumanDay(payload.dueDate)}`);
       onMoved();
     });
   }

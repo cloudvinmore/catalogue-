@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Link from '@/components/app-link';
-import { Download, FileDown, FileUp, Loader2 } from 'lucide-react';
+import { Download, FileUp, Loader2 } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -222,40 +222,48 @@ export function ImportView({ full }: { full: boolean }) {
     ['new', 'New', counts.new],
     ['update', full ? 'Updated' : 'Changes', counts.update + counts.request],
     ['unchanged', 'Unchanged', counts.unchanged],
-    ['error', 'Errors', counts.error],
+    ['error', 'Problems', counts.error],
   ];
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => void downloadCurrent()} disabled={!!busy}>
-          <FileDown /> Download current products (.xlsx)
-        </Button>
-        <Button variant="outline" onClick={() => void downloadTemplate()} disabled={!!busy}>
-          <Download /> Download template
-        </Button>
-        <Button onClick={() => inputRef.current?.click()} disabled={!!busy}>
-          <FileUp /> Choose Excel or CSV file
-        </Button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".xlsx,.xls,.csv"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void readFile(f);
-            e.target.value = '';
-          }}
-        />
-      </div>
-
-      {!full ? (
-        <Alert>
-          Prices are blank in your download on purpose. Leave them blank to change details only, or fill DP and MRP together to propose
-          new prices. Every new product and every change awaits approval on the Product approvals list.
-        </Alert>
-      ) : null}
+      {parsed ? null : (
+        <ol className="divide-y divide-line rounded-panel border border-line bg-surface">
+          <Step n={1} title="Download your products" text="An Excel file with everything in the catalogue now.">
+            <Button variant="outline" onClick={() => void downloadCurrent()} disabled={!!busy}>
+              <Download aria-hidden /> Download products
+            </Button>
+            <button type="button" onClick={() => void downloadTemplate()} disabled={!!busy} className="inline-flex min-h-11 items-center text-left text-sm font-medium text-primary underline underline-offset-4 disabled:text-muted">
+              Only adding new ones? Use the blank sheet
+            </button>
+          </Step>
+          <Step
+            n={2}
+            title="Update in Excel"
+            text={
+              full
+                ? 'Empty cells change nothing. New products go live after a photo is added.'
+                : 'Empty cells change nothing. The price columns are blank on purpose: leave them blank, or fill in both to suggest new prices.'
+            }
+          />
+          <Step n={3} title={full ? 'Upload and preview before saving' : 'Upload and preview before sending'} text={full ? 'You see every change first. Nothing is saved until you confirm.' : 'You see every change first. A manager approves what you send.'}>
+            <Button onClick={() => inputRef.current?.click()} disabled={!!busy}>
+              <FileUp aria-hidden /> Upload file
+            </Button>
+          </Step>
+        </ol>
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void readFile(f);
+          e.target.value = '';
+        }}
+      />
 
       {busy ? (
         <p className="flex items-center gap-2 text-sm text-muted" role="status">
@@ -269,8 +277,8 @@ export function ImportView({ full }: { full: boolean }) {
           <CardHeader>
             <CardTitle className="break-all">{fileName}</CardTitle>
             <p className="text-sm tabular-nums text-ink" aria-live="polite">
-              <span className="font-semibold">{counts.new} new</span> · {counts.update + counts.request} updated · {counts.unchanged} unchanged ·{' '}
-              <span className={errors ? 'font-semibold text-danger' : undefined}>{errors} errors</span>
+              <span className="font-semibold">{counts.new} new</span>, {counts.update + counts.request} to update, {counts.unchanged} unchanged,{' '}
+              <span className={errors ? 'font-semibold text-danger' : undefined}>{errors} {errors === 1 ? 'problem' : 'problems'}</span>
             </p>
             <p className="text-xs text-muted">
               {parsed.rowCount} rows read as {parsed.products.length} products
@@ -305,7 +313,7 @@ export function ImportView({ full }: { full: boolean }) {
                         onClick={() => setFilter(id)}
                         className={cn(
                           'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold',
-                          filter === id ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:bg-tint',
+                          filter === id ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink hover:bg-tint',
                         )}
                       >
                         {label} <span className="tabular-nums opacity-80">{n}</span>
@@ -355,7 +363,7 @@ export function ImportView({ full }: { full: boolean }) {
                 <div className="flex flex-wrap items-center gap-3">
                   <Button onClick={() => void apply()} disabled={!changed || !!busy}>
                     {busy ? <Loader2 className="animate-spin" /> : null}
-                    {full ? 'Bulk import & update' : 'Bulk submit for approval'} ({changed})
+                    {full ? `Save ${changed} ${changed === 1 ? 'product' : 'products'}` : `Send ${changed} for approval`}
                   </Button>
                   <Button variant="ghost" onClick={reset} disabled={!!busy}>
                     Choose another file
@@ -366,17 +374,23 @@ export function ImportView({ full }: { full: boolean }) {
             )}
           </CardContent>
         </Card>
-      ) : !busy ? (
-        <p className="text-sm text-muted">
-          Download the current products to edit them, or the template to add new ones. The second sheet explains each column.{' '}
-          {full ? (
-            <Link href="/admin/products/new" className={buttonVariants({ variant: 'link', size: 'sm' })}>
-              Or add a single product
-            </Link>
-          ) : null}
-        </p>
       ) : null}
     </div>
+  );
+}
+
+function Step({ n, title, text, children }: { n: number; title: string; text: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex gap-4 p-4 md:p-6">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-soft text-[15px] font-semibold text-ink tabular-nums">
+        {n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="pt-1 text-[15px] font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-pretty text-muted">{text}</p>
+        {children ? <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">{children}</div> : null}
+      </div>
+    </li>
   );
 }
 
@@ -393,7 +407,7 @@ function ResultPanel({ full, result, onAgain }: { full: boolean; result: BulkApp
         ) : (
           <>
             Sent {result.created} new {result.created === 1 ? 'product' : 'products'} and {result.requested} change {result.requested === 1 ? 'request' : 'requests'} for approval.
-            {result.created ? ' Add photos to the new ones from Pending, Photos required.' : ''}
+            {result.created ? ' Add photos to the new ones from Pending.' : ''}
           </>
         )}
         {result.failed.length ? <span className="mt-2 block font-semibold">{result.failed.length} not saved:</span> : null}
@@ -434,7 +448,7 @@ function IssueTable({ issues }: { issues: RowIssue[] }) {
         <tbody className="divide-y divide-line">
           {issues.slice(0, 300).map((i, idx) => (
             <tr key={idx}>
-              <td className="px-3 py-1.5">{i.row || '—'}</td>
+              <td className="px-3 py-1.5">{i.row || ''}</td>
               <td className="px-3 py-1.5">{i.field}</td>
               <td className="px-3 py-1.5 break-words">{i.message}</td>
             </tr>

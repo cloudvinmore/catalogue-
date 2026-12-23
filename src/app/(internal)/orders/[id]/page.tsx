@@ -6,18 +6,20 @@ import { ProductQrPrint, type QrPrintItem } from '@/components/product-qr-print'
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { UUID_RE } from '@/lib/api-utils';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { formatMobile } from '@/lib/customer-shared';
-import { formatRupees } from '@/lib/money';
+import { formatINR } from '@/lib/money';
 import { getOrderSettings, loadOrder, loadPriceDrift } from '@/lib/orders';
 import { isLockedStatus, nextSteps, usesVerifiedQty, type OrderView } from '@/lib/orders-shared';
 import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
 import { EditableLines, ReadOnlyLines } from './order-lines';
-import { CancelDraft, DocActions, DraftBar, GstToggle, NotesField, OldStockCheck } from './order-actions';
+import { AddProduct } from './add-product';
+import { DocActions, DraftBar, DraftMenu, GstToggle, NotesField, OldStockCheck } from './order-actions';
 import { PriceDriftBanner } from './price-drift';
 import { ShareButtons } from './share-buttons';
 import { OrderSummary } from '@/components/orders/order-summary';
@@ -68,8 +70,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <header className="flex flex-col gap-2.5">
         <PageBackLink href="/orders" label="Quotations" className="mb-0" />
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className={order.status === 'DRAFT' ? 'page-title' : 'page-title figures-title'}>{title}</h1>
-          {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}
+          <h1 className={cn('min-w-0 break-words', order.status === 'DRAFT' ? 'page-title' : 'page-title figures-title')}>{title}</h1>
+          {order.status === 'DRAFT' ? (
+            <span className="ml-auto">
+              <DraftMenu orderId={order.id} customer={c.business || c.name} />
+            </span>
+          ) : (
+            <OrderStatusBadge status={order.status} />
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
           {canOpen(profile, '/customers') ? (
@@ -88,12 +96,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </div>
       </header>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
-        <div className="flex min-w-0 flex-col gap-6 lg:col-span-7 xl:col-span-8">
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-5">
           {drift.length ? <PriceDriftBanner orderId={order.id} drift={drift} status={order.status} canUpdate /> : null}
           {order.status === 'DRAFT' ? (
             <>
               <EditableLines orderId={order.id} items={order.items} gstInclusive={order.totals.gstInclusive} />
+              <AddProduct customerId={c.id} name={c.business || c.name} attendingName={mismatch ? (activeName ?? undefined) : undefined} attending={activeCustomer?.customerId === c.id} />
             </>
           ) : (
             <>
@@ -105,7 +114,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <h2 className="text-lg leading-tight font-semibold">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
                     <p className="mt-1 text-sm text-muted tabular-nums">
                       {order.docNumber}
-                      {kind === 'QUOTATION' ? ' · Subject to stock availability' : ' · Read-only'}
+                      {kind === 'QUOTATION' ? ', subject to stock availability' : ', read only'}
                     </p>
                   </div>
                   {missingCompany ? (
@@ -135,26 +144,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-5 xl:col-span-4">
-          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-6">
+        <aside className="flex min-w-0 flex-col gap-5 md:sticky md:top-24">
+          <OrderSummary order={order} />
+          {order.status === 'DRAFT' ? (
+            <DraftBar orderId={order.id} total={formatINR(order.totals.grandTotal)} hasItems={order.items.length > 0} stuckLines={order.items.filter((l) => l.unavailable || l.outOfStock).length} />
+          ) : null}
+          <CustomerCard order={order} />
+          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 lg:p-6">
             <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} />
             {steps.canEditNotes ? <NotesField orderId={order.id} notes={order.notes} /> : order.notes ? <p className="text-sm whitespace-pre-line break-words text-ink-2">{order.notes}</p> : null}
           </div>
-          <OrderSummary order={order} />
-          <CustomerCard order={order} />
-          {order.status === 'DRAFT' ? <CancelDraft orderId={order.id} /> : null}
         </aside>
       </div>
-
-      {order.status === 'DRAFT' ? (
-        <DraftBar
-          orderId={order.id}
-          total={formatRupees(order.totals.grandTotal)}
-          hasItems={order.items.length > 0}
-          blockedLines={order.items.filter((l) => l.unavailable).length}
-          outOfStockLines={order.items.filter((l) => !l.unavailable && l.outOfStock).length}
-        />
-      ) : null}
     </div>
   );
 }
@@ -162,7 +163,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 function CustomerCard({ order }: { order: OrderView }) {
   const c = order.customer;
   return (
-    <section className="rounded-card border border-line bg-surface p-4 text-[15px] sm:p-6" aria-labelledby="cust-title">
+    <section className="rounded-card border border-line bg-surface p-4 text-[15px] lg:p-6" aria-labelledby="cust-title">
       <h2 id="cust-title" className="mb-3 text-lg leading-tight font-semibold">
         Customer
       </h2>

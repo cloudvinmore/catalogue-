@@ -74,7 +74,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   const tempMediaButton = !presenting && canUseTempMarketingMedia(viewer.profile) ? <TempPhotoEditButton productId={detail.id} productName={detail.name} /> : undefined; // TEMP_MARKETING_MEDIA
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-8">
       <OpenAtTop key={`top-${detail.id}`} />
       {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
       <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
@@ -98,6 +98,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         initialSku={initialSku}
         mode={mode}
         outOfStock={soldOut}
+        {...(typeof detail.specs.availability === 'string' ? { availability: detail.specs.availability } : {})}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
@@ -107,9 +108,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           ? {
               protectPhotos: true,
               photoMark: true,
-              photoTag: <RefTag code={ref} />,
-              // Beside the figure, when this screen shows one.
-              ...(viewer.priced ? { priceRef: ref } : {}),
+              // Once on the page: under the price, or on the photo of a screen without prices.
+              ...(viewer.priced ? { priceRef: ref } : { photoTag: <RefTag code={ref} /> }),
               // The full-screen photos sit in the browser's top layer, above the page's own mark: they carry their own.
               overlay: (
                 <>
@@ -146,7 +146,6 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           table for every role, since specs never hold prices. A product with no details yet shows `SpecsUpdatingCard` instead. */}
       <ProductSpecsSection
         audience={presenting ? 'present' : 'staff'}
-        skuCode={presenting ? null : detail.sku_code}
         piecesPerSet={detail.pieces_per_set}
         specs={detail.specs}
         description={detail.description}

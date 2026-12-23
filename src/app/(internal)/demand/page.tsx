@@ -4,6 +4,7 @@ import Link from '@/components/app-link';
 import { CatalogueSearch } from '@/components/catalogue-search';
 import { Badge, BrandMark } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OutOfStockTag } from '@/components/ui/out-of-stock-tag';
 import { requirePermission } from '@/lib/auth/session';
@@ -11,7 +12,7 @@ import { DEMAND_MAX, DEMAND_PAGE, loadDemand, type DemandProduct } from '@/lib/d
 import { firstBatchSize } from '@/lib/load-more';
 import { FirmFilter } from './firm-filter';
 
-export const metadata: Metadata = { title: 'Wishlist demand' };
+export const metadata: Metadata = { title: 'Saved by dealers' };
 export const dynamic = 'force-dynamic';
 
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
@@ -26,31 +27,34 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
   const limit = firstBatchSize(params.n, DEMAND_PAGE, DEMAND_MAX);
   const demand = await loadDemand({ firmId, search: q, limit });
 
+  // With one dealer, or nothing saved twice, "most saved" is only the recent list again.
+  const top = demand && demand.firms.length > 1 && demand.top.some((p) => p.dealers > 1) ? demand.top : [];
   const more = new URLSearchParams({ ...(firmId ? { firm: firmId } : {}), ...(q ? { q } : {}), n: String(Math.min(DEMAND_MAX, limit + DEMAND_PAGE)) });
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
       <header className="flex flex-col gap-1">
-        <h1 className="page-title">Wishlist demand</h1>
+        <h1 className="page-title">Saved by dealers</h1>
         {demand?.entries ? (
           <p className="text-sm text-muted tabular-nums">
-            {demand.entries} saved {demand.entries === 1 ? 'design' : 'designs'} across {demand.firms.length} {demand.firms.length === 1 ? 'dealer' : 'dealers'}
+            {demand.entries} saved {demand.entries === 1 ? 'product' : 'products'} from {demand.firms.length} {demand.firms.length === 1 ? 'dealer' : 'dealers'}
           </p>
         ) : null}
       </header>
 
       {!demand?.entries ? (
-        <EmptyState icon={<Heart />} title={demand ? 'No saved products' : 'Wishlists are not available'}>
+        <EmptyState icon={<Heart />} title={demand ? 'No saved products' : 'Not available yet'}>
           {demand ? 'Products saved by your dealers will appear here.' : 'This feature is awaiting a system update. Contact technical support.'}
         </EmptyState>
       ) : (
         <>
+          {top.length ? (
           <section aria-labelledby="top-h" className="flex min-w-0 flex-col gap-3">
             <h2 id="top-h" className="font-display text-2xl leading-[1.1]">
               Most saved
             </h2>
-            <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-3 pointer-coarse:no-scrollbar md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-              {demand.top.map((p) => (
+            <ScrollRail className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 px-4 pt-1 pb-3 md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
+              {top.map((p) => (
                 <li key={p.productId} className="w-40 shrink-0 snap-start sm:w-48 lg:w-auto">
                   <Link href={`/products/${p.productId}`} className="press flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-2 shadow-contact hover:border-line-strong">
                     <Thumb src={p.thumbUrl} className="aspect-square w-full rounded-card" />
@@ -68,8 +72,9 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ScrollRail>
           </section>
+          ) : null}
 
           <section aria-labelledby="recent-h" className="flex min-w-0 flex-col gap-3">
             <h2 id="recent-h" className="font-display text-2xl leading-[1.1]">
@@ -77,7 +82,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
             </h2>
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
               <FirmFilter firms={demand.firms} value={firmId ?? ''} q={q} />
-              <CatalogueSearch basePath="/demand" q={q || undefined} keep={{ firm: firmId ?? undefined }} placeholder="Product name or code…" label="Search product" />
+              <CatalogueSearch basePath="/demand" q={q || undefined} keep={{ firm: firmId ?? undefined }} placeholder="Product name or code" label="Search product" />
             </div>
             {demand.rows.length ? (
               <>
@@ -96,7 +101,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
                           </span>
                           <span className="flex min-w-0 flex-col gap-0.5 md:text-right">
                             <span className="text-sm break-words text-ink-2">
-                              {r.firm} <span translate="no">({r.firmCode})</span>
+                              {r.firm}
                             </span>
                             <time dateTime={r.savedAt} className="text-xs text-muted tabular-nums">
                               {day.format(new Date(r.savedAt))}

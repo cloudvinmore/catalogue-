@@ -7,7 +7,7 @@ import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCateg
 import { canAccess } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_TAGLINE, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
@@ -63,7 +63,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
     getCatalogueColours(viewer, { view: listView, category: cat }),
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
-  const heading = listView === 'BOTH' && locked ? 'All products' : BRAND_VIEW_LABEL[listView];
+  // "All brands" is what the brand picker says; the page itself is the catalogue.
+  const heading = listView === 'BOTH' ? (locked ? 'All products' : 'Catalogue') : BRAND_VIEW_LABEL[listView];
+  const codes = !presenting && !viewer.priced;
   const customerName = viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null;
 
   // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
@@ -78,26 +80,27 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3 md:gap-6">
       <BrandThemeSync theme={themeForView(listView)} override />
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div className="-mt-2 flex items-start justify-between gap-3 md:mt-0 md:items-end md:gap-4">
+        <div className="min-w-0">
           {/* One brand on screen: its official wordmark is the title (the heading still reads "VESLA" / "Wonderwud" to screen readers). */}
           <h1 translate="no" className={cn('page-title', heading === BRAND_VIEW_LABEL.GENERAL && listView === 'GENERAL' && 'face-general font-bold')}>
             {heading === BRAND_VIEW_LABEL[listView] && hasWordmark(listView) ? (
-              <BrandWordmark brand={listView} className={listView === 'WESTLA' ? 'py-1.5 [--wm-h:28px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:34px] md:[--wm-h:48px]'} />
+              <BrandWordmark brand={listView} className={listView === 'WESTLA' ? 'py-1.5 [--wm-h:24px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:30px] md:[--wm-h:48px]'} />
             ) : (
               heading
             )}
           </h1>
-          <p className="mt-2 text-xs text-muted tabular-nums">
-            {total} {total === 1 ? 'piece' : 'pieces'}
+          <p className="mt-1 text-[13px] text-muted tabular-nums md:mt-2">
+            {BRAND_TAGLINE[listView] ? `${BRAND_TAGLINE[listView]}, ` : ''}
+            {total} {total === 1 ? 'product' : 'products'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {/* Never on a screen that is already presenting, nor for Digital Marketing or the Team (no `showroom`). */}
           {!presenting && can(viewer.profile, 'showroom') ? (
-            <PresentButton canPresent={canAccess(viewer.profile, 'view_mrp')} pool={listView} poolFixed={viewer.customer !== null} />
+            <PresentButton canPresent={canAccess(viewer.profile, 'view_mrp')} pool={listView} poolFixed={viewer.customer !== null} compact />
           ) : null}
           {showPriceToggle && viewer.priceMode ? (
             <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
@@ -113,7 +116,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5 md:gap-3">
         {categories.length ? (
           <CategoryChipRow
             active={cat}
@@ -133,6 +136,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           brands={locked ? null : BRAND_SWITCH_ITEMS.map((v) => ({ value: v.view, view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
           brandValue={listView}
           showSearch
+          stockFirst={codes}
         />
         {showLetterStrip ? (
           <LetterJumpStrip
@@ -243,6 +247,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           hasMore={hasMore}
           params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined, letter, colour, stock: inStock ? 'in' : undefined }}
           showBrand={listView === 'BOTH'}
+          showCode={codes}
         />
       )}
     </div>

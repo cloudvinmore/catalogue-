@@ -63,6 +63,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         initialSku={initialSku}
         mode="sales"
         outOfStock={soldOut}
+        {...(typeof product.specs.availability === 'string' ? { availability: product.specs.availability } : {})}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         protectPhotos
         {...(extras ? { details: <ExtrasActions extras={extras} priced={viewer.showPrices} /> } : {})}
@@ -97,7 +98,6 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       <ProductSpecsSection
         order={extras}
         audience="dealer"
-        skuCode={product.sku_code}
         piecesPerSet={product.pieces_per_set}
         specs={product.specs}
         description={product.description}

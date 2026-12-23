@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/app-link';
-import { CircleCheck, Download, Loader2, Printer, QrCode } from 'lucide-react';
-import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ChevronDown, CircleCheck, Download, Loader2, QrCode } from 'lucide-react';
+import { Alert } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/form';
+import { Field, Select } from '@/components/ui/form';
 import { productLabelSticker, productQrLink } from '@/lib/qr/product-labels';
 import { buildStickerPdf, downloadBlob } from '@/lib/qr/stickers';
 import type { Brand } from '@/lib/types';
@@ -96,63 +96,52 @@ export function ProductQrCard({
       {justCreated ? (
         <Alert tone="ok" className="flex items-center gap-2">
           <CircleCheck className="size-4 shrink-0" />
-          <span>Product saved. Its QR code is ready to scan, download, or print below.</span>
+          <span>Product saved. Its QR label is ready below.</span>
         </Alert>
       ) : null}
 
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <QrCode className="size-4" /> Product QR label
-          </CardTitle>
-          <Link href="/admin/qr-studio" className="text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
-            Bulk sheets in QR studio
-          </Link>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="flex size-36 shrink-0 items-center justify-center self-center rounded-card border border-line bg-surface p-2 sm:self-start">
-            {qrDataUrl ? (
-              <img src={qrDataUrl} alt={`QR code for ${activeSku}`} className="size-full object-contain" />
-            ) : (
-              <Loader2 className="size-5 animate-spin text-muted" />
-            )}
+      <details open={justCreated || undefined} className="group rounded-panel border border-line bg-surface">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 md:px-6 [&::-webkit-details-marker]:hidden">
+          <QrCode className="size-5 shrink-0 text-ink-2" aria-hidden />
+          <span className="flex-1 text-[15px] font-semibold">QR label</span>
+          <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="flex flex-col gap-4 border-t border-line p-4 sm:flex-row sm:items-start md:px-6">
+          <div className="flex size-32 shrink-0 items-center justify-center self-center rounded-card border border-line bg-surface p-2 sm:self-start">
+            {qrDataUrl ? <img src={qrDataUrl} alt={`QR code for ${activeSku}`} className="size-full object-contain" /> : <Loader2 className="size-5 animate-spin text-muted" aria-label="Loading" />}
           </div>
-
           <div className="flex min-w-0 flex-1 flex-col gap-3">
-            <div>
-              <p className="tabular-nums tracking-[0.03em] text-sm font-semibold">{activeSku}</p>
-              <p className="mt-0.5 text-xs text-muted">Scans open the product inside the app</p>
-            </div>
-
             {variants.length > 0 ? (
-              <div className="max-w-sm">
-                <label htmlFor="qr-sku-select" className="mb-1 block text-xs text-muted">
-                  QR target code
-                </label>
-                <Select id="qr-sku-select" value={activeSku} onChange={(e) => setSelectedSku(e.target.value)} className="h-9 text-sm">
-                  <option value={skuCode}>Product code: {skuCode}</option>
+              <Field label="Label for" htmlFor="qr-sku-select">
+                <Select id="qr-sku-select" value={activeSku} onChange={(e) => setSelectedSku(e.target.value)}>
+                  <option value={skuCode}>The product, {skuCode}</option>
                   {variants.map((v) => (
                     <option key={v.id} value={v.variant_sku}>
-                      {v.color_name}: {v.variant_sku}
+                      {v.color_name}, {v.variant_sku}
                     </option>
                   ))}
                 </Select>
-              </div>
+              </Field>
             ) : null}
-
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => void downloadPng()} disabled={busy !== null}>
-                {busy === 'png' ? <Loader2 className="animate-spin" /> : <Download />} Download PNG
+              <Button variant="outline" onClick={() => void printLabel()} disabled={busy !== null}>
+                {busy === 'pdf' ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />} Label PDF
               </Button>
-              <Button type="button" size="sm" onClick={() => void printLabel()} disabled={busy !== null}>
-                {busy === 'pdf' ? <Loader2 className="animate-spin" /> : <Printer />} Print Label
+              <Button variant="outline" onClick={() => void downloadPng()} disabled={busy !== null}>
+                {busy === 'png' ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />} Picture
               </Button>
             </div>
-
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            <Link href="/admin/qr-studio" className="inline-flex min-h-11 items-center self-start text-sm font-medium text-primary underline underline-offset-4">
+              Print many labels
+            </Link>
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </details>
     </div>
   );
 }

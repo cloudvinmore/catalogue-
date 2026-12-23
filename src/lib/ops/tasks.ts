@@ -80,18 +80,6 @@ export async function listDoneOpsTasks(sinceIso: string, duty?: OpsDuty, limit =
   return { ok: true, tasks };
 }
 
-/** How many tasks of this person's duties were finished since `sinceIso`: a head count on ids only, no rows. Null when unreadable. */
-export async function countDoneOpsTasks(sinceIso: string, duty?: OpsDuty): Promise<number | null> {
-  let q = (await createClient()).from('complaint_tasks').select('id', { count: 'exact', head: true }).eq('status', 'DONE').gte('done_at', sinceIso);
-  if (duty) q = q.eq('duty', duty);
-  const { count, error } = await q;
-  if (error) {
-    console.error('[ops] finished count', error.message);
-    return null;
-  }
-  return count ?? 0;
-}
-
 /** A Team member dispatch can assign: someone who can confirm the pickup. `driver` = listed under "Drivers"; see `orderDriverOptions`. */
 export type DriverOption = { id: string; name: string; driver?: boolean };
 

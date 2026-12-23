@@ -1,6 +1,6 @@
 import 'server-only';
 import { complaintFlags, type QueueRow } from '@/lib/complaints/queue';
-import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceMode } from '@/lib/complaints/shared';
+import { nowWith, COMPLAINT_BUCKET, DEALER_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceMode, type TaskLine } from '@/lib/complaints/shared';
 import { signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
@@ -68,20 +68,31 @@ export async function complaintProductThumbs(productIds: string[]): Promise<Reco
   return Object.fromEntries([...paths].flatMap(([id, path]) => (urls[path] ? [[id, urls[path]]] : [])));
 }
 
+/** The Operations jobs still open on these tickets. Row security shows them to approvers; a salesperson reads just "Operations". */
+async function openTasksOf(ids: string[]): Promise<Map<string, TaskLine[]>> {
+  const out = new Map<string, TaskLine[]>();
+  if (!ids.length) return out;
+  const { data, error } = await (await createClient()).from('complaint_tasks').select('complaint_id, duty, kind, role, status').in('complaint_id', ids).eq('role', 'OWNER').eq('status', 'OPEN');
+  if (error) console.error('[complaints] tasks', error.message);
+  for (const { complaint_id, ...t } of (data ?? []) as (TaskLine & { complaint_id: string })[]) out.set(complaint_id, [...(out.get(complaint_id) ?? []), t]);
+  return out;
+}
+
 /** Staff list cards from queue rows: the words and marks come with the row, plus one product photo. */
 export async function queueTickets(rows: QueueRow[], staffName: string): Promise<ComplaintTicket[]> {
   const shown = rows.slice(0, 150);
-  const [thumbs, flags] = await Promise.all([
+  const [thumbs, flags, tasks] = await Promise.all([
     complaintProductThumbs(shown.flatMap((r) => (r.product_id ? [r.product_id] : []))),
     // Only an assessed complaint can have a priority.
     complaintFlags(shown.filter((r) => r.status !== 'REGISTERED' && r.status !== 'AWAITING_INSPECTION').map((r) => r.id)),
+    openTasksOf(shown.filter((r) => r.status === 'APPROVED' || r.status === 'PICKED_UP').map((r) => r.id)),
   ]);
   return shown.map((r) => ({
     id: r.id,
     href: `/complaints/${r.id}`,
     tokenNo: r.token_no,
     status: r.status,
-    statusText: STAFF_CARD_STATUS_TEXT[r.status],
+    statusText: DEALER_STATUS_TEXT[r.status],
     createdAt: r.created_at,
     item: r.item,
     firm: r.firm,
@@ -90,6 +101,7 @@ export async function queueTickets(rows: QueueRow[], staffName: string): Promise
     hasVoice: r.has_voice,
     photoCount: r.photo_count,
     thumbUrl: r.product_id ? (thumbs[r.product_id] ?? null) : null,
+    waitingOn: r.unassigned && r.status === 'REGISTERED' ? 'a manager to assign' : (nowWith({ status: r.status, tasks: tasks.get(r.id) ?? [] }) ?? (r.status === 'APPROVED' || r.status === 'PICKED_UP' ? 'Operations' : null)),
     contact: { name: r.contact_name, mobile: r.contact_mobile, staffName, ...flags.get(r.id) },
   }));
 }

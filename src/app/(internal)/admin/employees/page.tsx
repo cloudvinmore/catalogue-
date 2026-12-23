@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { CARD_ALERT_SEEN } from '@/lib/card-alert-seen';
 import { createClient } from '@/lib/supabase/server';
 import { withAvatarUrls } from '@/lib/staff-avatars';
 import { requireRole } from '@/lib/auth/session';
@@ -14,9 +16,13 @@ const RETIRED_DEPARTMENT = /(warehouse|production|account|security)/i;
 
 export const metadata: Metadata = { title: 'Staff' };
 
-export default async function EmployeesPage() {
+/** The cookie holds the scan time the owner has looked at. */
+const sameMoment = (seen: string | undefined, latest: string | null | undefined) => Boolean(seen && latest && seen === latest);
+
+export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ scans?: string }> }) {
   // Owner only. The /admin layout also admits catalogue editors, so this page checks for itself (middleware does too).
   const me = await requireRole(['super_admin']);
+  const [{ scans }, jar] = await Promise.all([searchParams, cookies()]);
   const supabase = await createClient();
   const [{ data }, overview, { data: retiredRows }, scanSummary] = await Promise.all([
     // Private card columns (phone, DOJ, blood group, emergency number, card token, flags) come only through staff_profiles() (034).
@@ -44,7 +50,7 @@ export default async function EmployeesPage() {
             e.id,
             {
               uaSummary: bound?.ua_summary ?? null,
-              meta: bound ? [`registered ${shortDay(bound.bound_at)}`, bound.last_seen_at ? `last used ${shortDay(bound.last_seen_at)}` : null].filter(Boolean).join(' · ') : null,
+              meta: bound ? [`registered ${shortDay(bound.bound_at)}`, bound.last_seen_at ? `last used ${shortDay(bound.last_seen_at)}` : null].filter(Boolean).join(', ') : null,
               locked: !overview.unlocked.includes(e.id),
             },
           ];
@@ -53,8 +59,8 @@ export default async function EmployeesPage() {
     : null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <EmployeesView employees={employees} retired={retired} currentUserId={me.id} devices={devices} scanSummary={scanSummary} />
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 pb-24 lg:pb-10">
+      <EmployeesView employees={employees} retired={retired} currentUserId={me.id} devices={devices} scanSummary={scanSummary} cardAlertSeen={sameMoment(jar.get(CARD_ALERT_SEEN)?.value, scanSummary?.latest_revoked_at)} openScans={scans === 'cancelled'} />
     </div>
   );
 }

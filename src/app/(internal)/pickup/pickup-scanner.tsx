@@ -2,13 +2,15 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { QrCode } from 'lucide-react';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { QrScanner } from '@/components/qr-scanner';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { parsePickupQr } from '@/lib/qr/payload';
 
-export function PickupScanner() {
+export function PickupScanner({ startOpen = true }: { /** False: the camera waits for a tap. */ startOpen?: boolean }) {
+  const [camera, setCamera] = useState(startOpen);
   const router = useRouter();
   const [rejected, setRejected] = useState(false);
   const [typed, setTyped] = useState('');
@@ -31,8 +33,15 @@ export function PickupScanner() {
         <QrRejectNotice title="Pickup code not recognised" onScanAgain={() => setRejected(false)}>
           This is not an INDFURN return pickup code. Ask the dealer to open the complaint and show its pickup QR.
         </QrRejectNotice>
+      ) : camera ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-pretty text-muted">Ask the dealer to show the pickup QR on their complaint, and point the camera at it.</p>
+          <QrScanner onResult={(t) => open(t, true)} fallbackTitle="Can’t scan?" />
+        </div>
       ) : (
-        <QrScanner onResult={(t) => open(t, true)} />
+        <Button size="lg" onClick={() => setCamera(true)}>
+          <QrCode aria-hidden /> Scan a pickup QR
+        </Button>
       )}
       <form
         className="flex flex-col gap-3"
@@ -42,7 +51,7 @@ export function PickupScanner() {
           open(typed, false);
         }}
       >
-        <Field label="Or enter the pickup link" hint="If the camera is unavailable, scan a photo or enter the pickup link." error={error ?? undefined}>
+        <Field label="Type pickup code or link" hint="Use this if the camera does not work." error={error ?? undefined}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
         </Field>
         <div>

@@ -1,10 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { showFlash } from '@/components/flash';
 import { Switch } from '@/components/ui/switch';
 import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock, stockSummary } from '@/lib/specs';
@@ -22,9 +20,8 @@ type Availability = (typeof AVAILABILITY_OPTIONS)[number] | '';
 const IN_STOCK = AVAILABILITY_OPTIONS.filter((o) => !isOutOfStock(o));
 
 /**
- * Stock control card on `/admin/products/[id]`:
- * - Multi-colour products (`variants.length > 1`): opens `StockVariantDialog` so managers can toggle individual colours or all at once.
- * - Single-colour or 0-colour products: keeps the 1-tap Out of stock switch + "Put back in stock" prompt.
+ * The Stock section of the full product form. ON always means in stock. Several colours: `StockVariantDialog` sets each one.
+ * Saves by itself, apart from the form, which hears of it through `AVAILABILITY_EVENT`.
  */
 export function AvailabilityCard({
   productId,
@@ -41,9 +38,7 @@ export function AvailabilityCard({
 }) {
   const [value, setValue] = useState<Availability>(initial);
   const [oosIds, setOosIds] = useState<string[]>([...initialOutOfStockVariantIds]);
-  const [asking, setAsking] = useState(false);
   const [managingColours, setManagingColours] = useState(false);
-  const [choice, setChoice] = useState<Availability>(IN_STOCK[0]);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -62,77 +57,50 @@ export function AvailabilityCard({
       if (!res.ok) return setError(res.error);
       setValue(next);
       setOosIds([]);
-      setAsking(false);
       window.dispatchEvent(new CustomEvent(AVAILABILITY_EVENT, { detail: next }));
     });
   };
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 id="out-of-stock-h" className="font-semibold">
-              {multiColour ? 'Stock & colour availability' : OUT_OF_STOCK}
-            </h2>
-            <p id="out-of-stock-note" className="mt-1 text-sm text-pretty text-muted">
-              {partial ? `${outCount} of ${variants.length} colours are out of stock. ` : value && !out ? `Now ${value}. ` : ''}
-              Stays visible in the catalogue so staff can still show the product, but shortlisting, quotes, cart, and enquiries are blocked until back in stock.
-            </p>
-            {multiColour ? (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {variants.map((v) => {
-                  const vOut = out || oosSet.has(v.id.toLowerCase());
-                  return (
-                    <span
-                      key={v.id}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
-                        vOut ? 'border-line bg-tint/70 text-muted' : 'border-line bg-surface text-ink-2',
-                      )}
-                    >
-                      <span
-                        aria-hidden
-                        className="size-2.5 shrink-0 rounded-full ring-1 ring-ink/20"
-                        style={{ background: v.color_hex ?? 'var(--tint)' }}
-                      />
-                      {v.color_name}
-                    </span>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-
-          {multiColour ? (
-            <Button variant="outline" onClick={() => setManagingColours(true)} className="shrink-0 whitespace-nowrap">
-              <SlidersHorizontal aria-hidden /> Manage
-            </Button>
-          ) : (
-            <Switch
-              className="mt-2"
-              checked={out}
-              onCheckedChange={(on) => {
-                if (on) save(OUT_OF_STOCK);
-                else {
-                  setError(null);
-                  setChoice(IN_STOCK[0]);
-                  setAsking(true);
-                }
-              }}
-              disabled={pending}
-              aria-labelledby="out-of-stock-h"
-              aria-describedby="out-of-stock-note"
-            />
-          )}
-        </div>
-
-        {error && !asking ? (
-          <p role="alert" className="text-sm text-danger">
-            {error}
+    <>
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p id="in-stock-h" className="text-[15px] font-semibold">
+            {out ? 'Out of stock' : partial ? `${outCount} of ${variants.length} colours out of stock` : 'In stock'}
           </p>
-        ) : null}
-      </CardContent>
+          <p id="in-stock-note" className="mt-0.5 text-sm text-pretty text-muted">
+            {out ? 'It stays in the catalogue, but nobody can quote or order it.' : value || 'Not set'}
+          </p>
+        </div>
+        {multiColour ? (
+          <Button variant="outline" onClick={() => setManagingColours(true)} className="shrink-0">
+            Change stock
+          </Button>
+        ) : (
+          <Switch checked={!out} onCheckedChange={(on) => save(on ? IN_STOCK[0] : OUT_OF_STOCK)} disabled={pending} aria-label="In stock" aria-describedby="in-stock-note" />
+        )}
+      </div>
+      {multiColour ? (
+        <ul className="flex flex-wrap gap-x-4 gap-y-2">
+          {variants.map((v) => (
+            <li key={v.id} className="inline-flex items-center gap-2 text-sm text-ink-2">
+              <ColourSwatch hex={v.color_hex} size="dot" unavailable={out || oosSet.has(v.id.toLowerCase())} />
+              {v.color_name}
+              {out || !oosSet.has(v.id.toLowerCase()) ? null : <span className="text-muted">Out of stock</span>}
+            </li>
+          ))}
+        </ul>
+      ) : out ? null : (
+        <fieldset className="flex min-w-0 flex-wrap gap-2" disabled={pending}>
+          <legend className="mb-2 text-[13px] font-semibold text-ink-2">Availability</legend>
+          {IN_STOCK.map((o) => (
+            <PillRadio key={o} name="availability-now" value={o} label={o} checked={value === o} onChange={() => save(o)} />
+          ))}
+        </fieldset>
+      )}
+      <p role={error ? 'alert' : 'status'} className={cn('text-sm empty:hidden', error ? 'text-danger' : 'text-muted')}>
+        {error ?? (pending ? 'Saving…' : 'Saved as soon as you change it.')}
+      </p>
 
       {multiColour ? (
         <StockVariantDialog
@@ -152,52 +120,12 @@ export function AvailabilityCard({
               isOutOfStock(next.availability)
                 ? `${productName} marked out of stock`
                 : count > 0
-                  ? `${productName} · ${count} of ${variants.length} colours out of stock`
-                  : `${productName} · all colours in stock (${next.availability})`,
+                  ? `${productName}: ${count} of ${variants.length} colours out of stock`
+                  : `${productName}: all colours in stock`,
             );
           }}
         />
-      ) : (
-        <FloatingDialog
-          open={asking}
-          onClose={() => setAsking(false)}
-          title="Put back in stock"
-          note="What is the availability now? The switch stays on Out of stock until you confirm."
-          size="sm"
-          busy={pending}
-          focusSelector={null}
-          footer={
-            <div className="flex flex-col gap-2">
-              {error ? (
-                <p role="alert" className="text-sm text-danger">
-                  {error}
-                </p>
-              ) : null}
-              <DialogActions>
-                <Button variant="ghost" onClick={() => setAsking(false)} disabled={pending}>
-                  Cancel
-                </Button>
-                <Button onClick={() => save(choice)} disabled={pending}>
-                  {pending ? 'Saving…' : 'Put back in stock'}
-                </Button>
-              </DialogActions>
-            </div>
-          }
-        >
-          <fieldset className="flex min-w-0 flex-col gap-3" disabled={pending}>
-            <legend className="sr-only">Availability now</legend>
-            <p aria-hidden className="text-[13px] font-semibold text-ink-2">
-              Availability now
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {IN_STOCK.map((o) => (
-                <PillRadio key={o} name="availability-now" value={o} label={o} checked={choice === o} onChange={() => setChoice(o)} />
-              ))}
-            </div>
-          </fieldset>
-        </FloatingDialog>
-      )}
-    </Card>
+      ) : null}
+    </>
   );
 }
-

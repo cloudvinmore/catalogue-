@@ -69,9 +69,9 @@ import {
 
 const REASON: Record<DealerBlock['reason'], string> = {
   other_device: 'Sign-in from another phone refused',
-  no_key: 'Sign-in from an unregistered browser refused',
+  no_key: 'Sign-in from a new device refused',
   shared_not_allowed: 'Sign-in from a showroom tablet refused',
-  unregistered_session: 'Previous sign-in ended',
+  unregistered_session: 'Signed out of the old device',
 };
 
 type PriceForm = { policy: PricePolicy; markup: string };
@@ -258,7 +258,7 @@ export function DealersView({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h1 className="page-title">Dealer accounts</h1>
+          <h1 className="page-title">Dealers</h1>
           <p className="mt-1.5 text-sm text-pretty text-muted">{summary}</p>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -271,12 +271,12 @@ export function DealersView({
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <Pills label="Dealer status" value={filter} options={FILTERS} counts={counts} onChange={setFilter} />
+          <Pills label="Dealer status" value={filter} options={FILTERS.filter((f) => f === ALL || f === filter || f === DEALER_STATUS_LABEL.ACTIVE || counts[f] > 0)} counts={counts} onChange={setFilter} />
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
           <div className="relative min-w-0 flex-1 basis-52 lg:w-72 lg:flex-none">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-            <Input type="search" name="dealer-search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search firm, Partner ID, city or mobile…" aria-label="Search dealers" className="pl-10" />
+            <Input type="search" name="dealer-search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Firm, city or mobile" aria-label="Search dealers" className="pl-10" />
           </div>
           {unassigned ? (
             <button
@@ -346,7 +346,7 @@ export function DealersView({
             const device = d.owner?.device ?? null;
 
             return (
-              <li key={d.id} className="relative flex items-start gap-3.5 px-4 py-4 transition-colors hover:bg-tint/45 sm:items-center sm:gap-4 sm:px-5">
+              <li key={d.id} className="relative flex flex-wrap items-start gap-3.5 px-4 py-4 transition-colors sm:flex-nowrap hover:bg-tint/45 sm:items-center sm:gap-4 sm:px-5">
                 {/* Whole business card opens Manage; Approve button on Pending rows sits above it. */}
                 <button
                   type="button"
@@ -358,7 +358,7 @@ export function DealersView({
 
                 <DealerLogoBadge firm={d.firm} logoUrl={brandInfo?.logoUrl} size="md" className="pointer-events-none relative" />
 
-                <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                <div className="pointer-events-none relative flex min-w-0 flex-1 basis-40 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-[15px] leading-snug font-semibold break-words text-ink">{d.firm}</span>
@@ -412,7 +412,7 @@ export function DealersView({
                         )}
                       </div>
                     ) : d.status === 'PENDING' ? (
-                      <p className="mt-1.5 text-xs text-muted">Registered {day.format(new Date(d.created_at))}, waiting for approval</p>
+                      <p className="mt-1.5 text-xs text-muted">Registered {day.format(new Date(d.created_at))}</p>
                     ) : (
                       <p className="mt-1.5 text-xs text-muted">{d.approved_at ? 'Access revoked' : 'Registration rejected'}</p>
                     )}
@@ -431,14 +431,18 @@ export function DealersView({
                   ) : null}
                 </div>
 
-                <div className="relative flex shrink-0 items-center gap-1.5 self-center">
-                  {d.status === 'PENDING' ? (
-                    <Button size="sm" className="hit-44" disabled={busy} onClick={() => approving.show(d)}>
+                {d.status === 'PENDING' ? (
+                  <div className="relative flex shrink-0 gap-2 max-sm:w-full sm:self-center">
+                    <Button className="max-sm:flex-1" disabled={busy} onClick={() => approving.show(d)}>
                       Approve
                     </Button>
-                  ) : null}
-                  <ChevronRight className="pointer-events-none size-4 text-muted" aria-hidden />
-                </div>
+                    <Button variant="outline" className="max-sm:flex-1" disabled={busy} onClick={() => ask(rejectAsk(d))}>
+                      Reject
+                    </Button>
+                  </div>
+                ) : (
+                  <ChevronRight className="pointer-events-none relative size-4 shrink-0 self-center text-muted" aria-hidden />
+                )}
               </li>
             );
           })}
@@ -1055,10 +1059,10 @@ export function ApproveDealerDialog({
                 onClick={() => setTab(t.id)}
                 className={cn(
                   'press-sm relative min-h-11 rounded-tag px-4 text-sm font-semibold transition-colors',
-                  active ? 'text-on-primary' : 'text-ink-2 hover:bg-surface/60 hover:text-ink',
+                  active ? 'text-ink' : 'text-ink-2 hover:text-ink',
                 )}
               >
-                {active ? <m.span layoutId={`${tabUid}-tab-pill`} transition={GLIDE} aria-hidden className="absolute inset-0 rounded-tag bg-primary" /> : null}
+                {active ? <m.span layoutId={`${tabUid}-tab-pill`} transition={GLIDE} aria-hidden className="absolute inset-0 rounded-tag bg-surface shadow-sm" /> : null}
                 <span className="relative z-10">{t.label}</span>
               </button>
             );

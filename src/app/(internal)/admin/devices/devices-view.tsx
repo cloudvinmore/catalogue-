@@ -15,12 +15,12 @@ import { cn } from '@/lib/utils';
 import { createTabletCode, revokeSharedTablet, setLockMode, signOutEveryone } from './actions';
 
 export type TabletItem = { id: string; label: string; uaSummary: string | null; meta: string };
-export type BlockItem = { id: number; who: string; what: string; uaSummary: string | null; detail: string };
+export type BlockItem = { id: number; who: string; what: string; tries: number; uaSummary: string | null; detail: string };
 
 const MODES: { value: DeviceLockMode; label: string; note: string }[] = [
-  { value: 'off', label: 'Off', note: 'Anyone with an ID and password can sign in on any device. Each person’s first device is noted.' },
-  { value: 'audit', label: 'Monitor', note: 'No sign-in is blocked. Sign-ins from a second device are listed below.' },
-  { value: 'enforce', label: 'Enforce', note: 'Sign-ins from a second device are blocked. Existing users sign in once more.' },
+  { value: 'off', label: 'Off', note: 'The lock is off. Staff can sign in on any phone.' },
+  { value: 'audit', label: 'Watch only', note: 'The lock is only watching. Nobody is stopped, and sign-ins from a second device are listed below.' },
+  { value: 'enforce', label: 'On', note: 'The lock is on. Each person can sign in only on their own device and on the shared tablets below.' },
 ];
 
 type Message = { tone: 'ok' | 'error'; text: string } | null;
@@ -43,7 +43,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
   const changeMode = (next: DeviceLockMode) =>
     run(async () => {
       const res = await setLockMode(next);
-      return res.ok ? { tone: 'ok', text: `Device lock set to ${MODES.find((m) => m.value === next)!.label}.` } : { tone: 'error', text: res.error };
+      return res.ok ? { tone: 'ok', text: MODES.find((m) => m.value === next)!.note } : { tone: 'error', text: res.error };
     });
 
   return (
@@ -55,11 +55,12 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
           <CardTitle>Device lock</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <div role="group" aria-label="Lock mode" className="inline-flex self-start rounded-full border border-line bg-tint p-1">
+          <p className="text-[17px] leading-snug font-semibold text-pretty text-ink">{MODES.find((m) => m.value === mode)!.note}</p>
+          <div role="group" aria-label="Device lock" className="inline-flex self-start rounded-full border border-line bg-tint p-1">
             {MODES.map((m) =>
               m.value === 'enforce' && mode !== 'enforce' ? (
-                // Enforce signs people out, so it takes two taps.
-                <ConfirmButton key={m.value} aria-pressed={false} variant="ghost" size="sm" className="h-10 px-4 text-sm" confirmLabel="Confirm Enforce" disabled={pending} onConfirm={() => changeMode('enforce')}>
+                // Turning the lock on signs people out, so it takes two taps.
+                <ConfirmButton key={m.value} aria-pressed={false} variant="ghost" size="sm" className="h-10 px-4 text-sm" confirmLabel="Turn on?" disabled={pending} onConfirm={() => changeMode('enforce')}>
                   {m.label}
                 </ConfirmButton>
               ) : (
@@ -76,11 +77,11 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
               ),
             )}
           </div>
-          <p className="text-sm text-pretty text-ink-2">{MODES.find((m) => m.value === mode)!.note}</p>
+          {mode === 'enforce' ? null : <p className="text-sm text-pretty text-muted">Turning it on signs everyone out once. After that, each person keeps to the device they sign in on.</p>}
           <p className="text-sm text-muted">
             {personalCount} {personalCount === 1 ? 'person has' : 'people have'} a registered device.{' '}
-            <Link href="/admin/employees" className="font-medium text-ink underline underline-offset-4">
-              Reset a device or switch someone’s lock off under Staff
+            <Link href="/admin/employees" className="hit-44 font-medium text-ink underline underline-offset-4">
+              Reset someone’s device in Staff
             </Link>
           </p>
         </CardContent>
@@ -121,9 +122,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
             <p className="text-sm text-muted">No shared tablets yet.</p>
           )}
 
-          <p className="text-sm text-pretty text-ink-2">
-            On the tablet, open <code className="font-semibold">/login</code> (not <code className="font-semibold">/owner/login</code>), install the Indfurn Team app, then enter this code.
-          </p>
+          <p className="text-sm text-pretty text-ink-2">Add the tablet’s name first. We will then show you a code to enter on it.</p>
 
           <form
             className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -152,10 +151,12 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
 
           {issued ? (
             <div role="status" className="rounded-panel border border-gold/40 bg-gold-soft/50 p-4">
-              <p className="text-sm text-ink">
-                Tap “Set up as showroom tablet” on that page and enter this code before {issued.until}. It is shown once.
-              </p>
-              <p translate="no" className="mt-2 text-3xl font-bold tracking-[0.18em] text-ink tabular-nums">
+              <ol className="list-decimal space-y-1 pl-5 text-sm text-pretty text-ink">
+                <li>On the tablet, install the Indfurn Team app and open it from its icon.</li>
+                <li>Tap “Manager: set up a shared tablet” under the sign-in form.</li>
+                <li>Enter this code before {issued.until}. It is shown only once.</li>
+              </ol>
+              <p translate="no" className="mt-3 text-3xl font-bold tracking-[0.18em] text-ink tabular-nums">
                 {issued.code.slice(0, 4)} {issued.code.slice(4)}
               </p>
             </div>
@@ -165,8 +166,8 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
 
       <Card>
         <CardHeader>
-          <CardTitle>Blocked sign-ins, last 30 days</CardTitle>
-          {mode === 'audit' ? <p className="text-sm text-muted">In Monitor mode these sign-ins were allowed.</p> : null}
+          <CardTitle>{mode === 'enforce' ? 'Blocked sign-ins' : 'Sign-ins from other devices'}, last 30 days</CardTitle>
+          {mode === 'audit' ? <p className="text-sm text-muted">The lock is only watching, so these were allowed.</p> : null}
         </CardHeader>
         <CardContent>
           {events.length ? (
@@ -174,13 +175,16 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
               {events.map((e) => (
                 <li key={e.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
                   <p className="text-sm font-semibold text-ink">{e.who}</p>
-                  <p className="text-sm text-ink-2">{e.what}</p>
+                  <p className="text-sm text-ink-2">
+                    {e.what}
+                    {e.tries > 1 ? <span className="tabular-nums">, {e.tries} tries</span> : null}
+                  </p>
                   <DeviceInfoLabel uaSummary={e.uaSummary} meta={e.detail} compact />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted">No sign-ins blocked in the last 30 days.</p>
+            <p className="text-sm text-muted">None in the last 30 days.</p>
           )}
         </CardContent>
       </Card>
@@ -191,9 +195,17 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-3">
           <p className="text-sm text-pretty text-ink-2">
-            Use if a device is lost or a password is exposed. Everyone except you will be signed out.
-            {mode === 'enforce' ? '' : ' Available only while the lock is set to Enforce.'}
+            Use this if a phone is lost or a password is known to others. Everyone except you is signed out.
           </p>
+          {mode === 'enforce' ? null : (
+            <p className="text-sm text-pretty text-ink-2">
+              This needs the lock to be on. For a lost phone now, open the person in{' '}
+              <Link href="/admin/employees" className="hit-44 font-medium text-ink underline underline-offset-4">
+                Staff
+              </Link>{' '}
+              and reset their password, or switch their account off.
+            </p>
+          )}
           <ConfirmButton
             variant="destructive"
             confirmLabel="Confirm sign-out"

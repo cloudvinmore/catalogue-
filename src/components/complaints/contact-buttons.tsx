@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 /** Ring or message the dealer in one tap. Staff screens only. Renders nothing without a number. */
 export function ContactButtons({ contact, tokenNo, className }: { contact: { name: string | null; mobile: string | null; staffName: string }; tokenNo: string; className?: string }) {
   if (!contact.mobile) return null;
-  const small = 'min-w-0 flex-1 gap-1.5 px-2 text-[13px]';
+  const small = 'min-w-0 flex-1 gap-1.5 px-2';
   return (
     <>
       <a href={telHref(contact.mobile)} className={cn(buttonVariants({ variant: 'outline' }), small, className)}>

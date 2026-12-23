@@ -210,7 +210,7 @@ function MadeToOrder({
               })}
             </ul>
           ) : (
-            <p className="text-sm text-muted">The shade library is empty. Add shades first, then refresh this list.</p>
+            <p className="text-sm text-muted">There are no made-to-order colours yet. Add them first, then refresh this list.</p>
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="text-muted tabular-nums">{selected.length} selected</span>

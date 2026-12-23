@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Armchair, House, MessageSquareWarning, ScanLine, ShoppingBag, Users } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { cartPieces, useCartLines, useHydrated } from '@/components/dealer/use-cart';
+import { DOCK_ASIDE } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
 const CART = '/dealer/enquiry';
@@ -59,7 +60,7 @@ export function DealerDock({ owner, complaints }: { owner: boolean; complaints: 
   const [tapped, setTapped] = useState<string | null>(null);
   useEffect(() => setTapped(null), [pathname]);
   return (
-    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+    <nav aria-label="Main" className={cn('pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]', DOCK_ASIDE)}>
       <ul className={cn('glass pointer-events-auto grid h-16 w-full max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float', fifth ? 'grid-cols-5' : 'grid-cols-4')}>
         {tabs.map((tab) => {
           const current = tab.href === '/dealer' ? pathname === tab.href : [tab.href, ...tab.also].some((h) => under(pathname, h));

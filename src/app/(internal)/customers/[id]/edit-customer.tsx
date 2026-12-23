@@ -131,7 +131,7 @@ export function EditCustomer({
           </div>
         }
       >
-        <form id={formId} ref={ref} onSubmit={save} noValidate className="flex flex-col gap-4">
+        <form id={formId} ref={ref} onSubmit={save} noValidate className="flex flex-col gap-4 [&_textarea]:resize-none">
           <Field label="Contact name" error={fieldErrors.full_name || undefined}>
             <Input {...input('full_name')} maxLength={100} />
           </Field>
@@ -160,7 +160,7 @@ export function EditCustomer({
           )}
           <Field label="Assigned salesperson">
             <Select value={form.assigned_salesman_id} onChange={(e) => set('assigned_salesman_id', e.target.value)}>
-              <option value="">None</option>
+              <option value="">No one yet</option>
               {executives.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.full_name}

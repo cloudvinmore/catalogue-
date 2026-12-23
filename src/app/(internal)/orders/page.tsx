@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
-import { ArrowUpDown, ClipboardList, Plus, Search, SearchX } from 'lucide-react';
+import { ArrowUpDown, ClipboardList, Plus, SearchX } from 'lucide-react';
 import { NewQuotationButton } from '@/components/new-quotation-button';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/form';
-import { MetricStrip } from '@/components/ui/metric-strip';
+import { CountPills, ListSearch, SORT_TRIGGER } from '@/components/list-tools';
 import { groupByMonth } from '@/components/ledger';
 import { canAccess, ownSalesScope } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
@@ -14,7 +13,7 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { nextFollowupDates } from '@/lib/followups';
 import { formatDayRange, istDayEnd, istDayStart } from '@/lib/ist-date';
 import { canOpen } from '@/lib/nav';
-import { countOrders, listOrders, openDraftSummary, ORDER_GROUPS, ORDER_SORTS, type OrderSort } from '@/lib/orders';
+import { countOrders, listOrders, openDraftSummary, ORDER_GROUPS, ORDER_SORTS, type OrderCounts, type OrderSort } from '@/lib/orders';
 import { readSearch } from '@/lib/search-cookie';
 import { cn } from '@/lib/utils';
 import { searchOrders } from './actions';
@@ -28,8 +27,9 @@ const MAX_ROWS = 300;
 type Search = { status?: string; /** The older name of `status`. */ group?: string; s?: string; all?: string; from?: string; to?: string; sort?: string; show?: string };
 
 const isDate = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
-/** The four on the page; the rest are in Filters. */
-const PILLS = ['', 'draft', 'quotation', 'pi'] as const;
+/** In the order a document moves through them; the last two only while they hold something. */
+const PILLS = ['', 'draft', 'quotation', 'pi', 'expiring', 'cancelled'] as const;
+const QUIET = new Set<string>(['expiring', 'cancelled']);
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await requirePermission('create_orders'); // everyone else is sent home
@@ -69,11 +69,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const range = from || to ? formatDayRange(from, to) : null;
 
   // A salesperson has no "all quotations": the other view is their own across every customer (048).
-  const allLabel = ownSalesScope(profile) !== null ? 'My quotations' : 'All quotations';
+  const seesAll = ownSalesScope(profile) === null;
+  const allLabel = seesAll ? 'All quotations' : 'My quotations';
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
   const attending = activeCustomer ? { name: activeName, draft: await openDraftSummary(activeCustomer.customerId) } : null;
   const canStart = customers && canOpen(profile, '/catalogue');
+  const known = [counts.draft, counts.quotation, counts.pi, counts.cancelled];
+  const total = known.some((n) => n === null) ? null : known.reduce<number>((sum, n) => sum + (n ?? 0), 0);
   const keep: Record<string, string> = {};
+  if (group) keep.status = group;
   if (q) keep.s = '1';
   if (showAll) keep.all = '1';
   if (sort !== 'newest') keep.sort = sort;
@@ -81,7 +85,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const months = sort === 'total' ? [{ key: 'all', label: '', rows }] : groupByMonth(rows, (r) => r.updatedAt);
 
   return (
-    <div className="flex flex-col gap-5 pb-24 lg:pb-10">
+    <div className="flex flex-col gap-4 pb-24 lg:pb-10">
       <div className="flex items-center justify-between gap-3">
         <h1 className="page-title min-w-0">Quotations</h1>
         {canStart ? (
@@ -102,52 +106,43 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         </div>
       ) : null}
 
-      <form action={searchOrders} role="search" className="relative">
-        {group ? <input type="hidden" name="status" value={group} /> : null}
-        {showAll ? <input type="hidden" name="all" value="1" /> : null}
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" aria-hidden />
-        <Input
-          type="search"
-          name="q"
-          key={q ?? ''}
-          defaultValue={q}
-          enterKeyHint="search"
-          autoComplete="off"
-          placeholder={scoped ? 'Search by document number' : 'Search by customer, mobile or document number'}
-          aria-label={scoped ? 'Search by document number' : 'Search by customer, mobile or document number'}
-          className="h-12 rounded-full pr-3 pl-11 text-base max-sm:placeholder:text-[13px] [&:placeholder-shown::-webkit-search-cancel-button]:hidden"
-        />
-      </form>
+      <ListSearch
+        action={searchOrders}
+        value={q}
+        placeholder={scoped ? 'Quotation number' : 'Customer, mobile or number'}
+        label={scoped ? 'Search by quotation number' : 'Search by customer, mobile or quotation number'}
+        hidden={{ status: group || undefined, all: showAll ? '1' : undefined }}
+      >
+        <OrderFilterButton key={[from, to].join('|')} values={{ from, to }} keep={keep} />
+      </ListSearch>
 
-      <MetricStrip
-        label="Quotation totals"
-        metrics={[
-          { key: 'draft', label: 'Drafts', value: counts.draft, href: href({ status: 'draft' }) },
-          { key: 'quotation', label: 'Quotations', value: counts.quotation, href: href({ status: 'quotation' }) },
-          { key: 'pi', label: 'Proforma invoices', value: counts.pi, href: href({ status: 'pi' }) },
-          { key: 'expiring', label: 'Expiring soon', value: counts.expiring, href: href({ status: 'expiring' }) },
-        ]}
+      <CountPills
+        label="Quotations to show"
+        items={PILLS.filter((k) => !QUIET.has(k) || counts[k as keyof OrderCounts] || group === k).map((k) => ({
+          key: k || 'all',
+          label: k ? ORDER_GROUPS[k].label : 'All',
+          count: k ? counts[k as keyof OrderCounts] : total,
+          href: href({ status: k || undefined }),
+          on: group === k,
+        }))}
+        end={
+          rows.length > 1 ? (
+            <ActionMenu
+              label={`Sort quotations: ${ORDER_SORTS[sort]}`}
+              trigger={{
+                className: SORT_TRIGGER,
+                content: (
+                  <>
+                    <ArrowUpDown className="size-5 sm:size-4" aria-hidden />
+                    <span className="max-sm:sr-only">{ORDER_SORTS[sort]}</span>
+                  </>
+                ),
+              }}
+              items={(Object.keys(ORDER_SORTS) as OrderSort[]).map((k) => ({ key: k, label: ORDER_SORTS[k], href: href({ sort: k === 'newest' ? undefined : k }), selected: k === sort, replace: true, scroll: false }))}
+            />
+          ) : null
+        }
       />
-
-      <div role="group" aria-label="Filter by status" className="grid grid-cols-6 gap-2 sm:flex">
-        {PILLS.map((k) => (
-          <Link
-            key={k || 'all'}
-            href={href({ status: k || undefined })}
-            replace
-            scroll={false}
-            aria-current={group === k ? 'true' : undefined}
-            className={cn(
-              'press-sm inline-flex h-11 items-center justify-center rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors sm:px-4',
-              k === 'pi' ? 'col-span-3' : 'col-span-2',
-              group === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:bg-tint',
-            )}
-          >
-            {k ? ORDER_GROUPS[k].label : 'All'}
-          </Link>
-        ))}
-        <OrderFilterButton key={[group, from, to].join('|')} className="col-span-3" values={{ group, from, to }} keep={keep} statuses={Object.entries(ORDER_GROUPS).map(([value, g]) => ({ value, label: g.label }))} />
-      </div>
 
       {rows.length === 0 ? (
         filtered ? (
@@ -172,38 +167,21 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               ) : null
             }
           >
-            {scoped ? 'Add products from the catalogue to begin a draft.' : 'Drafts and issued quotations appear here.'}
+            {scoped ? 'Add products from the catalogue to begin a draft.' : 'Drafts and sent quotations appear here.'}
           </EmptyState>
         )
       ) : (
         <div className="flex flex-col gap-6">
           {months.map((g, i) => (
             <section key={g.key} aria-label={g.label || 'Quotations'} className="flex flex-col gap-3">
-              <div className="flex min-h-11 items-center justify-between gap-3">
-                <h2 className="min-w-0 text-[15px] font-semibold text-ink">
-                  {g.label || 'All dates'}
-                  {i === 0 && range ? <span className="block text-[13px] font-normal text-muted">Updated {range}</span> : null}
-                </h2>
-                {i === 0 ? (
-                  <ActionMenu
-                    label="Sort quotations"
-                    trigger={{
-                      className: 'press-sm inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-ink-2 hover:text-ink',
-                      content: (
-                        <>
-                          <ArrowUpDown className="size-4" aria-hidden />
-                          {ORDER_SORTS[sort]}
-                        </>
-                      ),
-                    }}
-                    items={(Object.keys(ORDER_SORTS) as OrderSort[]).map((k) => ({ key: k, label: ORDER_SORTS[k], href: href({ sort: k === 'newest' ? undefined : k }), selected: k === sort, replace: true, scroll: false }))}
-                  />
-                ) : null}
-              </div>
+              <h2 className="text-[15px] font-semibold text-ink">
+                {g.label || 'Highest total first'}
+                {i === 0 && range ? <span className="block text-[13px] font-normal text-muted">Updated {range}</span> : null}
+              </h2>
               <ul className="grid gap-3 xl:grid-cols-2">
                 {g.rows.map((r) => (
                   <li key={r.id} className="min-w-0">
-                    <OrderCard row={r} followup={followups.get(r.customerId)} />
+                    <OrderCard row={r} followup={followups.get(r.customerId)} showMaker={seesAll} />
                   </li>
                 ))}
               </ul>

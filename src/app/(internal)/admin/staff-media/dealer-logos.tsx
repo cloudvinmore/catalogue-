@@ -68,7 +68,7 @@ export function DealerLogos({ firms, queue = false }: { firms: DealerBrandingFir
       {queue ? null : (
         <div className="flex flex-col gap-2">
           <div className="max-w-xl">
-            <SearchField name="dealer-search" label="Search by firm, Partner ID or city" placeholder="Firm, Partner ID or city…" value={q} onChange={setQ} />
+            <SearchField name="dealer-search" label="Search by firm, Partner ID or city" placeholder="Firm, Partner ID or city" value={q} onChange={setQ} />
           </div>
           <Pills label="Logo" value={filter} options={FILTERS} counts={counts} onChange={setFilter} />
         </div>
@@ -113,7 +113,7 @@ export function DealerLogos({ firms, queue = false }: { firms: DealerBrandingFir
                     {f.city ? ` · ${f.city}` : ''}
                   </span>
                   <StatusDot dot={f.logo_path ? 'bg-ok' : 'bg-gold'} className="mt-1">
-                    {f.logo_path ? 'Logo ready' : 'Missing logo'}
+                    {f.logo_path ? 'Has logo' : 'No logo yet'}
                   </StatusDot>
                 </span>
                 <span className="sr-only">Edit logo and address</span>

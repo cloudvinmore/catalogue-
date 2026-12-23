@@ -1,7 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 
 /** One wording for the iPhone / iPad rule, on /login and /admin/devices. */
-export const IOS_INSTALL_NOTE = 'On iPhone/iPad, install to Home Screen first, then sign in inside the installed app.';
+export const IOS_INSTALL_NOTE = 'On an iPhone or iPad, add this app to the Home Screen first, then sign in from its icon.';
 
 /** On a sign-in door after the single-device lock ended a session (`?device=blocked`). */
 export function DeviceBlockedNote({ owner = false, resetBy = 'your manager' }: { owner?: boolean; resetBy?: string }) {

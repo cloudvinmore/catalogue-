@@ -9,7 +9,7 @@ import { runSafeAction } from '@/lib/net-action';
 import { assignPickup, completeTask } from '../../actions';
 
 const card = 'flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5';
-const heading = 'text-xl font-bold tracking-[-0.02em]';
+const heading = 'text-lg font-semibold';
 
 function Err({ text }: { text: string | null }) {
   return text ? (
@@ -86,7 +86,7 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
         </Field>
       )}
       <Field label="Vehicle number" hint="The dealer sees the driver’s name and this number.">
-        <Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} name="vehicle-no" placeholder="KL 07 AB 1234…" disabled={pending} />
+        <Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} name="vehicle-no" placeholder="KL 07 AB 1234" disabled={pending} />
       </Field>
       <Err text={error} />
       <div className="flex flex-wrap items-center gap-3">
@@ -123,7 +123,7 @@ export function CompleteForm({ id }: { id: string }) {
       <h2 id="task-finish" className={heading}>
         Complete task
       </h2>
-      <Field label="Note" hint="Optional. Work completed.">
+      <Field label="Note (optional)" hint="What was done.">
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} disabled={pending} className="rounded-field py-3" />
       </Field>
       <Err text={error} />

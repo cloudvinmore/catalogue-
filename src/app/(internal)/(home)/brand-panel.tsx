@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 const CHOICES: BrandView[] = ['BOTH', 'WESTLA', 'WONDERWOOD'];
 
 /**
- * Staff Home's banner: one picture card showing one collection, with a single quiet line UNDER it. That line is the only thing that
+ * Staff Home's banner: one picture card showing one collection, with a single quiet line ABOVE it, so it reads as this picture's own choice and never as a filter for New arrivals below. That line is the only thing that
  * changes collection (a swipe on the picture moves between its own pictures, never to another brand). While a customer is being
  * attended to it shows that customer's catalogue alone, with the lock note in place of the selector.
  */
@@ -57,5 +57,5 @@ export function BrandPanel({
   );
 
   // Attending a customer: `/catalogue` is already theirs, so no brand goes in the address.
-  return <HomeHero view={view} slides={slidesByView[view] ?? []} delayMs={delayMs} headingAs="h2" caption={caption} ctaHref={locked ? '/catalogue' : undefined} />;
+  return <HomeHero view={view} slides={slidesByView[view] ?? []} delayMs={delayMs} headingAs="h2" caption={caption} captionAbove={!locked} ctaHref={locked ? '/catalogue' : undefined} />;
 }

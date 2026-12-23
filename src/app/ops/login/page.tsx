@@ -3,14 +3,16 @@ import { redirect } from 'next/navigation';
 import { getHomeRouteForUser, getPostSignInRoute } from '@/lib/auth/permissions';
 import { readSession } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
-import { DoorFrame } from '@/components/door-frame';
+import Link from '@/components/app-link';
+import { DOOR_LINK, DoorCard, SignInDoor } from '@/components/sign-in-door';
+import { StaffDoorHelp } from '@/components/staff-door-help';
 import { LockedNote } from '@/components/locked-note';
-import { DeviceBlockedNote, IOS_INSTALL_NOTE } from '@/components/device-notes';
+import { DeviceBlockedNote } from '@/components/device-notes';
 import { parseExitReason } from '@/lib/idle';
 import { InstallAppButton } from '@/components/install-app-button';
 import { LoginForm } from '@/app/login/login-form';
 
-export const metadata: Metadata = { title: 'Team sign in' };
+export const metadata: Metadata = { title: 'Operations sign in' };
 
 /**
  * The INDFURN Team door (045): the staff door's form and rules (same action, lookup, passkeys and device lock) under the Team
@@ -28,31 +30,28 @@ export default async function OpsLoginPage({ searchParams }: { searchParams: Pro
   }
 
   return (
-    <main className="relative flex min-h-dvh flex-col bg-paper">
-      <DoorFrame />
-      <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
-        <div className="mb-10 flex flex-col items-center gap-4 text-center">
-          <h1 className="door-in flex flex-col items-center gap-3">
-            <span className="font-wordmark pl-[0.2em] text-[34px] leading-none md:text-[40px]" translate="no">
-              INDFURN
-            </span>
-            <span className="font-display text-2xl leading-none text-ink-2">Team</span>
-          </h1>
-          <p className="door-in micro text-muted" style={{ '--d': '120ms' } as React.CSSProperties}>
-            Warehouse, delivery and service
-          </p>
-        </div>
-        <LockedNote reason={parseExitReason(locked, expired)} />
-        {device === 'blocked' ? <DeviceBlockedNote resetBy="the owner" /> : null}
-        <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
-          <LoginForm next={next ? safeNextPath(next, '') : ''} />
-        </div>
-        <p className="mt-4 text-center text-xs text-muted">Forgot your password? Contact your manager to reset it.</p>
-        <p className="mt-1.5 text-center text-xs text-pretty text-muted">{IOS_INSTALL_NOTE}</p>
-      </div>
-      <div className="relative flex flex-col items-center px-6 pb-8">
-        <InstallAppButton />
-      </div>
-    </main>
+    <SignInDoor
+      title="Operations team"
+      note="Warehouse, delivery and service"
+      notice={
+        <>
+          <LockedNote reason={parseExitReason(locked, expired)} />
+          {device === 'blocked' ? <DeviceBlockedNote resetBy="the owner" /> : null}
+        </>
+      }
+      below={
+        <>
+          <StaffDoorHelp />
+          <InstallAppButton className="my-1" />
+          <Link href="/login" className={DOOR_LINK}>
+            Showroom staff? Sign in here
+          </Link>
+        </>
+      }
+    >
+      <DoorCard>
+        <LoginForm next={next ? safeNextPath(next, '') : ''} />
+      </DoorCard>
+    </SignInDoor>
   );
 }

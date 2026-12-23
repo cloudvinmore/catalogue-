@@ -28,7 +28,7 @@ export async function setLockMode(mode: unknown): Promise<ActionResult> {
     if (!sessionId || !(await sessionMatchesCookie(sessionId, auth.profile.id, await readDeviceKey()))) {
       return {
         ok: false,
-        error: 'This browser is not your registered device, so Enforce would lock you out. Sign out and sign in again. If this continues, reset your device under Staff, sign in and switch again.',
+        error: 'This browser is not your registered device, so turning the lock on would lock you out. Sign out and sign in again. If this continues, reset your device under Staff, sign in and switch again.',
       };
     }
   }

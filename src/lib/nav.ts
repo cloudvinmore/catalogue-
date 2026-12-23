@@ -1,5 +1,5 @@
 import { can } from '@/lib/auth/roles';
-import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsDriver, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 import { tempMarketingMediaNav } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 
@@ -31,7 +31,7 @@ const PICKUP: NavItem = { href: '/pickup', label: 'Pickup', icon: 'scan', prefix
 const COMPLAINTS: NavItem = { href: '/complaints', label: 'Complaints', icon: 'complaints', prefixes: ['/complaints'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
 /** What dealers are saving (059): anyone who handles customers. The database narrows a salesperson to their own firms. */
-const DEMAND: NavItem = { href: '/demand', label: 'Wishlist demand', icon: 'demand', prefixes: ['/demand'] };
+const DEMAND: NavItem = { href: '/demand', label: 'Saved by dealers', icon: 'demand', prefixes: ['/demand'] };
 /** INDFURN Team (045): their app opens on /ops, and Account is a dock tab. */
 const OPS_HOME: NavItem = { href: '/ops', label: 'Home', icon: 'home', exact: true };
 const OPS_JOBS: NavItem = { href: '/ops/jobs', label: 'Tasks', icon: 'jobs', prefixes: ['/ops/jobs'] };
@@ -49,13 +49,16 @@ const GRAPHICS_JOBS: NavItem[] = [
  * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
  * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
- * gets Pending as the second tab, and what no longer fits moves to the top-bar Workspace menu.
+ * gets Pending as the second tab, and what no longer fits moves to the top-bar More menu.
+ * Drivers: Pickups, Scan, Settings.
  * INDFURN Team: Home, Catalogue, Scan, Tasks, Account. With the catalogue switched off, Scan opens the pickup scanner for those
  * who handle return pickups and is left out for everyone else.
  */
 export function primaryNav(profile: NavProfile): NavItem[] {
   if (isOpsStaff(profile)) {
     const pickup = can(profile, 'pickup');
+    // A driver: the pickups given to them, the scanner, and their settings. Nothing else is theirs to open from the dock.
+    if (pickup && isOpsDriver(profile)) return [{ ...PICKUP, label: 'Pickups', icon: 'jobs' }, ...(can(profile, 'catalogue') ? [SCAN] : []), ACCOUNT];
     // Production and Support hold no duty and handle no pickups: a Jobs tab there could never have a job in it.
     const jobs = pickup || OPS_DUTIES.some((duty) => profile.permissions[duty]) ? [OPS_JOBS] : [];
     return can(profile, 'catalogue') ? [OPS_HOME, CATALOGUE, { ...SCAN, prefixes: ['/scan', '/pickup'] }, ...jobs, ACCOUNT] : [OPS_HOME, ...(pickup ? [{ ...PICKUP, label: 'Scan' }] : []), ...jobs, ACCOUNT];
@@ -86,8 +89,9 @@ export function primaryNav(profile: NavProfile): NavItem[] {
   return items;
 }
 
-/** Destinations that do not fit the five dock tabs. Listed in the top-bar Workspace menu, before `manageNav`. */
+/** Destinations that do not fit the five dock tabs. Listed in the top-bar More menu, before `manageNav`. */
 export function sideExtraNav(profile: NavProfile): NavItem[] {
+  if (isOpsDriver(profile) && can(profile, 'pickup')) return []; // a driver has the dock, and nothing more
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
   if (can(profile, 'catalogue')) candidates.push(CATALOGUE);
@@ -105,7 +109,7 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 }
 
 /**
- * Management pages, listed in the top-bar Workspace menu. A catalogue editor gets Products, QR stickers and
+ * Management pages, listed in the top-bar More menu. A catalogue editor gets Products, QR stickers and
  * Staff photos; a manager who handles customers also Dealers. Graphics need no menu: their pages are dock tabs (plus the temporary
  * media tracker). The owner gets none here: the dock's Admin tab opens the /admin hub, which lists every owner page
  * (`ADMIN_HUB` below), so the list would only repeat it. Never an owner page for anyone else.
@@ -136,36 +140,47 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
     title: 'Catalogue',
     items: [
       { href: '/admin/products', label: 'Products', icon: 'products', note: 'Edit products, photos, prices and stock' },
-      { href: '/admin/products/import', label: 'Bulk import / update', icon: 'import', note: 'Add or change many products from Excel' },
-      { href: '/admin/products/shades', label: 'Made-to-order shades', icon: 'shades', note: 'Colours available to order' },
+      { href: '/admin/products/import', label: 'Update from Excel', icon: 'import', note: 'Add or change many products at once' },
+      { href: '/admin/products/shades', label: 'Made-to-order colours', icon: 'shades', note: 'Colours a customer can order' },
       { href: '/admin/products/banners', label: 'Home banners', icon: 'banners', note: 'Home screen photos and videos' },
-      { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', note: 'Product stickers and tent cards' },
+      { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', note: 'Product stickers and table cards' },
     ],
   },
   {
     title: 'People',
     items: [
-      { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, permissions, passwords and ID cards' },
+      { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, access, passwords and ID cards' },
       { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', note: 'Portraits, card details and dealer logos' },
-      { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', note: 'Invite, approve and manage partner firms' },
+      { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', note: 'Invite, approve and manage dealers' },
       { href: '/admin/devices', label: 'Devices', icon: 'devices', note: 'Device lock and shared showroom tablets' },
     ],
   },
   {
     title: 'Sales',
     items: [
-      { href: '/demand', label: 'Wishlist demand', icon: 'demand', note: 'Products saved by dealers' },
-      { href: '/admin/scoreboard', label: 'Sales performance & price audit', icon: 'scoreboard', note: 'Expo day results and the B2B price log' },
+      { href: '/demand', label: 'Saved by dealers', icon: 'demand', note: 'Products dealers saved in their app' },
+      { href: '/admin/scoreboard', label: 'Sales performance', icon: 'scoreboard', note: 'Visits and quotations by person, and the dealer price log' },
       { href: '/admin/leads', label: 'Expo leads', icon: 'leads', note: 'Visitors saved at the expo, with export' },
     ],
   },
 ];
 
-/** One grouped section inside the top-bar Workspace dialog. */
-export type WorkspaceGroupData = { title: string | null; items: { href: string; label: string; icon: IconKey }[] };
+/** One grouped section inside the top-bar More dialog. */
+export type WorkspaceGroupData = { title: string | null; items: { href: string; label: string; icon: IconKey; note?: string }[] };
+
+/** One line of what each place is for, where the menu has room to say it. */
+const NAV_NOTE: Record<string, string> = {
+  ...Object.fromEntries(ADMIN_HUB.flatMap((g) => g.items.map((i) => [i.href, i.note]))),
+  '/catalogue': 'Browse the furniture',
+  '/scan': 'Read a product sticker with the camera',
+  '/customers': 'Your customers and their follow-ups',
+  '/orders': 'Drafts and quotations sent',
+  '/team': 'Your team members and their access',
+  '/complaints': 'Problems reported by dealers',
+};
 
 /**
- * Permitted Workspace launcher items, single source of truth for the top-bar 4-box button.
+ * Permitted More items, single source of truth for the top-bar 4-box button.
  * Owner sees the `ADMIN_HUB` groups (with `Customers` from `sideExtraNav` folded into `Sales` so nothing is lost when Workspace
  * leaves Settings). Everyone else sees one flat list of their deduped `sideExtraNav` + `manageNav` items. Every single item passes
  * `canOpen` so a tile can never point at a refused route.
@@ -185,12 +200,12 @@ export function workspaceGroups(profile: NavProfile): WorkspaceGroupData[] {
   }
   const items = dedupe([...sideExtraNav(profile), ...manageNav(profile)])
     .filter((i) => canOpen(profile, i.href))
-    .map(({ href, label, icon }) => ({ href, label, icon }));
+    .map(({ href, label, icon }) => ({ href, label, icon, ...(NAV_NOTE[href] ? { note: NAV_NOTE[href] } : {}) }));
   return items.length ? [{ title: null, items }] : [];
 }
 
 /**
- * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the top-bar Workspace menu
+ * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the top-bar More menu
  * (behind a tap), null = nowhere. In-page shortcuts are left out where the dock has the link, shown otherwise.
  */
 export function navPlacement(profile: NavProfile, href: string): 'bar' | 'side' | null {

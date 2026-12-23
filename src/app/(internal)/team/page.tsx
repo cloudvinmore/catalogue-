@@ -4,7 +4,6 @@ import { requireRole } from '@/lib/auth/session';
 import { TEAM_ROLES, canManageTeam, isTeamRole } from '@/lib/auth/permissions';
 import { readTeamDeviceDetails } from '@/lib/device/team';
 import { getCardScanSummary } from '@/lib/staff-card-scans';
-import { CardScansHeader } from '@/components/staff/card-scans-sheet';
 import { createClient } from '@/lib/supabase/server';
 import { withAvatarUrls } from '@/lib/staff-avatars';
 import { Select } from '@/components/ui/form';
@@ -61,37 +60,11 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const devices = canManageTeam(me) ? await readTeamDeviceDetails(team.filter((m) => m.manager_id === leader.id && isTeamRole(m.role)).map((m) => m.id)) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <CardScansHeader
-        title={me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}
-        subtitle={`${leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.`}
-        summary={scanSummary}
-        scopeLabel={
-          me.role === 'super_admin'
-            ? 'Scans, contact taps and revoked-card activity across all staff.'
-            : 'Scans, contact taps and revoked-card activity for your card and your direct team.'
-        }
-      />
-
-      {me.role === 'super_admin' && managers.length > 1 ? (
-        <form className="flex items-center gap-2" action="/team" method="get">
-          <label htmlFor="manager" className="text-sm font-medium">
-            Team of
-          </label>
-          <Select id="manager" name="manager" defaultValue={leader.id} className="max-w-xs">
-            {managers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.full_name} ({m.employee_code})
-              </option>
-            ))}
-          </Select>
-          <button className="h-11 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold hover:border-primary" type="submit">
-            Open
-          </button>
-        </form>
-      ) : null}
-
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-24 lg:pb-10">
       <TeamView
+        title={me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}
+        scanSummary={scanSummary}
+        scopeLabel={me.role === 'super_admin' ? 'Every scan of a staff ID card, and what people tapped.' : 'Scans of your ID card and your team’s, and what people tapped.'}
         team={team}
         devices={devices}
         leaderId={leader.id}
@@ -99,7 +72,25 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         leaderOrganisation={leader.organisation}
         holder={me.role === 'manager' ? me.permissions : undefined}
         asOwner={me.role === 'super_admin'}
-      />
+      >
+        {me.role === 'super_admin' && managers.length > 1 ? (
+          <form className="flex items-center gap-2" action="/team" method="get">
+            <label htmlFor="manager" className="text-sm font-medium">
+              Team of
+            </label>
+            <Select id="manager" name="manager" defaultValue={leader.id} className="max-w-xs">
+              {managers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.full_name} ({m.employee_code})
+                </option>
+              ))}
+            </Select>
+            <button className="h-11 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold hover:border-primary" type="submit">
+              Open
+            </button>
+          </form>
+        ) : null}
+      </TeamView>
     </div>
   );
 }

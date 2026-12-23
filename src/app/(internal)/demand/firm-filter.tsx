@@ -24,7 +24,7 @@ export function FirmFilter({ firms, value, q }: { firms: { id: string; name: str
       <option value="">All dealers</option>
       {firms.map((f) => (
         <option key={f.id} value={f.id}>
-          {f.name} ({f.code})
+          {f.name}
         </option>
       ))}
     </Select>

@@ -1,3 +1,4 @@
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import Link from 'next/link';
 import { MessageCircle, Phone } from 'lucide-react';
 import { DealerProductCard } from '@/components/dealer/dealer-card';
@@ -56,7 +57,7 @@ export default async function DealerHomePage() {
       <DealerWatermark viewer={viewer} />
 
       {/* On a phone the price switch shares the partner line, so a long firm name keeps the full width. */}
-      <header className="reveal -mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:-mb-4">
+      <header className="-mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:-mb-4">
         {brands.length ? (
           <p className="text-xs font-semibold text-balance text-muted">
             <span translate="no">{brandLine(brands.map((b) => b.label))}</span> · {brands.length === 1 ? 'Authorised partner' : 'Partner'}
@@ -125,14 +126,14 @@ export default async function DealerHomePage() {
           ) : null}
         </div>
         {cards.length ? (
-          // The rail scrolls inside itself, edge to edge; the page never scrolls sideways. A mouse keeps its scrollbar.
-          <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-4 pointer-coarse:no-scrollbar md:-mx-8 md:scroll-px-8 md:gap-4 md:px-8">
+          // The rail scrolls inside itself, edge to edge; the page never scrolls sideways.
+          <ScrollRail className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 px-4 pt-1 pb-4 md:-mx-8 md:scroll-px-8 md:gap-4 md:px-8">
             {cards.map((card, i) => (
               <li key={card.id} className="w-[44vw] max-w-56 shrink-0 snap-start sm:w-52 lg:w-56">
                 <DealerProductCard card={card} eager={i < 3} virtualize={false} showBrand={brands.length > 1} />
               </li>
             ))}
-          </ul>
+          </ScrollRail>
         ) : (
           <p className="text-sm text-muted">Your collection is being prepared. Please contact your INDFURN salesperson.</p>
         )}

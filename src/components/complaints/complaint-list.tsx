@@ -1,11 +1,11 @@
 import Link from '@/components/app-link';
-import { Camera, ImageOff, MessageSquareWarning, Mic } from 'lucide-react';
+import { Camera, MessageSquareWarning, Mic } from 'lucide-react';
 import { ContactButtons } from '@/components/complaints/contact-buttons';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ComplaintFlags } from '@/components/complaints/complaint-flags';
-import { complaintDate, ticketLabel, type ComplaintTicket } from '@/lib/complaints/shared';
+import { ageText, complaintAge, complaintDate, ticketLabel, type ComplaintTicket } from '@/lib/complaints/shared';
 import { cn } from '@/lib/utils';
 import { TicketNo } from '@/components/complaints/ticket-no';
 
@@ -22,12 +22,33 @@ export function ComplaintList({ tickets, emptyTitle, emptyText, emptyAction }: {
     <ul className="flex flex-col gap-3">
       {tickets.map((t, i) => (
         <li key={t.id} className="stagger-in" style={{ '--i': i } as React.CSSProperties}>
-          {t.contact ? <StaffCard ticket={t} contact={t.contact} /> : <Link href={t.href} className="press flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact hover:border-line-strong">
+          {t.contact && (t.status === 'CLOSED' || t.status === 'REJECTED') ? <ClosedRow ticket={t} /> : t.contact ? <StaffCard ticket={t} contact={t.contact} /> : <Link href={t.href} className="press flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact hover:border-line-strong">
             <TicketBody ticket={t} />
           </Link>}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A finished ticket on a staff list: one quiet line that opens it. */
+function ClosedRow({ ticket: t }: { ticket: ComplaintTicket }) {
+  return (
+    <Link href={t.href} className="press flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 py-2.5 hover:border-line-strong">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-ink">
+          {t.firm}
+          {t.item ? <span className="font-normal text-muted">, {t.item}</span> : null}
+        </span>
+        <span className="block text-[13px] text-muted tabular-nums">
+          <TicketNo no={t.tokenNo} />
+        </span>
+      </span>
+      <span className="shrink-0 text-right text-[13px] text-muted">
+        <span className="block">{t.statusText}</span>
+        <span className="block tabular-nums">{complaintDate(t.createdAt)}</span>
+      </span>
+    </Link>
   );
 }
 
@@ -42,13 +63,13 @@ function StaffCard({ ticket: t, contact }: { ticket: ComplaintTicket; contact: N
         {contact.name || contact.mobile ? (
           <p className="truncate text-[13px] text-ink-2">
             <span className="font-semibold text-ink">{contact.name ?? 'Dealer'}</span>
-            {contact.mobile ? <span className="tabular-nums"> · {contact.mobile}</span> : null}
+            {contact.mobile ? <span className="ml-2 tabular-nums">{contact.mobile}</span> : null}
           </p>
         ) : null}
         <div className="flex gap-2">
           <ContactButtons contact={contact} tokenNo={t.tokenNo} />
-          <Link href={t.href} aria-label={`${toInspect ? 'Assess' : 'Open'} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants(), 'min-w-0 flex-1 px-2 text-[13px]')}>
-            {toInspect ? 'Assess' : 'Open'}
+          <Link href={t.href} aria-label={`${toInspect ? 'Check' : 'Open'} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants({ variant: toInspect ? 'default' : 'outline' }), 'min-w-0 flex-1 px-2')}>
+            {toInspect ? 'Check' : 'Open'}
           </Link>
         </div>
       </div>
@@ -68,25 +89,25 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
       {/* Staff lists only: a dealer ticket is never built with these. */}
       {t.contact ? <ComplaintFlags priority={t.contact.priority} /> : null}
       <span className="flex gap-3.5">
-        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
-          {t.thumbUrl ? (
-            <img src={t.thumbUrl} alt="" width={64} height={64} loading="lazy" className="size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
-          ) : (
-            <ImageOff className="size-5" aria-hidden />
-          )}
-        </span>
+        {t.thumbUrl ? (
+          <img src={t.thumbUrl} alt="" width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-field bg-tint object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
+        ) : null}
         <span className="flex min-w-0 flex-1 flex-col">
           {/* A staff card leads with the firm; a dealer's own list leads with the piece. */}
-          <span className="truncate text-[15px] font-semibold">{t.contact ? t.firm : (t.item ?? 'No product named')}</span>
+          <span className="truncate text-[15px] font-semibold">{t.contact ? t.firm : (t.item ?? 'Product not given')}</span>
           {t.contact ? (
-            <span className="truncate text-xs text-muted">
-              {t.item ?? 'No product named'}
-              {t.dealerCode ? ` · ${t.dealerCode}` : ''}
+            <span className="truncate text-[13px] text-muted">
+              {t.item ?? 'Product not given'}
+            </span>
+          ) : null}
+          {t.waitingOn ? (
+            <span className="mt-1 text-[13px] font-medium text-ink-2">
+              With {t.waitingOn}, {complaintAge(t.createdAt) ? `open ${ageText(complaintAge(t.createdAt))}` : 'opened today'}
             </span>
           ) : null}
           {t.preview ? <span className="mt-1 line-clamp-2 text-[13px] leading-snug break-words text-ink-2">{t.preview}</span> : null}
           {t.hasVoice || t.photoCount ? (
-            <span className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] font-medium text-ink-2">
+            <span className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-medium text-ink-2">
               {t.hasVoice ? (
                 <span className="inline-flex items-center gap-1 rounded-tag bg-tint px-1.5 py-0.5">
                   <Mic className="size-3" aria-hidden /> Voice note

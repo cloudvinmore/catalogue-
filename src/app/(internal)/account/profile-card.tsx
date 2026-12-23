@@ -43,7 +43,7 @@ function ownEmergencyCopy(bloodGroup: string | null, emergencyPhone: string | nu
  */
 export function ProfileCard({ me }: { me: OwnProfile }) {
   const shown = me.showPhone && Boolean(me.phone);
-  const value = me.hasCard ? `${me.phone ? (shown ? 'Number shown on card' : 'Number hidden') : 'No mobile number yet'}` : me.phone || 'No mobile number yet';
+  const value = me.hasCard ? `${me.phone ? (shown ? 'Phone shown on card' : 'Phone hidden on card') : 'No mobile number yet'}` : me.phone || 'No mobile number yet';
   return (
     <SettingsDialogRow icon={<IdCard />} label="Profile & ID card" value={value} title="Profile & ID card" size="md">
       <ProfileBody me={me} />

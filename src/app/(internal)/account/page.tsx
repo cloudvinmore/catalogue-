@@ -40,7 +40,7 @@ export default async function AccountPage() {
   const owner = profile.role === 'super_admin';
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 sm:gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
       <div className="flex flex-col gap-4">
         <h1 className="page-title">Settings</h1>
         {/* Same rule as top-bar card sharing: only staff who hand out their own public card get Show QR. Owner never does. */}
@@ -54,11 +54,7 @@ export default async function AccountPage() {
           avatarUrl={profile.avatarUrl}
           canShowQr={sharesOwnCard(profile)}
         />
-        <form action={signOut} className="w-full max-w-md">
-          <Button type="submit" variant="outline" className="w-full text-danger">
-            <LogOut aria-hidden /> Sign out
-          </Button>
-        </form>
+        {sharesOwnCard(profile) ? <p className="-mt-1 px-1 text-[13px] text-muted">Tap My QR to let customers save your contact.</p> : null}
       </div>
 
       <SettingsGroup title="Account & security">
@@ -77,7 +73,7 @@ export default async function AccountPage() {
             card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
           }}
         />
-        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change login password" title="Change password" note="Face ID and fingerprint keep working after a change." size="md" focusSelector='input[name="current"]'>
+        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change your password" title="Change password" note="Face ID and fingerprint keep working after a change." size="md" focusSelector='input[name="current"]'>
           <OwnPasswordForm inDialog username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
         </SettingsDialogRow>
         <PasskeyRow userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
@@ -86,6 +82,12 @@ export default async function AccountPage() {
       </SettingsGroup>
 
       {owner ? <CompanyRules /> : null}
+
+      <form action={signOut}>
+        <Button type="submit" variant="outline" className="w-full text-danger">
+          <LogOut aria-hidden /> Sign out
+        </Button>
+      </form>
     </div>
   );
 }

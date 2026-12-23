@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Grid3x3, Loader2, Move, Pause } from 'lucide-react';
+import { Check, Grid3x3, Loader2, Move, Pause } from 'lucide-react';
 import { focalPosition, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
+import { FILTER_ON, TRAY } from '@/components/ui/pill-styles';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
 import { OFFLINE_ERROR } from '@/lib/net-action';
@@ -16,8 +17,6 @@ const SCREENS: Record<HeroBreakpoint, { label: string; width: number; viewportH:
   tablet: { label: 'Tablet', width: 704, viewportH: 1024 },
   desktop: { label: 'Desktop', width: 1344, viewportH: 900 },
 };
-/** The quiet line under the picture on tablet and desktop (44 px controls). */
-const BAR_PX = 56;
 const QUICK: { label: string; fy: number }[] = [
   { label: 'Top', fy: 20 },
   { label: 'Centre', fy: 50 },
@@ -31,30 +30,27 @@ type SaveResult = { ok: true } | { ok: false; error: string };
 type Status = { state: 'idle' } | { state: 'saving' } | { state: 'saved' } | { state: 'error'; text: string };
 type Pos = { fx: number; fy: number };
 
-const SEG = 'h-11 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const SEG_ON = 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70';
+const SEG = 'h-10 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /**
- * Live framing view of one slide, drawn as the Home hero really draws it. From 768px the phone (or, with the toggle, the tablet) and
- * the desktop stand side by side; below that one size at a time. Every size reads the same focal point: drag the pin (or tap the
- * photo) on any size. Guides outline the dots and the Pause button, the only things drawn on the picture, and draw thirds. (There is
- * no Explore button: the whole picture is the link.) Saves are debounced and one at a time.
+ * Live framing view of one slide, drawn exactly as the Home banner draws it: the same frame and crop at each size, the dots and the
+ * Pause button where they really sit. Every size reads the same focal point: drag the pin (or tap the photo) on any size. "Safe
+ * zones" outlines the dots and the button and draws thirds. Saves are debounced and one at a time.
  */
 export function BannerPreview({
   slide,
-  name,
   index,
   total,
   onSave,
 }: {
   slide: BannerSlideItem;
-  name: string;
   index: number;
   total: number;
   /** Saves the focal point (the parent applies it to its own list at once and undoes it when this fails). */
   onSave: (path: string, fx: number, fy: number) => Promise<SaveResult>;
 }) {
-  const [small, setSmall] = useState<'phone' | 'tablet'>('phone');
-  const [single, setSingle] = useState<HeroBreakpoint>('phone');
+  const [size, setSize] = useState<HeroBreakpoint>('phone');
   const [guides, setGuides] = useState(false);
   const [pos, setPos] = useState<Pos>({ fx: slide.fx, fy: slide.fy });
   const [status, setStatus] = useState<Status>({ state: 'idle' });
@@ -116,42 +112,28 @@ export function BannerPreview({
   }
 
   const pinHint = 'Drag the pin, or tap the photo, to choose what stays in view.';
-  const frame = (bp: HeroBreakpoint) => <Framer key={bp} slide={slide} name={name} index={index} total={total} bp={bp} pos={pos} guides={guides} onPlace={place} onRelease={schedule} />;
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Phones: one size at a time. */}
-        <div role="radiogroup" aria-label="Preview size" className="inline-flex rounded-full border border-line bg-surface p-0.5 md:hidden">
+        <div role="radiogroup" aria-label="Preview size" className={cn('inline-flex', TRAY)}>
           {(['phone', 'tablet', 'desktop'] as const).map((bp) => (
-            <button key={bp} type="button" role="radio" aria-checked={single === bp} onClick={() => setSingle(bp)} className={cn(SEG, single === bp ? 'bg-primary text-on-primary' : 'text-ink-2 hover:text-ink')}>
+            <button key={bp} type="button" role="radio" aria-checked={size === bp} onClick={() => setSize(bp)} className={cn(SEG, size === bp ? SEG_ON : 'text-ink-2 hover:text-ink')}>
               {SCREENS[bp].label}
             </button>
           ))}
         </div>
-        {/* From 768px: the desktop is always there; this picks what stands beside it. */}
-        <div role="radiogroup" aria-label="Shown beside the desktop" className="hidden rounded-full border border-line bg-surface p-0.5 md:inline-flex">
-          {(['phone', 'tablet'] as const).map((bp) => (
-            <button key={bp} type="button" role="radio" aria-checked={small === bp} onClick={() => setSmall(bp)} className={cn(SEG, small === bp ? 'bg-primary text-on-primary' : 'text-ink-2 hover:text-ink')}>
-              {SCREENS[bp].label}
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-pressed={guides} onClick={() => setGuides((v) => !v)} className={cn(SEG, 'inline-flex items-center gap-1.5 border', guides ? 'border-primary bg-tint text-ink' : 'border-line bg-surface text-ink-2 hover:text-ink')}>
-          <Grid3x3 aria-hidden className="size-4" /> Guides
+        <button type="button" aria-pressed={guides} onClick={() => setGuides((v) => !v)} className={cn(SEG, 'inline-flex items-center gap-1.5 border', guides ? FILTER_ON : 'border-line bg-surface text-ink-2 hover:text-ink')}>
+          <Grid3x3 aria-hidden className="size-4" /> Safe zones
         </button>
       </div>
 
-      <div className="md:hidden">{frame(single)}</div>
-      <div className={cn('hidden items-start gap-4 md:grid', small === 'phone' ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]' : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
-        {frame(small)}
-        {frame('desktop')}
-      </div>
+      <Framer key={size} slide={slide} index={index} total={total} bp={size} pos={pos} guides={guides} onPlace={place} onRelease={schedule} />
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-[13px] text-ink-2">{pinHint}</p>
-        <div className="flex items-center gap-2">
-          <p role="status" className={cn('inline-flex min-w-16 items-center justify-end gap-1.5 text-xs font-semibold', status.state === 'error' ? 'text-danger' : status.state === 'saved' ? 'text-ok' : 'text-muted')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className={cn('inline-flex items-center justify-end empty:hidden gap-1.5 text-xs font-semibold', status.state === 'error' ? 'text-danger' : status.state === 'saved' ? 'text-ok' : 'text-muted')}>
             {status.state === 'saving' ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" aria-hidden /> Saving…
@@ -164,7 +146,10 @@ export function BannerPreview({
               status.text
             ) : null}
           </p>
-          <div role="group" aria-label="Quick position" className="inline-flex rounded-full border border-line bg-surface p-0.5">
+          <span id="photo-position" className="text-[13px] font-semibold text-ink-2">
+            Photo position
+          </span>
+          <div role="group" aria-labelledby="photo-position" className={cn('inline-flex', TRAY)}>
             {QUICK.map((q) => {
               const active = pos.fx === 50 && pos.fy === q.fy;
               return (
@@ -176,7 +161,7 @@ export function BannerPreview({
                     place(50, q.fy);
                     schedule();
                   }}
-                  className={cn(SEG, active ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink')}
+                  className={cn(SEG, active ? SEG_ON : 'text-ink-2 hover:text-ink')}
                 >
                   {q.label}
                 </button>
@@ -193,7 +178,6 @@ const GUIDE = 'outline-2 outline-dashed outline-offset-2 outline-primary';
 
 function Framer({
   slide,
-  name,
   index,
   total,
   bp,
@@ -203,7 +187,6 @@ function Framer({
   onRelease,
 }: {
   slide: BannerSlideItem;
-  name: string;
   index: number;
   total: number;
   bp: HeroBreakpoint;
@@ -214,11 +197,15 @@ function Framer({
 }) {
   const screen = SCREENS[bp];
   const height = heroStageHeight(bp, screen.width, screen.viewportH);
-  const showBar = bp !== 'phone';
-  const desktop = bp === 'desktop';
   const u = (px: number) => `calc(var(--u) * ${px})`;
   const stageRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [awake, setAwake] = useState(true);
+  useEffect(() => {
+    setAwake(true);
+    const t = window.setTimeout(() => setAwake(false), 2500);
+    return () => window.clearTimeout(t);
+  }, [pos]);
 
   // Live full-bleed framing: matches HomeHero across phone, tablet and desktop with zero blurred side-fill.
   function pointTo(e: React.PointerEvent<HTMLDivElement>) {
@@ -271,15 +258,15 @@ function Framer({
   };
 
   return (
-    <figure className={cn('flex min-w-0 flex-col gap-1.5', bp === 'phone' && 'mx-auto w-full max-w-[300px]')}>
-      <figcaption className="flex items-center justify-between gap-2 px-0.5">
-        <span className="text-[13px] font-semibold text-ink">{screen.label}</span>
-      </figcaption>
+    <figure className={cn('flex min-w-0 flex-col gap-1.5', 'mx-auto w-full', bp === 'phone' && 'max-w-[343px]', bp === 'tablet' && 'max-w-[560px]')}>
+      <figcaption className="sr-only">{screen.label}</figcaption>
       <div className="overflow-hidden rounded-panel border border-line bg-surface [container-type:inline-size]" style={{ '--u': `calc(100cqw / ${screen.width})` } as React.CSSProperties}>
         <div
           ref={stageRef}
           {...pinProps}
           style={{ aspectRatio: `${screen.width} / ${height}` }}
+          onPointerEnter={() => setAwake(true)}
+          onFocus={() => setAwake(true)}
           className="relative w-full cursor-crosshair touch-none overflow-hidden bg-tint select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         >
           {url ? (
@@ -295,7 +282,7 @@ function Framer({
           ) : null}
 
           {total > 1 ? (
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between" style={{ padding: u(showBar ? 16 : 10) }}>
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between" style={{ padding: u(bp === 'phone' ? 10 : 16) }}>
               <span className={cn('glass-scrim flex items-center rounded-full', guides && GUIDE)} style={{ height: u(24), padding: `0 ${u(6)}` }}>
                 {Array.from({ length: Math.min(total, 6) }, (_, i) => (
                   <span key={i} className="flex justify-center" style={{ width: u(28) }}>
@@ -313,7 +300,9 @@ function Framer({
             aria-hidden
             className={cn(
               'pointer-events-none absolute z-10 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-surface bg-surface/45 text-ink shadow-float ring-1 ring-ink/40 backdrop-blur-md',
-              'transition-[left,top,scale] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none',
+              'transition-[left,top,scale,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none',
+              // At rest the pin fades, so the picture reads as people will see it.
+              !dragging && !awake && 'opacity-35',
               dragging && 'scale-110 transition-[scale] duration-150',
             )}
             style={{ left: `${pos.fx}%`, top: `${pos.fy}%` }}
@@ -321,31 +310,6 @@ function Framer({
             <Move className="icon-strong size-4" />
           </span>
         </div>
-
-        {showBar ? (
-          <div
-            aria-hidden
-            className="flex items-center justify-between border-t border-line bg-surface"
-            style={{ height: u(BAR_PX), padding: `0 ${u(16)}` }}
-          >
-            <span translate="no" className="truncate font-semibold text-ink" style={{ fontSize: u(18) }}>
-              {name === 'INDFURN' ? 'INDFURN Collection' : name}
-            </span>
-            {desktop && total > 1 ? (
-              <span className="flex shrink-0 items-center text-ink-2" style={{ gap: u(8) }}>
-                <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
-                  <ChevronLeft style={{ width: u(16), height: u(16) }} />
-                </span>
-                <span className="text-center font-semibold tabular-nums" style={{ fontSize: u(12), minWidth: u(48) }}>
-                  {index + 1} / {total}
-                </span>
-                <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
-                  <ChevronRight style={{ width: u(16), height: u(16) }} />
-                </span>
-              </span>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     </figure>
   );

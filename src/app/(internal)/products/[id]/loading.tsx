@@ -3,7 +3,7 @@ import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 /** Product: gallery + thumbnails, then name, colour swatches, the price / action card and specs. */
 export default function ProductLoading() {
   return (
-    <LoadingRegion label="Loading product" className="mx-auto grid max-w-5xl gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10">
+    <LoadingRegion label="Loading product" className="mx-auto grid max-w-6xl gap-3 md:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] md:gap-8 lg:gap-10">
       <div className="flex flex-col gap-3">
         <Skeleton className="aspect-square max-h-[max(36svh,15rem)] w-full rounded-gallery md:max-h-none" />
         <div className="flex gap-2">

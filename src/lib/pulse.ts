@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import type { Viewer } from '@/lib/catalogue';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
@@ -28,7 +29,7 @@ export type DailyPulseData = {
  *   - no money figure is passed on: the PI conversion numbers the RPC still returns are dropped (028 retired PIs)
  *   - the idle drafts the RPC also returns are not passed on (Home counts drafts itself)
  */
-export async function getDailyPulse(viewer: Viewer): Promise<DailyPulseData | null> {
+export const getDailyPulse = cache(async (viewer: Viewer): Promise<DailyPulseData | null> => {
   const { profile } = viewer;
   if (profile.role !== 'super_admin' && profile.role !== 'manager') return null;
 
@@ -54,4 +55,4 @@ export async function getDailyPulse(viewer: Viewer): Promise<DailyPulseData | nu
     },
     topProducts,
   };
-}
+});

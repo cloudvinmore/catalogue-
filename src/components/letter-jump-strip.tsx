@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from '@/components/app-link';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
+import { FILTER_FILL } from '@/components/ui/pill-styles';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
@@ -70,11 +71,11 @@ export function LetterJumpStrip({ items, active = '', layoutId, className }: { i
                   base,
                   'press-sm',
                   on
-                    ? 'border-transparent font-semibold text-on-primary shadow-sm'
+                    ? 'border-transparent font-semibold text-ink'
                     : 'border-line bg-surface font-medium text-ink-2 hover:border-line-strong hover:bg-tint hover:text-ink',
                 )}
               >
-                {on ? <m.span layoutId={layoutId} transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary" aria-hidden /> : null}
+                {on ? <m.span layoutId={layoutId} transition={GLIDE} className={FILTER_FILL} aria-hidden /> : null}
                 {item.label}
               </Link>
             );

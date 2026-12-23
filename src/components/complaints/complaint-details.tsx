@@ -37,7 +37,7 @@ export function ComplaintDetails({
           )}
         </span>
         <p className="min-w-0">
-          <span className="block text-[15px] font-semibold break-words">{item ?? 'No product named'}</span>
+          <span className="block text-[15px] font-semibold break-words">{item ?? 'Product not given'}</span>
           {itemNote ? <span className="block text-xs break-words text-muted">{itemNote}</span> : null}
         </p>
       </div>

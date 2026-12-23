@@ -35,7 +35,7 @@ export function DealerPortalCard({ prefill, state, salespeople, defaultSalespers
         <p className="text-sm font-semibold text-ink">Partner portal</p>
         <p className="mt-0.5 text-[13px] text-muted tabular-nums">{state.kind === 'invited' ? `Invitation sent · expires at ${state.expires}` : 'Not invited'}</p>
       </div>
-      <Button variant={state.kind === 'invited' ? 'outline' : 'default'} className="w-full sm:w-auto" onClick={() => setOpen(true)}>
+      <Button variant="outline" className="w-full sm:w-auto" onClick={() => setOpen(true)}>
         <Store aria-hidden /> {state.kind === 'invited' ? 'Send new invitation' : 'Invite to partner portal'}
       </Button>
       <InviteSheet

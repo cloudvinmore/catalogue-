@@ -35,7 +35,7 @@ export function EntityPicker({
               key={e.value}
               className={cn(
                 'press-sm hit-44 relative flex min-h-9 cursor-pointer items-center justify-center rounded-full px-2 text-sm font-semibold transition-colors duration-200 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
-                on ? 'bg-primary text-on-primary' : 'text-ink hover:bg-tint',
+                on ? 'bg-primary/[0.1] text-ink ring-1 ring-inset ring-primary/45' : 'text-ink-2 hover:text-ink',
               )}
             >
               <input type="radio" name={`organisation-${id}`} value={e.value} checked={on} onChange={() => onChange(e.value)} className="sr-only" />

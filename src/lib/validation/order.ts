@@ -22,6 +22,8 @@ export type AddItemInput = z.input<typeof addItemSchema>;
 /** One PATCH endpoint, one operation per call. */
 export const orderOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('update_item'), item_id: z.string().uuid(), qty, discount_type: discountType, discount_value: money.default(0) }),
+  /** Another colour of the same product, at today's price. */
+  z.object({ op: z.literal('change_colour'), item_id: z.string().uuid(), variant_id: z.string().uuid() }),
   z.object({ op: z.literal('remove_item'), item_id: z.string().uuid() }),
   z.object({ op: z.literal('set_gst'), gst_type: z.enum(['INTRA_STATE', 'INTER_STATE']) }),
   z.object({ op: z.literal('set_notes'), notes: z.string().trim().max(1000) }),

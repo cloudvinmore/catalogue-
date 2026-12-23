@@ -84,7 +84,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </header>
       <p className="-mt-3 text-xs text-muted tabular-nums">
-        {total} {total === 1 ? 'piece' : 'pieces'}
+        {total} {total === 1 ? 'product' : 'products'}
       </p>
 
       <CatalogueSearch

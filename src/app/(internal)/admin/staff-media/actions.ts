@@ -23,12 +23,20 @@ export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
   if (s.avatar_path && !s.avatar_path.startsWith(`${s.id}/`)) return { ok: false, error: 'That photo is not valid.' };
 
   const supabase = await createClient();
+  let phone: string | null = s.phone;
+  if (s.keep_phone) {
+    const { data, error: readError } = await supabase.rpc('list_staff_for_media');
+    const stored = (data as { id: string; phone: string | null }[] | null)?.find((r) => r.id === s.id);
+    // Without the stored number a save would erase it.
+    if (readError || !stored) return { ok: false, error: 'Unable to save these details. Please try again.' };
+    phone = stored.phone;
+  }
   const { data: previous, error } = await supabase.rpc('update_staff_media_profile', {
     p_target_id: s.id,
     p_full_name: s.full_name,
     p_designation: s.designation,
     p_organisation: s.organisation,
-    p_phone: s.phone,
+    p_phone: phone,
     p_show_phone_on_card: s.show_phone_on_card,
     p_avatar_path: s.avatar_path,
   });

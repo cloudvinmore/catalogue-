@@ -4,7 +4,7 @@ export default function Loading() {
   return (
     <div className="flex flex-col gap-6">
       <p className="sr-only" role="status">
-        Loading wishlist demand
+        Loading saved products
       </p>
       <Skeleton className="h-10 w-64" />
       <div aria-hidden className="flex gap-3 overflow-hidden">

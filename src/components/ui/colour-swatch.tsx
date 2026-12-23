@@ -39,7 +39,7 @@ export function ColourSwatch({
       data-unavailable={unavailable || undefined}
       className={cn(
         'relative inline-block shrink-0 overflow-hidden ring-1 ring-inset',
-        unavailable ? 'ring-ink/15' : 'ring-ink/22',
+        unavailable ? 'ring-ink/25' : 'ring-ink/35',
         SIZE[size],
         className,
       )}

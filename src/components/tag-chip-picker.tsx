@@ -39,7 +39,7 @@ export const TagChipPicker = memo(function TagChipPicker({ value, onChange }: { 
       {value.length ? (
         <div className="flex flex-wrap gap-x-2 gap-y-3">
           {value.map((tag) => (
-            <button key={tag} type="button" aria-label={`Remove ${tag}`} onClick={() => onChange(value.filter((v) => v !== tag))} className={`${chip} border-primary bg-primary text-on-primary`}>
+            <button key={tag} type="button" aria-label={`Remove ${tag}`} onClick={() => onChange(value.filter((v) => v !== tag))} className={`${chip} border-primary/45 bg-primary/[0.1] text-ink`}>
               {tag}
               <X className="size-3.5" aria-hidden />
             </button>

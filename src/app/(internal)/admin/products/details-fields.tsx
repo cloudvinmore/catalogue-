@@ -44,7 +44,7 @@ export function EntrySection({ title, aside, children }: { title: string; aside?
   return (
     <section className="flex min-w-0 flex-col gap-5 p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold tracking-[-0.03em]">{title}</h2>
+        <h2 className="text-xl font-semibold">{title}</h2>
         {aside}
       </div>
       {children}
@@ -64,7 +64,7 @@ export function PillRadio({ label, className, ...props }: React.ComponentProps<'
   return (
     <label
       className={cn(
-        'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-tint has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-on-primary has-[:checked]:hover:bg-primary-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+        'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-tint has-[:checked]:border-primary/45 has-[:checked]:bg-primary/[0.1] has-[:checked]:font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
         className,
       )}
     >
@@ -258,14 +258,14 @@ function MoreDetails({ filled, children }: { filled: boolean; children?: React.R
 }
 
 /** Description and the standard furniture details, shown to every staff role, so never a price. */
-export const DetailFields = memo(function DetailFields({ more, moreFilled = false }: { more?: React.ReactNode; moreFilled?: boolean }) {
+export const DetailFields = memo(function DetailFields({ more, moreFilled = false, availability = true }: { more?: React.ReactNode; moreFilled?: boolean; /** False where the Stock section sets it. */ availability?: boolean }) {
   const { register } = useFormContext<EntryValues>();
   return (
     <>
       <Field label="Description" htmlFor="description">
         <Textarea id="description" rows={3} maxLength={4000} className="field-sizing-content max-h-60" {...register('description')} />
       </Field>
-      <SpecChoice field="availability" options={AVAILABILITY_OPTIONS} />
+      {availability ? <SpecChoice field="availability" options={AVAILABILITY_OPTIONS} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         {MAIN_SPECS.map((k) => (
           <SpecInput key={k} field={k} />
@@ -274,7 +274,7 @@ export const DetailFields = memo(function DetailFields({ more, moreFilled = fals
       <SpecChoice field="assembly" options={ASSEMBLY_OPTIONS} />
       <CustomDetails />
       <MoreDetails filled={moreFilled}>{more}</MoreDetails>
-      <p className="text-xs text-muted">Every staff member sees these details, including those who see no prices, so never put a price here.</p>
+      <p className="text-xs text-muted">Every staff member and dealer reads these, so never put a price here.</p>
     </>
   );
 });

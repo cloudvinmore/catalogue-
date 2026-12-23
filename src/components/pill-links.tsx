@@ -5,6 +5,8 @@ import Link from '@/components/app-link';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
+import { FILTER_FILL, TRAY, TRAY_FILL } from '@/components/ui/pill-styles';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
 export type PillLink = { key: string; label: string; href: string; /** Waiting items, shown as a badge after the label. */ count?: number };
@@ -32,6 +34,7 @@ export function PillLinks({
   const box = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState(current);
   useEffect(() => setPicked(current), [current]);
+  useScrollFade(box);
 
   useEffect(() => {
     const strip = box.current;
@@ -43,8 +46,8 @@ export function PillLinks({
   const segmented = variant === 'segmented';
   return (
     <nav aria-label={label} className={cn('min-w-0', className)}>
-      <div ref={box} className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
-        <div className={cn('flex w-max items-center', segmented ? 'gap-1 rounded-full border border-line bg-surface p-1' : 'gap-2')}>
+      <div ref={box} className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
+        <div className={cn('flex w-max items-center', segmented ? cn('gap-1', TRAY) : 'gap-2')}>
           {items.map((it) => {
             const on = picked === it.key;
             return (
@@ -58,13 +61,13 @@ export function PillLinks({
                   'press-sm relative isolate inline-flex items-center rounded-full text-[13px] whitespace-nowrap transition-colors',
                   segmented ? 'h-10 px-3 sm:px-4' : 'h-11 border px-4',
                   on
-                    ? 'border-transparent font-semibold text-on-primary'
+                    ? 'border-transparent font-semibold text-ink'
                     : segmented
-                      ? 'font-medium text-ink-2 hover:bg-tint hover:text-ink'
+                      ? 'font-medium text-ink-2 hover:text-ink'
                       : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink',
                 )}
               >
-                {on ? <m.span layoutId={layoutId} transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary" aria-hidden /> : null}
+                {on ? <m.span layoutId={layoutId} transition={GLIDE} className={segmented ? TRAY_FILL : FILTER_FILL} aria-hidden /> : null}
                 {it.label}
                 {it.count ? <CountBadge n={it.count} className="ml-1.5" /> : null}
               </Link>

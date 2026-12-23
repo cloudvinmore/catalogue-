@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { IdCard, Loader2, MessageCircle } from 'lucide-react';
+import { IdCard, Loader2, MessageCircle, Share2 } from 'lucide-react';
 import { getActiveWhatsapp, getMyCardLink } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,7 @@ export function SendLookbook({ productIds, customerName, label, auto = false, sh
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       {failed ? <Alert tone="error">{failed}</Alert> : null}
       <Button type="button" variant="outline" size={short ? 'lg' : undefined} className={cn('w-full', iconOnPhone && !pdf && !failed ? 'max-md:w-12 max-md:px-0 md:px-4' : short ? 'px-4' : 'px-3')} onClick={() => void send()} disabled={building} aria-live="polite">
-        {building ? <Loader2 className="animate-spin" aria-hidden /> : <MessageCircle aria-hidden />}
+        {building ? <Loader2 className="animate-spin" aria-hidden /> : label === 'Share' ? <Share2 aria-hidden /> : <MessageCircle aria-hidden />}
         <span className={cn('truncate', iconOnPhone && !pdf && !failed && 'max-md:sr-only')}>{building ? (short ? 'Preparing…' : 'Preparing lookbook…') : pdf && !auto ? 'Share now' : failed ? 'Try again' : label}</span>
       </Button>
       {shared && cardUrl ? (

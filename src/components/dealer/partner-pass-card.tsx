@@ -25,10 +25,8 @@ export function PartnerPassCard({ firm, dealerCode, personName, isStaff, photoUr
   return (
     <section
       aria-label="Partner pass card"
-      className="relative flex min-h-[142px] w-full max-w-md items-center gap-3.5 overflow-hidden rounded-gallery border border-line bg-surface bg-linear-to-br from-surface via-surface to-gold-soft/25 py-4 pr-4 pl-5 shadow-contact sm:gap-4 sm:py-5 sm:pr-5 sm:pl-6"
+      className="relative flex min-h-[142px] w-full max-w-md items-center gap-3.5 overflow-hidden rounded-gallery border border-line bg-surface p-4 shadow-contact sm:gap-4 sm:p-5"
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-linear-to-b from-gold via-accent to-gold-ink" />
-
       <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface shadow-sm ring-1 ring-line-strong/40 sm:size-[72px]">
         {showPhoto ? (
           <img src={photoUrl!} alt={`Photo of ${personName}`} draggable={false} className="size-full object-cover object-[50%_20%]" />
@@ -42,19 +40,17 @@ export function PartnerPassCard({ firm, dealerCode, personName, isStaff, photoUr
       </span>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <p translate="no" className="micro inline-flex items-center gap-1.5 text-gold-ink">
+        <p translate="no" className="micro text-gold-ink">
           INDFURN PARTNER
-          <span aria-hidden className="size-1 rounded-full bg-gold" />
         </p>
         <h2 translate="no" className="mt-1 line-clamp-2 text-lg leading-[1.15] font-bold text-ink sm:text-[21px]">
           {firm}
         </h2>
         <p className="mt-0.5 truncate text-[13px] font-medium text-ink-2">{isStaff ? `${personName} · Team` : personName}</p>
-        <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium text-muted">
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium text-muted">
           <span translate="no" className="font-mono font-semibold tracking-tight text-ink-2 tabular-nums">
             {dealerCode}
           </span>
-          <span aria-hidden>·</span>
           <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-ok">
             <span aria-hidden className="size-1.5 rounded-full bg-ok" />
             Active

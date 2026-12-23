@@ -82,7 +82,7 @@ export function QuotationPreview({ orderId, open, onClose, title = 'Preview quot
             {doc.items.length ? <ReadOnlyLines items={doc.items} showRequested={false} gstInclusive={doc.totals.gstInclusive} /> : <p className="text-[15px] text-ink-2">Add a product to continue.</p>}
             {doc.blocked ? (
               <p role="alert" className="text-sm text-danger">
-                {doc.blocked === 1 ? '1 product is' : `${doc.blocked} products are`} unavailable or out of stock. Edit the draft and remove {doc.blocked === 1 ? 'it' : 'them'} to continue.
+                {doc.blocked === 1 ? '1 product is' : `${doc.blocked} products are`} unavailable or out of stock. Change the colour or remove {doc.blocked === 1 ? 'it' : 'them'} in the draft first.
               </p>
             ) : null}
             <OrderSummary order={doc} />

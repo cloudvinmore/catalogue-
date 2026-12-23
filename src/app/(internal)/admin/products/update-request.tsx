@@ -25,7 +25,7 @@ export type OwnRequest = { proposed: ProposedChanges; note: string | null };
 const noWheel = (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
 
 /**
- * "Request price / detail update" on a live product (039). The live product is fetched only when the form is opened; what is
+ * "Suggest update for approval" on a live product (039). The live product is fetched only when the form is opened; what is
  * sent is only what changed, and nothing changes until a Manager or the owner approves it. A person without manage_products
  * gets no current prices (042): those boxes start blank, and blank asks for no change.
  */
@@ -44,8 +44,8 @@ export function UpdateRequest({ productId, categorySuggestions, pending }: { pro
       ) : null}
       <p className="text-sm text-ink-2">
         {pending
-          ? 'Your change request is awaiting approval. Open it to revise your request.'
-          : 'Prices, name and details of a live product change after a Manager approves them.'}
+          ? 'Your suggestion is waiting for a manager. Open it to change it.'
+          : 'To change the name or details, send a suggestion. A manager approves it first.'}
       </p>
       {error ? <Alert tone="error">{error}</Alert> : null}
       <Button
@@ -67,7 +67,7 @@ export function UpdateRequest({ productId, categorySuggestions, pending }: { pro
           });
         }}
       >
-        <PencilLine aria-hidden /> {loading ? 'Opening…' : 'Request price / detail update'}
+        <PencilLine aria-hidden /> {loading ? 'Opening…' : 'Suggest update for approval'}
       </Button>
     </div>
   );
@@ -158,8 +158,8 @@ function RequestForm({
     <FloatingDialog
       open={open}
       onClose={onClose}
-      title="Request price / detail update"
-      note="The published product changes only after approval."
+      title="Suggest update for approval"
+      note="Change only what is wrong. A manager checks it first."
       size="lg"
       busy={sending}
       focusSelector={null}
@@ -193,10 +193,10 @@ function RequestForm({
           noValidate
         >
           <EntryPanel>
-            <EntrySection title="New prices">
+            <EntrySection title="New prices (optional)">
               {hidden ? (
                 <p className="text-[13px] text-muted">
-                  Current prices are hidden. Leave a box blank to keep its price. To change a price, enter both MRP and DP.
+                  Leave these blank unless a price is changing. Then fill in both.
                 </p>
               ) : null}
               <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">

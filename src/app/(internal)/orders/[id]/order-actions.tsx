@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, FilePlus2, Undo2 } from 'lucide-react';
+import { ChevronDown, FilePlus2, Trash2, Undo2 } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form';
 import { patchOrder } from '@/lib/orders-client';
@@ -13,6 +15,7 @@ import { QuotationPreview } from '@/components/orders/quotation-preview';
 import type { GstType } from '@/lib/money';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 import { setPendingSave, useHasPendingSaves } from '@/lib/pending-saves';
+import { PINNED_ON_PHONE } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
 /** What each finished step confirms, with the next thing to do. The page re-renders with the new status underneath. */
@@ -73,7 +76,7 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
   return (
     <div className="flex flex-col gap-2.5">
       <h2 id="gst-label" className="text-lg leading-tight font-semibold text-ink">
-        Delivery state
+        Delivery location
       </h2>
       <div role="group" aria-labelledby="gst-label" className="grid grid-cols-2 gap-2">
         {options.map(([k, label, sub]) => (
@@ -85,20 +88,20 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
             onClick={() => gstType !== k && run('gst', { op: 'set_gst', gst_type: k })}
             className={cn(
               'rounded-card border p-3 text-left transition-colors',
-              gstType === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+              gstType === k ? 'border-primary/45 bg-primary/[0.1] text-ink' : 'border-line-strong bg-surface text-ink hover:bg-tint/40',
             )}
           >
             <span className="block text-[15px] font-semibold">{label}</span>
-            <span className={cn('mt-0.5 block text-[13px]', gstType === k ? 'text-on-primary/80' : 'text-muted')}>{sub}</span>
+            <span className={cn('mt-0.5 block text-[13px]', gstType === k ? 'text-ink-2' : 'text-muted')}>{sub}</span>
           </button>
         ))}
       </div>
       <p className="text-[13px] leading-relaxed text-muted tabular-nums">
         {gstin
-          ? `Based on the GSTIN (${gstin.slice(0, 2)}). Change if delivery is to another state.`
+          ? 'Set from the GST number. Change it if delivery is to another state.'
           : gstType === 'INTER_STATE'
-            ? 'No GSTIN recorded. IGST selected manually.'
-            : 'No GSTIN recorded. Kerala applied by default.'}
+            ? 'No GST number saved. IGST chosen by hand.'
+            : 'No GST number saved, so Kerala is selected.'}
       </p>
       <ErrorLine error={error} op={failedOp} />
     </div>
@@ -123,7 +126,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
         Notes
         <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
       </summary>
-      <div className="flex flex-col gap-1.5 pt-1">
+      <div className="flex flex-col gap-1.5 pt-1 [&_textarea]:resize-none">
       <label htmlFor="order-notes" className="text-[13px] text-muted">
         Printed on the quotation
       </label>
@@ -144,7 +147,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
           if (value.trim() !== (notes ?? '').trim()) run('notes', { op: 'set_notes', notes: value.trim() }, () => setSaved(true));
         }}
       />
-      <p className="min-h-5 text-[13px] text-muted" role="status" aria-live="polite">
+      <p className="text-[13px] text-muted empty:hidden" role="status" aria-live="polite">
         {busy ? 'Saving…' : saved ? 'Saved' : ''}
       </p>
       <ErrorLine error={error} op={failedOp} />
@@ -155,45 +158,60 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
 
 /* ---------------------------------------------------------------- draft */
 
-/** A draft's way out: asks first, then it moves to Cancelled documents. */
-export function CancelDraft({ orderId }: { orderId: string }) {
+/** The draft's ⋯: its way out, which asks first and moves it to Cancelled. */
+export function DraftMenu({ orderId, customer }: { orderId: string; customer: string }) {
   const { run, busy, error, failedOp } = useOp(orderId);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="flex flex-col gap-2.5">
-      <ConfirmButton variant="ghost" className="self-start" confirmLabel="Confirm cancellation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
-        Cancel draft
-      </ConfirmButton>
-      <ErrorLine error={error} op={failedOp} />
-    </div>
+    <>
+      <ActionMenu label="More for this draft" items={[{ key: 'delete', label: 'Delete draft', icon: <Trash2 aria-hidden />, tone: 'danger', onSelect: () => setOpen(true) }]} />
+      <FloatingDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Delete this draft?"
+        note={customer}
+        size="sm"
+        busy={busy === 'cancel'}
+        focusSelector={null}
+        footer={
+          <DialogActions>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy !== null}>
+              Keep
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => run('cancel', { op: 'cancel' })} disabled={busy !== null}>
+              {busy === 'cancel' ? 'Deleting…' : 'Delete draft'}
+            </Button>
+          </DialogActions>
+        }
+      >
+        <p className="text-[15px] leading-relaxed text-ink">It moves to Cancelled and can no longer be changed.</p>
+        <ErrorLine error={error} op={failedOp} />
+      </FloatingDialog>
+    </>
   );
 }
 
 /**
- * Pinned above the dock while a draft is open: the total and Preview quotation, which holds Create quotation. It waits for edits
- * that are still being saved, and for lines that must be removed first.
+ * A draft's one bar: the total and Preview, which holds Create quotation. Pinned to the bottom edge of a phone (the dock steps
+ * aside), under the summary from a tablet up. It waits for edits still being saved, and for lines that hold the quotation back
+ * (they say why themselves).
  */
-export function DraftBar({ orderId, total, hasItems, blockedLines = 0, outOfStockLines = 0 }: { orderId: string; total: string; hasItems: boolean; blockedLines?: number; outOfStockLines?: number }) {
+export function DraftBar({ orderId, total, hasItems, stuckLines = 0 }: { orderId: string; total: string; hasItems: boolean; stuckLines?: number }) {
   const [open, setOpen] = useState(false);
   const saving = useHasPendingSaves();
-  const reason = blockedLines
-    ? `Remove unavailable ${blockedLines === 1 ? 'product' : 'products'} to continue.`
-    : outOfStockLines
-      ? `Remove out-of-stock ${outOfStockLines === 1 ? 'product' : 'products'} to continue.`
-      : !hasItems
-        ? 'Add a product to continue.'
-        : null;
+  const reason = stuckLines ? `Fix ${stuckLines} unavailable ${stuckLines === 1 ? 'product' : 'products'} first` : !hasItems ? 'Add a product first' : null;
   return (
-    <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line bg-surface p-3 shadow-float lg:bottom-28">
+    <div data-task-bar="phone" className={PINNED_ON_PHONE}>
       <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 pl-1">
-          <span className="block text-[13px] text-muted">Grand total</span>
+        <p className="min-w-0 md:hidden">
+          <span className={cn('block truncate text-[13px]', stuckLines ? 'text-danger' : 'text-muted')}>{reason ?? 'Grand total'}</span>
           <span className="block truncate text-lg leading-tight font-bold text-ink tabular-nums">{total}</span>
         </p>
-        <Button size="lg" className="shrink-0 px-5" disabled={saving || reason !== null} onClick={() => setOpen(true)} aria-haspopup="dialog">
-          {saving ? 'Saving…' : 'Preview quotation'}
+        <Button size="lg" className="shrink-0 px-6 md:w-full" disabled={saving || reason !== null} onClick={() => setOpen(true)} aria-haspopup="dialog">
+          {saving ? 'Saving…' : 'Preview'}
         </Button>
       </div>
-      {reason ? <p className={cn('mt-2 pl-1 text-[13px]', blockedLines || outOfStockLines ? 'text-danger' : 'text-muted')}>{reason}</p> : null}
+      {reason ? <p className={cn('mt-2 text-center text-[13px] max-md:hidden', stuckLines ? 'text-danger' : 'text-muted')}>{reason}</p> : null}
       <QuotationPreview orderId={orderId} open={open} onClose={() => setOpen(false)} />
     </div>
   );

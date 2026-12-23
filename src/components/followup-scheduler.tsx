@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Check, Loader2, X } from 'lucide-react';
+import { Check, Loader2, Plus } from 'lucide-react';
 import { scheduleFollowup, updateFollowupStatus } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { runSafeAction } from '@/lib/net-action';
 import { formatDueBadge, todayIstDate, type FollowupRow } from '@/lib/followups-shared';
 import { cn } from '@/lib/utils';
 
-export function FollowupScheduler({ customerId, visitId = null }: { customerId: string; visitId?: string | null }) {
+function FollowupScheduler({ customerId, visitId = null, onClose }: { customerId: string; visitId?: string | null; onClose: () => void }) {
   const router = useRouter();
   const { draft, setDraft, patch } = useFollowupDraft(newFollowupDraft);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +25,8 @@ export function FollowupScheduler({ customerId, visitId = null }: { customerId: 
       const res = await runSafeAction(() => scheduleFollowup({ customerId, visitId, ...followupPayload(draft) }));
       if (!res.ok) return setError(res.error);
       setDraft(newFollowupDraft());
-      showFlash('Follow-up scheduled');
+      showFlash('Follow-up added');
+      onClose();
       router.refresh();
     });
   }
@@ -34,10 +35,14 @@ export function FollowupScheduler({ customerId, visitId = null }: { customerId: 
     <form onSubmit={submit} className="flex flex-col gap-4 border-t border-line pt-4">
       <FollowupFields draft={draft} patch={patch} />
       {error ? <Alert tone="error">{error}</Alert> : null}
-      <Button type="submit" disabled={pending} className="sm:self-start">
-        {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-        Schedule follow-up
-      </Button>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Add follow-up
+        </Button>
+      </div>
     </form>
   );
 }
@@ -58,6 +63,8 @@ export function CustomerFollowupsPanel({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const today = todayIstDate();
+  const [adding, setAdding] = useState(false);
+  const planned = items.some((i) => i.status === 'OPEN');
 
   function act(id: string, status: 'DONE' | 'DISMISSED') {
     setBusyId(id);
@@ -71,22 +78,28 @@ export function CustomerFollowupsPanel({
   }
 
   return (
-    <section id="followups" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
-      <div>
-        <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink">Follow-ups</h2>
-        <p className="mt-1 text-sm text-muted">Due follow-ups are counted on Home.</p>
+    <section id="followups" className="@container flex flex-col gap-4 rounded-card border border-line bg-surface px-4 py-3.5 sm:px-6 sm:py-5">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 className="text-lg leading-tight font-semibold text-ink">Follow-ups</h2>
+        {adding ? null : (
+          <Button type="button" variant="outline" aria-expanded={false} onClick={() => setAdding(true)}>
+            <Plus aria-hidden /> Add follow-up
+          </Button>
+        )}
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
+      {planned || adding ? null : <p className="-mt-3 text-sm text-muted">None planned.</p>}
+
       {items.length ? (
-        <ul className="divide-y divide-line border-t border-line">
+        <ul className="divide-y divide-line border-t border-line empty:hidden">
           {items.map((item) => {
             const badge = formatDueBadge(item.dueDate, today);
             const open = item.status === 'OPEN';
             return (
-              <li key={item.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 sm:flex-1">
+              <li key={item.id} className="flex flex-col gap-3 py-3.5 @md:flex-row @md:items-center @md:justify-between">
+                <div className="min-w-0 @md:flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={cn(
@@ -100,7 +113,7 @@ export function CustomerFollowupsPanel({
                               : 'bg-tint text-ink-2',
                       )}
                     >
-                      {open ? badge.label : item.status === 'DONE' ? 'Completed' : 'Dismissed'}
+                      {open ? badge.label : item.status === 'DONE' ? 'Done' : 'Removed'}
                     </span>
                     {item.assignedToName && item.assignedToId !== viewerId ? (
                       <span className="text-[13px] text-muted">For {item.assignedToName}</span>
@@ -113,21 +126,15 @@ export function CustomerFollowupsPanel({
                     <Button
                       type="button"
                       variant="outline"
-                      className="max-sm:flex-1"
+                      className="@max-md:flex-1"
                       disabled={pending && busyId === item.id}
                       onClick={() => act(item.id, 'DONE')}
                     >
-                      {pending && busyId === item.id ? <Loader2 className="animate-spin" /> : <Check aria-hidden />} Mark complete
+                      {pending && busyId === item.id ? <Loader2 className="animate-spin" /> : <Check aria-hidden />} Mark done
                     </Button>
-                    <button
-                      type="button"
-                      disabled={pending && busyId === item.id}
-                      onClick={() => act(item.id, 'DISMISSED')}
-                      aria-label="Dismiss follow-up"
-                      className="press-sm flex size-11 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink disabled:opacity-50"
-                    >
-                      <X className="size-4" aria-hidden />
-                    </button>
+                    <Button type="button" variant="ghost" disabled={pending && busyId === item.id} onClick={() => act(item.id, 'DISMISSED')}>
+                      Remove
+                    </Button>
                   </div>
                 ) : null}
               </li>
@@ -136,7 +143,7 @@ export function CustomerFollowupsPanel({
         </ul>
       ) : null}
 
-      <FollowupScheduler customerId={customerId} visitId={visitId} />
+      {adding ? <FollowupScheduler customerId={customerId} visitId={visitId} onClose={() => setAdding(false)} /> : null}
     </section>
   );
 }

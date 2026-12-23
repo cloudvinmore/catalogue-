@@ -1,21 +1,22 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
-import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Camera, ChevronDown, Clock3, Crop, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { Camera, ChevronDown, Crop, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { CardScansHeader } from '@/components/staff/card-scans-sheet';
+import type { CardScanSummary } from '@/lib/staff-card-scans-shared';
 import { DeviceInfoLabel } from '@/components/device-info-label';
 import { PageBackLink } from '@/components/page-back-link';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Expand } from '@/components/motion/expand';
 import { Field, Input, Select } from '@/components/ui/form';
+import { DateInput } from '@/components/ui/date-input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Switch } from '@/components/ui/switch';
 import { showFlash } from '@/components/flash';
@@ -49,6 +50,11 @@ type Props = {
   /** The manager's own effective flags (the ceiling for everything they hand out). Undefined for the owner. */
   holder?: PermissionSet;
   asOwner: boolean;
+  title: string;
+  scanSummary: CardScanSummary | null;
+  scopeLabel: string;
+  /** The owner's choice of whose team this is. */
+  children?: React.ReactNode;
 };
 
 /** Role defaults, with the department ceilings applied and cut down to what the person handing them out holds. */
@@ -59,7 +65,7 @@ function startingFlags(role: string, department: string | null, holder?: Permiss
   return Object.fromEntries(PERMISSIONS.map((k) => [k, eff[k] && (holder[k] || (k === 'manage_media' && holder.manage_products))])) as PermissionSet;
 }
 
-export function TeamView({ team, devices, leaderId,leaderDepartment, leaderOrganisation, holder, asOwner }: Props) {
+export function TeamView({ team, devices, leaderId, leaderDepartment, leaderOrganisation, holder, asOwner, title, scanSummary, scopeLabel, children }: Props) {
   const [showAdd, setShowAdd] = useState(team.length === 0);
   const [waitingOnly, setWaitingOnly] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -67,59 +73,45 @@ export function TeamView({ team, devices, leaderId,leaderDepartment, leaderOrgan
   const missingPhoto = team.filter((m) => m.is_active && !m.avatar_path);
   const visibleTeam = waitingOnly && missingPhoto.length > 0 ? missingPhoto : team;
 
+  async function printAll() {
+    setPrinting(true);
+    try {
+      await printIdCards(team);
+    } finally {
+      setPrinting(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      {missingPhoto.length > 0 ? (
-        <section
-          role="status"
-          aria-label="Photo request pending"
-          className="flex flex-col gap-3 rounded-card border border-primary/35 bg-gold-soft/65 p-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex min-w-0 items-start gap-2.5">
-            <Clock3 className="mt-0.5 size-[18px] shrink-0 text-primary" aria-hidden />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink tabular-nums">
-                Request Pending · {missingPhoto.length} {missingPhoto.length === 1 ? 'team member' : 'team members'} waiting for ID photo from Graphics
-              </p>
-              <p className="mt-0.5 text-xs text-ink-2">
-                Staff accounts are active and assigned to your team. You can also expand any row to add a photo yourself.
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button type="button" variant={waitingOnly ? 'default' : 'outline'} size="sm" onClick={() => setWaitingOnly((w) => !w)}>
-              {waitingOnly ? `Show all (${team.length})` : `Filter waiting (${missingPhoto.length})`}
+      <CardScansHeader
+        title={title}
+        subtitle={`${team.length} ${team.length === 1 ? 'person' : 'people'}${team.length - active ? `, ${team.length - active} switched off` : ''}`}
+        summary={scanSummary}
+        scopeLabel={scopeLabel}
+        primary={
+          // With people on the team the form floats as a dialog; with none it is the page itself.
+          team.length ? (
+            <Button onClick={() => setShowAdd(true)} className="px-4">
+              <UserPlus aria-hidden /> <span className="sm:hidden">Add</span>
+              <span className="max-sm:hidden">Add team member</span>
             </Button>
-            <Link href="/pending?tab=waiting" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              Pending queue
-            </Link>
-          </div>
-        </section>
-      ) : null}
+          ) : null
+        }
+        menu={team.length ? [{ key: 'print', label: printing ? 'Preparing ID cards…' : 'Print ID cards', icon: <Printer aria-hidden />, onSelect: () => void printAll() }] : []}
+      />
+      {children}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {/* With people on the team the form floats as a dialog, so the button only opens it; with none it is the page itself. */}
-        <Button onClick={() => (team.length ? setShowAdd(true) : setShowAdd((s) => !s))} variant={showAdd && !team.length ? 'outline' : 'default'}>
-          <UserPlus /> {showAdd && !team.length ? 'Close form' : 'Add team member'}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!team.length || printing}
-          onClick={async () => {
-            setPrinting(true);
-            try {
-              await printIdCards(team);
-            } finally {
-              setPrinting(false);
-            }
-          }}
-        >
-          {printing ? <Loader2 className="animate-spin" /> : <Printer />} Print ID cards ({team.length})
-        </Button>
-        <p className="ml-auto text-sm text-muted">
-          {active} active{team.length - active ? `, ${team.length - active} inactive` : ''}
+      {missingPhoto.length > 0 ? (
+        <p role="status" className="flex flex-wrap items-center gap-x-3 rounded-card bg-gold-soft/65 px-4 text-sm text-ink">
+          <span className="py-2.5">
+            {missingPhoto.length} {missingPhoto.length === 1 ? 'person needs' : 'people need'} an ID photo
+          </span>
+          <button type="button" onClick={() => setWaitingOnly((w) => !w)} className="ml-auto min-h-11 font-semibold underline underline-offset-4">
+            {waitingOnly ? 'Show everyone' : 'Show them'}
+          </button>
         </p>
-      </div>
+      ) : null}
 
       {showAdd ? (
         <AddMember
@@ -245,7 +237,7 @@ function AddMember({
   }
 
   const note = `They join ${department ?? 'your department'} and report to ${asOwner ? 'this manager' : 'you'}. Share the starting password in person.`;
-  const submitLabel = photoBlob ? 'Create and assign' : 'Add and request photo';
+  const submitLabel = photoBlob ? 'Add team member' : 'Add team member';
 
   const form = (
         <form
@@ -261,12 +253,12 @@ function AddMember({
                 const path = await uploadStaffPhoto(res.data.id, photoBlob).catch(() => null);
                 const cardRes = path ? await setMemberCard(res.data.id, { avatar_path: path }, leaderId).catch(() => null) : null;
                 if (path && cardRes?.ok) {
-                  showFlash(`${data.full_name} created & assigned to team.`);
+                  showFlash(`${data.full_name} is on the team.`);
                 } else {
-                  showFlash(`${data.full_name} assigned, but photo upload failed — request sent to Graphics.`);
+                  showFlash(`${data.full_name} is on the team, but the photo did not upload. Add it from their row.`);
                 }
               } else {
-                showFlash(`${data.full_name} assigned. ID photo request sent to Graphics.`);
+                showFlash(`${data.full_name} is on the team. The photo team is asked for an ID photo.`);
               }
 
               clearPhoto();
@@ -315,16 +307,16 @@ function AddMember({
             <div className="flex flex-wrap items-center gap-4">
               <Portrait name={fullName || 'Staff'} src={photoPreview} className="size-16 text-xl" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink">ID Photo (Optional)</p>
+                <p className="text-sm font-semibold text-ink">ID photo (optional)</p>
                 <p className="mt-0.5 text-xs text-pretty text-muted">
                   {photoPreview
-                    ? 'Photo ready.'
-                    : 'No photo added. The Graphics team will be asked to provide one.'}
+                    ? 'Photo added.'
+                    : 'Without one, the photo team is asked to add it.'}
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" size="sm" disabled={compressing || pending} onClick={() => fileRef.current?.click()}>
                     {compressing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Camera className="size-3.5" aria-hidden />}
-                    {photoPreview ? 'Replace photo' : 'Upload photo (optional)'}
+                    {photoPreview ? 'Replace photo' : 'Add photo'}
                   </Button>
                   {photoPreview && crop.canAdjust ? (
                     <Button type="button" variant="outline" size="sm" disabled={compressing || pending} onClick={crop.adjust}>
@@ -333,7 +325,7 @@ function AddMember({
                   ) : null}
                   {photoPreview ? (
                     <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={clearPhoto} className="text-muted hover:text-danger">
-                      <Trash2 className="size-3.5" aria-hidden /> Request photo instead
+                      <Trash2 className="size-3.5" aria-hidden /> Remove photo
                     </Button>
                   ) : null}
                 </div>
@@ -359,8 +351,8 @@ function AddMember({
               <Field label="Designation" error={err.designation?.message}>
                 <Input {...register('designation')} />
               </Field>
-              <Field label="Date of joining" error={err.doj?.message}>
-                <Input type="date" {...register('doj')} />
+              <Field label="Joining date" error={err.doj?.message}>
+                <DateInput {...register('doj')} />
               </Field>
               <Field label="Blood group" error={err.blood_group?.message}>
                 <Select {...register('blood_group')}>
@@ -396,7 +388,7 @@ function AddMember({
       <FloatingDialog
         open
         onClose={onDone}
-        title="Add staff"
+        title="Add team member"
         note={note}
         size="lg"
         busy={pending}
@@ -430,7 +422,7 @@ function AddMember({
     <Card>
       <CardHeader>
         {onBack ? <PageBackLink label="Team" onClick={onBack} /> : null}
-        <CardTitle>Add staff</CardTitle>
+        <CardTitle>Add team member</CardTitle>
         <p className="text-sm text-muted">{note}</p>
       </CardHeader>
       <CardContent>
@@ -449,7 +441,7 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
     setConfirming(false);
     setPasskeys(false);
   };
-  const meta = [`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
+  const meta = [`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(', ');
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-card bg-tint/60 p-3.5">
@@ -511,6 +503,7 @@ function Member({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [turningOff, setTurningOff] = useState(false);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -528,44 +521,64 @@ function Member({
     });
 
   return (
-    <li className={cn('p-3', !m.is_active && 'bg-paper')}>
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <Portrait name={m.full_name} src={m.avatarUrl ?? null} className="size-10 text-sm" />
+    <li className={cn('px-4 py-3', !m.is_active && 'bg-paper')}>
+      <div className="flex items-start gap-3">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`${m.full_name}, details`} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+          <Portrait name={m.full_name} src={m.avatarUrl ?? null} className="size-11 text-sm" />
           <span className="min-w-0 flex-1">
-            <span className={cn('block truncate font-semibold', !m.is_active && 'text-muted')}>{m.full_name}</span>
-            <span className="block truncate text-sm text-muted">
-              {m.employee_code} · {m.designation ?? ROLE_LABEL[m.role]}
+            <span className={cn('block text-[15px] leading-snug font-semibold break-words', !m.is_active && 'text-muted')}>{m.full_name}</span>
+            <span className="mt-0.5 block text-[13px] break-words text-muted">
+              {m.designation ?? ROLE_LABEL[m.role]}, <span translate="no" className="whitespace-nowrap tabular-nums">{m.employee_code}</span>
             </span>
-            {device !== undefined ? (
-              <span className="mt-1 block">
-                {device ? (
-                  <DeviceInfoLabel uaSummary={device.ua_summary} meta={[`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ')} compact />
-                ) : (
-                  <span className="text-xs text-muted">No registered device</span>
-                )}
-              </span>
-            ) : null}
+            {m.is_active && !m.avatar_path ? <span className="mt-0.5 block text-[13px] text-gold-ink">No photo yet</span> : null}
+            <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium text-ink-2">
+              {open ? 'Close' : 'Details'}
+              <ChevronDown className={cn('size-4 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
+            </span>
           </span>
-          {m.is_active && !m.avatar_path ? (
-            <Badge className="shrink-0 border-accent/35 bg-accent/[0.08] text-accent-strong">Photo Pending · Sent to Graphics</Badge>
-          ) : null}
-          {!m.is_active ? <Badge className="shrink-0 border-danger/40 text-danger">Inactive</Badge> : null}
-          <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
-        <Switch
-          checked={m.is_active}
-          disabled={pending}
-          aria-label={`${m.full_name} is active`}
-          onCheckedChange={(on) => run(() => setMemberActive(m.id, on, owner), on ? 'Activated.' : 'Deactivated and signed out.')}
-        />
+        <label className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] text-ink-2">
+          {m.is_active ? 'Active' : 'Off'}
+          <Switch
+            checked={m.is_active}
+            disabled={pending}
+            aria-label={`${m.full_name} is active`}
+            onCheckedChange={(on) => (on ? run(() => setMemberActive(m.id, true, owner), 'Activated.') : setTurningOff(true))}
+          />
+        </label>
       </div>
+      <FloatingDialog
+        open={turningOff}
+        onClose={() => setTurningOff(false)}
+        size="sm"
+        focusSelector={null}
+        title={`Switch off ${m.full_name}?`}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={() => setTurningOff(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setTurningOff(false);
+                run(() => setMemberActive(m.id, false, owner), 'Switched off and signed out.');
+              }}
+            >
+              Switch off
+            </Button>
+          </DialogActions>
+        }
+      >
+        <p className="text-[15px] leading-relaxed">They are signed out and cannot sign in until you switch them on again. Nothing is deleted.</p>
+      </FloatingDialog>
 
       <Expand open={open}>
         <div className="mt-3 flex flex-col gap-4 border-t border-line pt-4 pb-1">
           <p className="text-sm text-muted">
             {ROLE_LABEL[m.role]}
-            {m.phone ? ` · ${m.phone}` : ''}
+            {m.phone ? `, ${m.phone}` : ''}
+            {device === null ? '. Not signed in yet.' : ''}
           </p>
           {device ? (
             <MemberDevice

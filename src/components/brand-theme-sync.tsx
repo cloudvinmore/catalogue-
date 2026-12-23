@@ -14,7 +14,7 @@ function publishOverride(next: BrandTheme | null) {
   for (const fn of listeners) fn(next);
 }
 
-/** Subscribes a shell component (`BrandThemeScope`, `TopBarMark`) to the active route's brand override, if any. */
+/** Subscribes a shell component (`BrandThemeScope`) to the active route's brand override, if any. */
 export function useBrandThemeOverride(): BrandTheme | null {
   const [override, setOverride] = useState<BrandTheme | null>(() => activeOverride);
   useEffect(() => {

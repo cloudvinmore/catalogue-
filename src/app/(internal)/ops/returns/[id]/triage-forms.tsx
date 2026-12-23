@@ -37,7 +37,7 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
   return (
     <form onSubmit={save} noValidate aria-labelledby={`triage-${mode}`} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div>
-        <h2 id={`triage-${mode}`} className="text-xl font-bold tracking-[-0.02em]">
+        <h2 id={`triage-${mode}`} className="text-lg font-semibold">
           {confirm ? 'Confirm outcome' : 'Check in return'}
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted">
@@ -59,7 +59,7 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
           </label>
         ))}
       </fieldset>
-      <Field label="Note" hint={confirm ? 'Optional. Why, if you changed the recommendation.' : 'Optional. Condition of the item, missing parts.'}>
+      <Field label="Note (optional)" hint={confirm ? 'Why, if you changed the recommendation.' : 'Condition of the item, missing parts.'}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} disabled={pending} name={`note-${mode}`} className="rounded-field py-3" />
       </Field>
       {error ? (

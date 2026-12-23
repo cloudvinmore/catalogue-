@@ -19,7 +19,7 @@ export default async function NewComplaintPage({ searchParams }: { searchParams:
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
-      <header className="reveal">
+      <header>
         <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title">New complaint</h1>
         <p className="mt-2 text-sm text-pretty text-muted">INDFURN will assess your complaint and confirm the resolution.</p>

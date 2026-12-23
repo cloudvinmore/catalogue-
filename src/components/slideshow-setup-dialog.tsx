@@ -76,7 +76,7 @@ function buildRequestFilter(
 const CHIP_BASE =
   'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const CHIP_OFF = 'border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-tint hover:text-ink';
-const CHIP_ON = 'border-primary bg-primary text-on-primary hover:bg-primary-hover';
+const CHIP_ON = 'border-primary/45 bg-primary/[0.1] font-semibold text-ink';
 
 /**
  * Setup dialog opened when selecting "Showroom slideshow" from Present, Home, or "Change filters"
@@ -409,7 +409,7 @@ export function SlideshowSetupDialog({ open, onClose, onStarted }: Props) {
                         <BrandWordmark
                           brand={b}
                           height={b === 'WESTLA' ? '10px' : '12px'}
-                          className={active ? 'text-on-primary' : 'text-ink'}
+                          className={'text-ink'}
                         />
                       ) : (
                         <span>{BRAND_LABEL[b]}</span>
@@ -437,7 +437,7 @@ export function SlideshowSetupDialog({ open, onClose, onStarted }: Props) {
                       className={cn(CHIP_BASE, active ? CHIP_ON : CHIP_OFF)}
                     >
                       <span>{cat.value}</span>
-                      <span className={cn('text-xs tabular-nums', active ? 'text-on-primary/75' : 'text-muted')}>
+                      <span className={cn('text-xs tabular-nums', active ? 'text-ink-2' : 'text-muted')}>
                         {cat.count}
                       </span>
                     </button>
@@ -506,7 +506,7 @@ export function SlideshowSetupDialog({ open, onClose, onStarted }: Props) {
                     className={cn(CHIP_BASE, active ? CHIP_ON : CHIP_OFF)}
                   >
                     <span>{opt.value}</span>
-                    <span className={cn('text-xs tabular-nums', active ? 'text-on-primary/75' : 'text-muted')}>
+                    <span className={cn('text-xs tabular-nums', active ? 'text-ink-2' : 'text-muted')}>
                       {opt.count}
                     </span>
                   </button>
@@ -606,7 +606,7 @@ export function SlideshowSetupDialog({ open, onClose, onStarted }: Props) {
                       className={cn(CHIP_BASE, active ? CHIP_ON : CHIP_OFF)}
                     >
                       <span>{tag.value}</span>
-                      <span className={cn('text-xs tabular-nums', active ? 'text-on-primary/75' : 'text-muted')}>
+                      <span className={cn('text-xs tabular-nums', active ? 'text-ink-2' : 'text-muted')}>
                         {tag.count}
                       </span>
                     </button>

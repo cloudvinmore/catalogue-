@@ -46,7 +46,7 @@ export function ProgressStepper({ status, decision }: { status: ComplaintStatus;
               >
                 {s.state === 'done' ? <Check className="size-3.5" /> : s.state === 'rejected' ? <X className="size-3.5" /> : i + 1}
               </span>
-              <span className={cn('sr-only max-w-full text-xs leading-tight whitespace-nowrap min-[420px]:not-sr-only', s.state === 'current' ? 'font-bold text-ink' : s.state === 'rejected' ? 'font-bold text-danger' : s.state === 'upcoming' ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
+              <span className={cn('sr-only max-w-full text-xs leading-tight text-balance min-[420px]:not-sr-only', s.state === 'current' ? 'font-bold text-ink' : s.state === 'rejected' ? 'font-bold text-danger' : s.state === 'upcoming' ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
                 {s.label}
                 <span className="sr-only">, {WORD[s.state]}</span>
               </span>
@@ -56,7 +56,7 @@ export function ProgressStepper({ status, decision }: { status: ComplaintStatus;
       </div>
       <p aria-hidden className="mt-3 text-center text-sm min-[420px]:hidden">
         <span className={cn('font-bold', steps[focus].state === 'rejected' ? 'text-danger' : 'text-ink')}>{steps[focus].label}</span>
-        <span className="text-muted"> · Step {focus + 1} of {n}</span>
+        <span className="text-muted">, step {focus + 1} of {n}</span>
       </p>
     </section>
   );

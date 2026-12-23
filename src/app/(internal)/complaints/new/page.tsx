@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import Link from '@/components/app-link';
+import { Store } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { buttonVariants } from '@/components/ui/button';
 import { PageBackLink } from '@/components/page-back-link';
 import { requirePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { RegisterForm, type FirmOption } from './register-form';
 
-export const metadata: Metadata = { title: 'Register a complaint' };
+export const metadata: Metadata = { title: 'New complaint' };
 export const dynamic = 'force-dynamic';
 
 export default async function RegisterComplaintPage() {
@@ -16,15 +20,17 @@ export default async function RegisterComplaintPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
-      <header className="reveal">
+      <header>
         <PageBackLink href="/complaints" label="Complaints" preferHistoryBack />
-        <h1 className="page-title">Register a complaint</h1>
-        <p className="mt-2 text-sm text-pretty text-muted">Register on behalf of a dealer. It will appear in their app.</p>
+        <h1 className="page-title">New complaint</h1>
+        {firms.length ? <p className="mt-2 text-sm text-pretty text-muted">You register it for the dealer. It also appears in their app.</p> : null}
       </header>
       {firms.length ? (
         <RegisterForm firms={firms} />
       ) : (
-        <p className="rounded-card border border-line bg-surface p-5 text-sm text-ink-2 shadow-contact">No active dealer is assigned to you. Contact your manager to assign one or to register the complaint.</p>
+        <EmptyState icon={<Store />} title="You have no partner dealers assigned yet" actions={<Link href="/complaints" className={buttonVariants({ variant: 'outline' })}>Back to complaints</Link>}>
+          Ask your manager to assign a dealer to you, or to register this complaint.
+        </EmptyState>
       )}
     </div>
   );

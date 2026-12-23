@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import Link from '@/components/app-link';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
+import { FILTER_FILL } from '@/components/ui/pill-styles';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
 /** One chip: `key` '' is "All". `href` comes from the page, so a chip keeps the order and filters already chosen. */
 export type CategoryChipItem = { key: string; label: string; href: string };
 
-const chip = 'press-sm hit-44 relative isolate flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-xs';
+const chip = 'press-sm hit-44 relative isolate flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-[13px]';
 
 /**
  * Category pills in the active brand theme, one row at every width (it scrolls sideways, fading its edge while more is hidden; it
@@ -42,9 +43,9 @@ export function CategoryChipRow({ items, active, layoutId = 'category-chip-pill'
             scroll={false}
             onClick={() => setPicked(it.key || undefined)}
             aria-current={(active ?? '') === it.key ? 'true' : undefined}
-            className={cn(chip, on ? 'border-transparent font-semibold text-on-primary' : 'border-line bg-surface font-medium text-ink-2 hover:border-gold/50 hover:bg-tint hover:text-ink')}
+            className={cn(chip, on ? 'border-transparent font-semibold text-ink' : 'border-line bg-surface font-medium text-ink-2 hover:border-line-strong hover:text-ink')}
           >
-            {on ? <m.span layoutId={layoutId} transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary ring-1 ring-gold/40" aria-hidden /> : null}
+            {on ? <m.span layoutId={layoutId} transition={GLIDE} className={FILTER_FILL} aria-hidden /> : null}
             {it.label}
           </Link>
         );

@@ -17,7 +17,7 @@ export function CatalogueChoice({ value, onChange, disabled }: { value: SessionB
           onClick={() => onChange(b)}
           className={cn(
             'press-sm min-h-11 rounded-full border px-3 text-sm font-semibold transition-colors',
-            value === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+            value === b ? 'border-primary bg-primary/[0.07] text-ink ring-1 ring-primary ring-inset' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
           )}
         >
           {SESSION_BRAND_LABEL[b]}

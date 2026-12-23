@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { brandDot } from '@/components/ui/badge';
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { parseRecentlyViewed, readRecentlyViewedRaw, recordRecentlyViewed, RECENTLY_VIEWED_EVENT, type RecentScope } from '@/lib/recently-viewed-storage';
 import type { Brand } from '@/lib/types';
@@ -66,13 +67,14 @@ export function RecentlyViewed({
   }, [verify, candidateKey]);
 
   const items = verify ? (verified?.key === candidateKey ? candidates.filter((i) => verified.ids.has(i.id)) : []) : candidates;
-  if (!items.length) return null;
+  // One or two would only repeat the first tiles of the grid below.
+  if (items.length < 3) return null;
   return (
     <section aria-labelledby="recently-viewed" className="fade-in flex min-w-0 flex-col gap-2.5">
       <h2 id="recently-viewed" className="text-[13px] font-semibold text-ink-2">
         Recently viewed
       </h2>
-      <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 no-scrollbar md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:scroll-px-0 lg:px-0">
+      <ScrollRail className="-mx-4 flex snap-x scroll-px-4 gap-3 px-4 py-1 md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:scroll-px-0 lg:px-0">
         {items.map((i) => (
           <li key={i.id} className="w-24 shrink-0 snap-start sm:w-28">
             <Link href={i.href} prefetch={false} draggable={false} className="press group flex flex-col gap-1.5 rounded-card">
@@ -99,7 +101,7 @@ export function RecentlyViewed({
             </Link>
           </li>
         ))}
-      </ul>
+      </ScrollRail>
     </section>
   );
 }

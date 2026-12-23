@@ -311,7 +311,7 @@ function QuickAdd({ mobile, pending, onPick, onBack, footerEl }: { mobile: strin
               key={s}
               className={cn(
                 'press-sm flex min-h-11 cursor-pointer items-center justify-center rounded-field border px-2 text-center text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-primary',
-                segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink-2',
+                segment === s ? 'border-primary bg-primary/[0.07] text-ink ring-1 ring-primary ring-inset' : 'border-line bg-paper text-ink-2',
               )}
             >
               <input type="radio" name="quote-segment" value={s} checked={segment === s} onChange={() => setSegment(s)} className="sr-only" />

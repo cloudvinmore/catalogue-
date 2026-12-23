@@ -11,7 +11,7 @@ import { CATALOGUE_PAGE } from '@/lib/load-more';
 export type CatalogueParams = { brandParam?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; stock?: 'in' };
 
 /** The staff catalogue grid. Give it `key={scope}`: another filter, brand or viewer starts again at batch 1. */
-export function CatalogueGrid({ scope, cards, total, hasMore, params, showBrand }: { scope: string; cards: CatalogueCard[]; total: number; hasMore: boolean; params: CatalogueParams; showBrand: boolean }) {
+export function CatalogueGrid({ scope, cards, total, hasMore, params, showBrand, showCode = false }: { scope: string; cards: CatalogueCard[]; total: number; hasMore: boolean; params: CatalogueParams; showBrand: boolean; showCode?: boolean }) {
   const list = useLoadMore({
     scope,
     first: cards,
@@ -28,7 +28,7 @@ export function CatalogueGrid({ scope, cards, total, hasMore, params, showBrand 
         {list.items.map((c, i) => (
           // The stagger counts within a batch, so an appended batch rises like the first one did.
           <li key={c.id} className="card-rise flex" style={{ '--i': i % CATALOGUE_PAGE } as React.CSSProperties}>
-            <ProductCard card={c} eager={i < 4} showBrand={showBrand} virtualize={false} />
+            <ProductCard card={c} eager={i < 4} showBrand={showBrand} showCode={showCode} virtualize={false} />
           </li>
         ))}
       </ul>

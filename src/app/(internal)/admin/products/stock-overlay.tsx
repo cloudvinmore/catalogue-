@@ -81,7 +81,7 @@ export function StockOverlay({
             <div className="min-w-0">
               <p className="truncate text-xs text-muted">
                 {formatBrandLabel(row.brand)}
-                {row.categories.length ? ` · ${row.categories.slice(0, 2).join(', ')}` : ''}
+                {row.categories.length ? `, ${row.categories.slice(0, 2).join(', ')}` : ''}
               </p>
               <p className="truncate font-mono text-xs text-muted tabular-nums">{row.sku_code}</p>
               <p
@@ -108,7 +108,7 @@ export function StockOverlay({
                 value={currentInStock}
                 disabled={saving}
                 onChange={(e) => onStatus(e.target.value as InStockOption)}
-                className="h-11 w-auto min-w-[9.5rem] rounded-full px-3 text-xs font-semibold"
+                className="h-11 w-auto min-w-[11rem] rounded-full px-4 text-sm font-semibold"
               >
                 {inStockOptions.map((opt) => (
                   <option key={opt} value={opt}>
@@ -138,10 +138,10 @@ export function StockOverlay({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] leading-snug font-semibold break-words text-ink">{v.color_name}</p>
-                    <p className="truncate font-mono text-[11px] text-muted tabular-nums">{v.variant_sku}</p>
+                    <p className="truncate font-mono text-xs text-muted tabular-nums">{v.variant_sku}</p>
                     {v.prices ? (
                       <p className="text-xs whitespace-nowrap text-muted tabular-nums">
-                        DP {formatINR(v.prices.dp, { whole: true })} · MRP {formatINR(v.prices.mrp, { whole: true })}
+                        Dealer {formatINR(v.prices.dp, { whole: true })}, MRP {formatINR(v.prices.mrp, { whole: true })}
                       </p>
                     ) : null}
                   </div>
@@ -152,7 +152,7 @@ export function StockOverlay({
                       aria-label={`${row.name}, ${v.color_name} is in stock`}
                       onCheckedChange={(inStock) => onVariant(v.id, inStock)}
                     />
-                    <span className={cn('text-[10px] leading-none font-semibold', vOut ? 'text-danger' : 'text-muted')}>
+                    <span className={cn('text-xs leading-tight font-semibold', vOut ? 'text-danger' : 'text-muted')}>
                       {vOut ? 'Out of stock' : 'In stock'}
                     </span>
                   </div>

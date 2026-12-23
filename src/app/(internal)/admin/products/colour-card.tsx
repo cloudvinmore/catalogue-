@@ -38,7 +38,7 @@ function Swatch({ prefix, onHex }: { prefix: string; onHex: (hex: string) => voi
   return (
     <input
       type="color"
-      aria-label="Pick swatch colour"
+      aria-label="Select swatch colour"
       value={HEX.test(hex) ? hex : '#cccccc'}
       onChange={(e) => {
         const next = e.target.value.toUpperCase();
@@ -172,7 +172,7 @@ export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, 
         <Swatch prefix={prefix} onHex={fromHex} />
         <Input
           aria-label={`Colour ${index + 1} name`}
-          placeholder="Colour name, e.g. Walnut"
+          placeholder="Colour name"
           maxLength={60}
           autoComplete="off"
           className="min-w-0 flex-1 font-semibold"
@@ -196,7 +196,7 @@ export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, 
           )}
           <Input
             aria-label={`Colour ${index + 1} code`}
-            placeholder="#8B5A2B"
+            placeholder="Colour value"
             maxLength={7}
             autoComplete="off"
             className="w-22 shrink-0 rounded-full px-2.5 text-[13px] uppercase tabular-nums"

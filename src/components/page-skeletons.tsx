@@ -1,4 +1,5 @@
 import { LoadingRegion, Skeleton, SkeletonChips, SkeletonHeader, SkeletonListPanel } from '@/components/ui/skeleton';
+import { TaskBarPending } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
 /*
@@ -30,9 +31,10 @@ export function CardPageSkeleton({ label, cards = 3 }: { label: string; cards?: 
 }
 
 /** Title and a column of fields: product editor, import, new customer. */
-export function FormPageSkeleton({ label }: { label: string }) {
+export function FormPageSkeleton({ label, bar = false }: { label: string; /** The screen pins its own action bar: the dock is gone from the first frame. */ bar?: boolean }) {
   return (
     <LoadingRegion label={label} className="mx-auto flex w-full max-w-2xl flex-col gap-5 pb-24 lg:pb-10">
+      {bar ? <TaskBarPending /> : null}
       <SkeletonHeader />
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex flex-col gap-2">
@@ -70,7 +72,6 @@ export function CardListSkeleton({ label }: { label: string }) {
         <Skeleton className="h-11 w-36 rounded-full" />
       </div>
       <Skeleton className="h-12 w-full rounded-full" />
-      <Skeleton className="h-[78px] w-full rounded-panel" />
       <SkeletonChips count={4} />
       <div className="grid gap-3 xl:grid-cols-2">
         {Array.from({ length: 4 }, (_, i) => (

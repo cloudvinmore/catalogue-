@@ -9,6 +9,7 @@ import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
 import { usePendingTotal } from '@/components/pending-count';
 import { isActive, type IconKey, type NavItem } from '@/lib/nav';
+import { DOCK_ASIDE } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
 const ICONS: Record<IconKey, typeof House> = {
@@ -58,7 +59,8 @@ function Badge({ n, className }: { n?: number; className?: string }) {
  * its icon. A soft palette-tinted capsule glides behind the active tab (shared layoutId; the dock lives in the layout, so it
  * survives navigation). The gaps beside the dock let clicks through to the page; `main` keeps bottom padding so the dock never
  * covers a page action. Everything else is in the top-bar Workspace button; Settings holds the Digital ID card and Sign out.
- * A tapped tab takes the highlight at once, before the server answers.
+ * A tapped tab takes the highlight at once, before the server answers. It steps aside on a task screen, which pins its own action
+ * bar to the same edge (`components/ui/task-bar.tsx`): never two bars stacked.
  */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
@@ -67,7 +69,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   // The address has caught up (or went elsewhere): the real page decides the highlight again.
   useEffect(() => setTapped(null), [pathname]);
   return (
-    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:pb-5">
+    <nav aria-label="Main" className={cn('pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:pb-5', DOCK_ASIDE)}>
       <ul
         className="glass pointer-events-auto grid h-16 w-full max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float transition-colors duration-300 lg:flex lg:h-[4.5rem] lg:w-auto lg:max-w-none lg:gap-1 lg:px-2"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}

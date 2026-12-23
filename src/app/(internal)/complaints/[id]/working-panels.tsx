@@ -49,7 +49,7 @@ function Choices<T extends string>({ legend, hint, name, options, labels, value,
         {options.map((o) => (
           <label
             key={o}
-            className="press-sm relative inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink-2 hover:border-line-strong has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-on-primary has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+            className="press-sm relative inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink-2 hover:border-line-strong has-[:checked]:border-primary/45 has-[:checked]:bg-primary/[0.1] has-[:checked]:font-semibold has-[:checked]:text-ink has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
           >
             <input type="radio" name={name} value={o} checked={value === o} onChange={() => onChange(o)} className="sr-only" />
             {labels[o]}
@@ -80,7 +80,7 @@ export function AcknowledgeButton({ id }: { id: string }) {
             })
           }
         >
-          {pending ? 'Saving…' : 'Accept complaint'}
+          {pending ? 'Saving…' : 'I’m on it'}
         </Button>
       </div>
       <Err text={error} />
@@ -108,18 +108,18 @@ export function AssessmentPanel({ id, status, defaultOpen = false }: { id: strin
   if (status === 'REGISTERED') {
     return (
       <>
-        <p className="text-sm text-ink-2">Confirms you are handling this complaint. The assessment form opens next.</p>
+        <p className="text-sm text-ink-2">This shows the dealer you are handling it. The form opens next.</p>
         <AcknowledgeButton id={id} />
       </>
     );
   }
   return (
     <>
-      <p className="text-sm text-ink-2">Assessment in progress. Complete the report after inspecting the item.</p>
+      <p className="text-sm text-ink-2">See the product, then record what you found.</p>
       <div>
-        <Button onClick={() => setOpen(true)}>Complete assessment</Button>
+        <Button onClick={() => setOpen(true)}>Record what you found</Button>
       </div>
-      <FloatingDialog open={open} onClose={() => setOpen(false)} title="Assessment" busy={busy} focusSelector="[data-no-autofocus]">
+      <FloatingDialog open={open} onClose={() => setOpen(false)} title="What did you find?" busy={busy} focusSelector="[data-no-autofocus]">
         <InspectionForm id={id} onDone={() => setOpen(false)} onBusyChange={setBusy} />
       </FloatingDialog>
     </>
@@ -249,7 +249,7 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
     setError(null);
     if (!answer) return setError('Select a decision.');
     if (needsMode && !serviceMode) return setError('Select On-site or Off-site.');
-    if (needsCharge && !chargeMode) return setError('Select FOC (Free of Charge) or Paid.');
+    if (needsCharge && !chargeMode) return setError('Select Chargeable or Free of charge.');
     if (paid && (!cost.ok || cost.value === null || cost.value <= 0)) return setError('Enter the charge in rupees.');
     if (!rejecting && !cost.ok) return setError('Enter the approved cost in rupees, or leave it empty.');
     setAsking(true);
@@ -298,7 +298,7 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
       {needsCharge ? (
         <Choices
           legend="Charges"
-          hint="The dealer sees FOC or Paid only, not the amount."
+          hint="The dealer sees this choice, never the amount."
           name="charge-mode"
           options={CHARGE_MODES}
           labels={CHARGE_MODE_LABEL}

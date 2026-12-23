@@ -444,7 +444,8 @@ export function pendingTabs(profile: WithPermissions): PendingTab[] {
     if (tab === 'dealers') return canApproveDealers(profile) || canSelfApproveDealers(profile);
     if (tab === 'complaints') return canApproveDealers(profile);
     if (tab === 'staff-verify') return canManageTeam(profile);
-    if (tab === 'waiting') return profile.role === 'super_admin' || (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
-    return canSubmitStaffRequests(profile) || (media && !profile.permissions.manage_products);
+    if (tab === 'waiting') return profile.role !== 'super_admin' && (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
+    // The owner approves: nothing of theirs waits for someone else.
+    return profile.role !== 'super_admin' && (canSubmitStaffRequests(profile) || (media && !profile.permissions.manage_products));
   });
 }

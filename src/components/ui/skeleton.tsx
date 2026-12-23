@@ -25,7 +25,7 @@ export function SkeletonRows({ count = 3, thumb = true, label = 'Loading results
     <LoadingRegion label={label} className={cn('divide-y divide-line', className)}>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3">
-          {thumb ? <Skeleton className="size-11 shrink-0 rounded-panel" /> : null}
+          {thumb ? <Skeleton className="size-14 shrink-0 rounded-field" /> : null}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <Skeleton className="h-3.5 rounded-tag" style={{ width: `${68 - i * 9}%` }} />
             <Skeleton className="h-3 w-1/3 rounded-tag opacity-80" />

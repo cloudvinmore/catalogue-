@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Check, ImageOff, Loader2, ScanLine, Search, Send, X } from 'lucide-react';
@@ -8,8 +9,9 @@ import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { QrScanner } from '@/components/qr-scanner';
 import { IconSwap } from '@/components/motion/icon-swap';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/form';
+import { TaskBar } from '@/components/ui/task-bar';
 import { VoiceRecorder, type VoiceNote } from '@/components/voice-recorder';
 import { voiceExtension } from '@/lib/audio/mime';
 import { SubmitTicker, type Ticker } from '@/components/complaints/submit-ticker';
@@ -224,19 +226,29 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
         <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} onBusyChange={setCompressing} />
       </StepCard>
 
-      {/* Stays above the dock while the form is on screen. */}
-      <div className="glass sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-panel border border-line/70 p-2 shadow-float">
-        {error ? (
-          <p role="alert" className="px-2 pt-1 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
-        {pending && ticker ? <SubmitTicker steps={ticker.steps} index={ticker.index} done={ticker.done} className="px-2 pt-1" /> : null}
-        <Button type="submit" size="lg" disabled={pending || compressing} className="w-full">
+      <TaskBar
+        width="max-w-2xl"
+        status={
+          error || (pending && ticker) ? (
+            <>
+              {error ? (
+                <p role="alert" className="text-danger">
+                  {error}
+                </p>
+              ) : null}
+              {pending && ticker ? <SubmitTicker steps={ticker.steps} index={ticker.index} done={ticker.done} /> : null}
+            </>
+          ) : null
+        }
+      >
+        <Button type="submit" disabled={pending || compressing}>
           {pending || compressing ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
           {compressing ? 'Preparing photos…' : pending ? 'Registering…' : 'Register complaint'}
         </Button>
-      </div>
+        <Link href="/dealer/complaints" className={buttonVariants({ variant: 'ghost', className: 'mr-auto -ml-3' })}>
+          Cancel
+        </Link>
+      </TaskBar>
     </form>
   );
 }

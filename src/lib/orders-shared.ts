@@ -9,7 +9,7 @@ export type DocType = (typeof DOC_TYPES)[number];
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   DRAFT: 'Draft',
-  QUOTATION_SENT: 'Issued',
+  QUOTATION_SENT: 'Sent',
   // The stock-check, PI and payment stages are no longer used (028); these label what is already on record.
   PENDING_STOCK_CHECK: 'Stock review (archived)',
   STOCK_VERIFIED: 'Stock review (archived)',
@@ -33,6 +33,9 @@ export const effectiveQty = (requested: number, verified: number | null, status:
 
 /** How long a quotation's prices hold, counted from the day it was issued. Printed on the PDF. */
 export const QUOTE_VALIDITY_DAYS = 15;
+
+/** A colour a stuck line can change to. No price: the server reads that when it is chosen. */
+export type LineColour = { id: string; name: string; hex: string | null };
 
 export type OrderLine = {
   id: string;
@@ -62,6 +65,8 @@ export type OrderLine = {
   outOfStock?: boolean;
   /** Draft lines only: the product or colour is inactive, unpublished, or removed from the catalogue (cannot be quoted). */
   unavailable?: boolean;
+  /** On such a line: the product's other colours that can be ordered now and are not on this draft yet. */
+  otherColours?: LineColour[];
 };
 
 export type OrderCustomer = {
@@ -107,6 +112,12 @@ export type OrderListRow = {
   itemCount: number;
   /** A saved rate is no longer today's (drafts and quotations, for people who create orders). */
   outdatedPrices?: boolean;
+  /** Drafts: products that must be changed or removed before it can be sent. */
+  blocked: number;
+  /** The first product's photo. */
+  imageUrl: string | null;
+  /** Who made it, for the owner and managers. */
+  madeBy: string | null;
   grandTotal: number;
   updatedAt: string;
   segment: Segment;

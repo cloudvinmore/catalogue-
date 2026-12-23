@@ -30,7 +30,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
   const row = open ?? done;
   if (!row) notFound();
 
-  const back = confirms && !receives ? { slug: 'warehouse', label: 'Warehouse' } : { slug: 'receiving', label: 'Receiving' };
+  const back = confirms && !receives ? { slug: 'warehouse', label: 'Confirm returns' } : { slug: 'receiving', label: 'Receiving' };
   const facts: [string, string | null][] = [
     ['Product', row.item],
     ['Code', open?.sku ?? null],
@@ -41,7 +41,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 lg:pb-10">
       <MarkRead entityId={id} />
-      <header className="reveal">
+      <header>
         <PageBackLink href={`/ops/jobs?duty=${back.slug}`} label={back.label} />
         <h1 className="page-title text-balance">{done ? 'Return received' : open?.recommended_bucket ? 'Return to confirm' : 'Return to check in'}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
@@ -51,7 +51,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
       </header>
 
       <section aria-labelledby="return-details" className={card}>
-        <h2 id="return-details" className="text-xl font-bold tracking-[-0.02em] break-words">
+        <h2 id="return-details" className="text-lg font-semibold break-words">
           {row.firm}
         </h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

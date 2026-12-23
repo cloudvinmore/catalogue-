@@ -10,6 +10,7 @@ import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { SETTLE } from '@/components/motion/presets';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { formatBrandLabel, type CategoryChip, type SearchHit } from '@/lib/catalogue-shared';
+import { formatINR } from '@/lib/money';
 import { readCustomerQuery } from '@/lib/customer-shared';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils';
 const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
 
 /** Screens with a search of their own: the top bar leaves its icon out there, so no screen offers two. */
-const OWN_SEARCH = ['/', '/customers', '/orders', '/pending', '/admin/products', '/demand'];
+const OWN_SEARCH = ['/', '/customers', '/orders', '/pending', '/admin/products', '/demand', '/ops'];
 
 type Props = {
   categories?: CategoryChip[];
@@ -100,6 +101,13 @@ export function UnifiedSearchField(props: Props) {
   return <SearchBody key={round} {...props} onDone={() => setRound((n) => n + 1)} />;
 }
 
+/** A photo that cannot load says so with an icon instead of leaving a blank square. */
+function Thumb({ src }: { src: string | null }) {
+  const [broken, setBroken] = useState(false);
+  if (!src || broken) return <ImageOff className="size-4 text-muted" aria-hidden />;
+  return <img src={src} alt="" width={56} height={56} onError={() => setBroken(true)} className="size-full object-cover" />;
+}
+
 type Products = { term: string; hits: SearchHit[]; closest: boolean; failed: boolean };
 
 /** Product matches for `term` ('' = ask nothing). `more` asks for up to 24 instead of 8. */
@@ -164,11 +172,13 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
 
   const hits = forProducts ? products.hits : [];
   // Kept short while there are customers below, so a phone reaches them without a long scroll.
-  const shown = more || !people.rows.length ? hits : hits.slice(0, 4);
+  const shown = more || !people.rows.length ? hits : hits.slice(0, 5);
   const hasMore = Boolean(rights) && !more && !products.closest && (hits.length > shown.length || hits.length === 8);
   const lower = term.toLowerCase();
   const named = categories.filter((c) => c.category.toLowerCase().includes(lower));
   const chips = !active ? (panel ? categories.slice(0, 18) : []) : named.length ? named.slice(0, 6) : forProducts && !products.loading && !hits.length ? categories.slice(0, 6) : [];
+  // "WW-CHR-021", "135": a digit in it means a code (or a number), not a name.
+  const codes = /\d/.test(term);
   const label = rights ? 'Search products or customers' : 'Search products';
 
   return (
@@ -197,7 +207,7 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
             spellCheck={false}
             enterKeyHint="search"
             className={cn(
-              'w-full rounded-full border border-field bg-surface pr-12 pl-11 text-base placeholder-shown:pr-4 text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden',
+              'w-full rounded-full border border-field bg-surface pr-12 pl-11 text-base placeholder-shown:pr-4 text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden',
               panel ? 'h-11' : 'h-12 shadow-contact',
             )}
           />
@@ -232,6 +242,16 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
       </p>
 
       <div id={resultsId} className={cn('flex flex-col gap-4', !active && !chips.length && 'hidden')}>
+        {chips.length ? (
+          <div role="group" aria-label="Categories" className="flex flex-wrap gap-2">
+            {chips.map((c) => (
+              <Link key={c.category} href={catHref(c.category)} onClick={onDone} className="press inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-primary">
+                {c.category}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+
         {forProducts ? (
           <section aria-label="Products" className="flex flex-col gap-2">
             {rights ? <h2 className="px-1 text-[13px] font-semibold text-ink-2">Products</h2> : null}
@@ -256,15 +276,23 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
                         onClick={onDone}
                         className="flex min-h-16 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-tint/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                       >
-                        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint">
-                          {h.thumbUrl ? <img src={h.thumbUrl} alt="" width={44} height={44} className="size-full object-cover" /> : <ImageOff className="size-4 text-muted" aria-hidden />}
+                        <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint ring-1 ring-black/5">
+                          <Thumb key={h.thumbUrl} src={h.thumbUrl} />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold text-ink">{h.name}</span>
-                          <span className="block truncate text-xs text-muted tabular-nums">
-                            {present ? formatBrandLabel(h.brand) : `${h.matchedVariant ?? h.sku_code} · ${formatBrandLabel(h.brand)}`}
+                          <span className="block truncate text-[13px] text-muted tabular-nums">
+                            {formatBrandLabel(h.brand)}
+                            {h.stock ? <span className={cn(h.stock === 'Unavailable' && 'font-medium text-danger')}>, {h.stock}</span> : null}
                           </span>
+                          {/* A code only helps the person who typed one, or who works by codes and sees no price. */}
+                          {!present && (codes || !h.price) ? (
+                            <span className="block truncate text-[13px] text-ink-2 tabular-nums" translate="no">
+                              Code {h.matchedVariant ?? h.sku_code}
+                            </span>
+                          ) : null}
                         </span>
+                        {h.price ? <span className="shrink-0 text-sm font-semibold text-ink tabular-nums">{formatINR(h.price.dp ?? h.price.mrp, { whole: true })}</span> : null}
                       </Link>
                     </li>
                   ))}
@@ -283,20 +311,10 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
           </section>
         ) : null}
 
-        {chips.length ? (
-          <div role="group" aria-label="Categories" className="flex flex-wrap gap-2">
-            {chips.map((c) => (
-              <Link key={c.category} href={catHref(c.category)} onClick={onDone} className="press inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-primary">
-                {c.category}
-              </Link>
-            ))}
-          </div>
-        ) : null}
-
         {rights && active ? (
           <section aria-label="Customers" className="flex flex-col gap-2">
             <h2 className="px-1 text-[13px] font-semibold text-ink-2">Customers</h2>
-            <CustomerResults search={people} query={q} rights={rights} onDone={onDone} />
+            <CustomerResults search={people} query={q} rights={rights} onDone={onDone} productsFound={hits.length > 0} />
           </section>
         ) : null}
       </div>

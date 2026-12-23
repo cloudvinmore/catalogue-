@@ -120,7 +120,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
     <div className="flex w-full flex-col gap-3">
       {blocked ? null : (
         <>
-          <div data-product-bar className={PINNED_ACTIONS}>
+          <div data-task-bar="phone" className={PINNED_ACTIONS}>
             {sharing ? (
               <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy} className="basis-full md:basis-auto">
                 <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : 'Share now'}

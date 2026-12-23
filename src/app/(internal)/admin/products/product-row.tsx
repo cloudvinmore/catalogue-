@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { Check, EyeOff, ImageOff, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Ellipsis, EyeOff, ImageOff, RotateCcw, Trash2 } from 'lucide-react';
 import Link from '@/components/app-link';
 import { StatusDot } from '@/components/ledger';
 import { Switch } from '@/components/ui/switch';
@@ -69,7 +69,7 @@ function RowStockControl({
   const fullOut = summary === 'out_of_stock';
   const partialOut = summary === 'partial';
   const sheet = total > 1;
-  const statusLabel = fullOut ? 'Out' : partialOut ? `${outCount}/${total} out` : sheet ? `${total} colours` : 'In stock';
+  const statusLabel = fullOut ? 'Out of stock' : partialOut ? `${outCount} of ${total} out` : 'In stock';
 
   return (
     <div className="flex flex-col items-center justify-center py-1">
@@ -85,7 +85,7 @@ function RowStockControl({
       <span
         aria-hidden
         className={cn(
-          'mt-0.5 text-[10px] leading-none font-semibold whitespace-nowrap tabular-nums',
+          'mt-0.5 text-xs leading-tight font-medium whitespace-nowrap tabular-nums',
           fullOut ? 'text-danger' : partialOut ? 'text-gold-ink' : 'text-muted',
         )}
       >
@@ -96,8 +96,6 @@ function RowStockControl({
 }
 
 const TRAY_BUTTON = 'flex h-full w-20 flex-col items-center justify-center gap-1 text-xs font-semibold focus-visible:-outline-offset-4';
-const HOVER_BUTTON =
-  'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold shadow-contact transition-colors hover:bg-tint';
 
 function ProductRowView({
   row: p,
@@ -163,9 +161,9 @@ function ProductRowView({
           className="invisible absolute inset-y-0 right-0 flex transition-[visibility] duration-200 group-has-[[data-dragging]]/row:visible group-has-[[data-open=true]]/row:visible"
         >
           {hidden ? (
-            <button type="button" disabled={saving} onClick={fromTray(() => api.restore(p.id))} className={cn(TRAY_BUTTON, 'bg-primary text-on-primary disabled:opacity-60')}>
+            <button type="button" disabled={saving} onClick={fromTray(() => api.restore(p.id))} className={cn(TRAY_BUTTON, 'bg-soft text-ink disabled:opacity-60')}>
               <RotateCcw aria-hidden className="size-5" />
-              Restore
+              Show
             </button>
           ) : (
             <button type="button" onClick={fromTray(() => api.ask(p.id, 'hide'))} className={cn(TRAY_BUTTON, 'bg-soft text-ink')}>
@@ -193,7 +191,7 @@ function ProductRowView({
         <div
           className={cn(
             'transition-colors',
-            fullOut ? 'border-l-2 border-l-danger/60 bg-tint/65' : partialOut ? 'border-l-2 border-l-gold bg-gold-soft/35' : null,
+            fullOut || hidden ? 'bg-tint/65' : partialOut ? 'bg-gold-soft/35' : null,
             pickable && selected && 'bg-primary/[0.07]',
           )}
         >
@@ -228,31 +226,29 @@ function ProductRowView({
 
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   {/* Line 1: Name + status ONLY when NOT Published */}
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="line-clamp-1 text-[14px] leading-snug font-semibold text-ink">{p.name}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                    <span className="line-clamp-2 text-[15px] leading-snug font-semibold text-ink">{p.name}</span>
                     {waiting ? (
                       <StatusDot dot={PUBLISH_DOT[p.publish_status]} className="shrink-0">
                         {PUBLISH_LABEL[p.publish_status]}
                       </StatusDot>
                     ) : !p.is_active ? (
-                      <span className="shrink-0 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-danger">
+                      <span className="shrink-0 rounded-full bg-soft px-2 py-1 text-xs leading-none font-medium text-ink-2">
                         Hidden
                       </span>
                     ) : null}
                   </span>
 
-                  {/* Line 2: SKU · Brand + MRP/DP on the same clean baseline (full priced users only) */}
-                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                    <span className="truncate text-muted">
-                      {p.sku_code} · {formatBrandLabel(p.brand)}
-                    </span>
-                    {p.prices ? (
-                      <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
-                        <span className="font-semibold text-ink">DP {formatINR(p.prices.dp, { whole: true })}</span>
-                        <span className="text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
-                      </span>
-                    ) : null}
+                  {/* Line 2: code and brand; prices under them on a phone, in their own column from 768px (full priced users only) */}
+                  <span className="truncate text-[13px] text-muted tabular-nums">
+                    {p.sku_code}, {formatBrandLabel(p.brand)}
                   </span>
+                  {p.prices ? (
+                    <span className="flex flex-wrap items-baseline gap-x-2.5 text-[13px] whitespace-nowrap tabular-nums md:hidden">
+                      <span className="font-semibold text-ink">Dealer {formatINR(p.prices.dp, { whole: true })}</span>
+                      <span className="text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
+                    </span>
+                  ) : null}
 
                   {/* Line 3: Colour swatches (always the true colour, no strike; OOS is said in words) */}
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
@@ -265,11 +261,11 @@ function ProductRowView({
                               <span
                                 key={v.id}
                                 title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name}
-                                className={cn('inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight', vOut ? 'text-muted' : 'text-ink-2')}
+                                className={cn('inline-flex min-w-0 items-center gap-1 text-xs leading-tight', vOut ? 'text-muted' : 'text-ink-2')}
                               >
                                 <SwatchDot hex={v.color_hex} size="xs" />
                                 <span className="max-w-[5.5rem] truncate">{v.color_name}</span>
-                                {vOut ? <span className="shrink-0 text-[10px] font-semibold text-danger">Out</span> : null}
+                                {vOut ? <span className="shrink-0 text-xs font-semibold text-danger">Out</span> : null}
                               </span>
                             );
                           })}
@@ -284,29 +280,35 @@ function ProductRowView({
                               </span>
                             );
                           })}
-                          {variants.length > 4 ? <span className="text-[11px] text-muted tabular-nums">+{variants.length - 4}</span> : null}
+                          {variants.length > 4 ? <span className="text-xs text-muted tabular-nums">+{variants.length - 4}</span> : null}
                           {showGaps && p.uncovered ? (
-                            <span className="ml-1 truncate text-[11px] text-muted">· {p.uncovered} no photo</span>
+                            <span className="ml-1 truncate text-xs text-muted">{p.uncovered} without a photo</span>
                           ) : partialOut ? (
-                            <span className="ml-1 truncate text-[11px] font-medium text-gold-ink">
-                              · {variants.filter((v) => oos.has(v.id.toLowerCase())).map((v) => v.color_name).join(', ')} out
+                            <span className="ml-1 truncate text-xs font-medium text-gold-ink">
+                              {variants.filter((v) => oos.has(v.id.toLowerCase())).map((v) => v.color_name).join(', ')} out
                             </span>
                           ) : null}
                         </span>
                       )
                     ) : (
-                      <span className="truncate text-[11px] text-muted">
+                      <span className="truncate text-xs text-muted">
                         {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
-                        {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
+                        {showGaps && p.uncovered ? `, ${p.uncovered} without a photo` : ''}
                       </span>
                     )}
                   </span>
                   {anglesView ? (
-                    <span className="text-[11px] leading-tight font-medium text-ink-2 tabular-nums">
-                      {p.heroPhotoCount} of {ANGLE_TARGET} angles
+                    <span className="text-xs leading-tight font-medium text-ink-2 tabular-nums">
+                      {p.heroPhotoCount} of {ANGLE_TARGET} photos
                     </span>
                   ) : null}
                 </span>
+                {p.prices ? (
+                  <span className="hidden w-36 shrink-0 flex-col items-end text-sm whitespace-nowrap tabular-nums md:flex">
+                    <span className="font-semibold text-ink">Dealer {formatINR(p.prices.dp, { whole: true })}</span>
+                    <span className="text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
+                  </span>
+                ) : null}
               </Link>
 
               {pickable ? (
@@ -314,35 +316,37 @@ function ProductRowView({
                 <label className="absolute inset-0 cursor-pointer has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-primary">
                   <input type="checkbox" className="sr-only" checked={selected} onChange={() => api.toggle(p.id)} aria-label={`Select ${p.name}, ${p.sku_code}`} />
                 </label>
-              ) : actionable ? (
-                // Shown to a mouse on hover and to a keyboard on focus; a touch screen uses the swipe or Select.
-                <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-1.5 opacity-0 transition-opacity duration-150 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-focus-visible/row:pointer-events-auto group-has-focus-visible/row:opacity-100">
-                  {hidden ? null : (
-                    <button type="button" onClick={() => api.ask(p.id, 'hide')} aria-label={`Hide ${p.name}`} className={cn(HOVER_BUTTON, 'text-ink')}>
-                      <EyeOff aria-hidden className="size-4" />
-                      Hide
-                    </button>
-                  )}
-                  <button type="button" onClick={() => api.ask(p.id, 'delete')} aria-label={`Delete ${p.name}`} className={cn(HOVER_BUTTON, 'text-danger')}>
-                    <Trash2 aria-hidden className="size-4" />
-                    Delete
-                  </button>
-                </div>
               ) : null}
             </div>
 
+            {/* A mouse or keyboard has no swipe: one ⋯ in its own column, so it never covers a price. */}
+            {actionable && !selecting ? (
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-label={`More for ${p.name}`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  api.menu(p.id, r.left, r.bottom);
+                }}
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink pointer-coarse:hidden"
+              >
+                <Ellipsis aria-hidden className="size-5" />
+              </button>
+            ) : null}
+
             {/* One trailing column, the same width on every row. While selecting it stays in place and takes no taps. */}
             {actionable ? (
-              <div data-no-swipe inert={selecting} className={cn('flex w-[4.75rem] shrink-0 flex-col items-center justify-center py-1.5 pr-2 transition-opacity', selecting && 'opacity-35')}>
+              <div data-no-swipe inert={selecting} className={cn('flex w-[5.25rem] shrink-0 flex-col items-center justify-center py-1.5 pr-2 transition-opacity', selecting && 'opacity-35')}>
                 {hidden ? (
                   <button
                     type="button"
                     disabled={saving}
                     onClick={() => api.restore(p.id)}
-                    aria-label={`Restore ${p.name} to stock`}
-                    className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
+                    aria-label={`Show ${p.name} again`}
+                    className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full border border-line bg-surface px-1 text-center text-xs leading-tight font-semibold text-ink transition-colors hover:bg-tint disabled:text-muted"
                   >
-                    Restore
+                    Show again
                   </button>
                 ) : (
                   <RowStockControl

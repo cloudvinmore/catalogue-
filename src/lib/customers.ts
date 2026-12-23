@@ -10,7 +10,7 @@ import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
 import { townOf } from '@/lib/town';
 import { GSTIN_RE } from '@/lib/gst/types';
 import type { BrandView } from '@/lib/catalogue-shared';
-import type { CallerOrder, CallerSummary, CustomerMatch, CustomerSearchRow, HealthStatus, Segment, SessionBrand, VisitChannel } from '@/lib/customer-shared';
+import { isGstMissing, TYPE_SEGMENTS, type CallerOrder, type CallerSummary, type CustomerMatch, type CustomerSearchRow, type CustomerType, type HealthStatus, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -212,7 +212,7 @@ export type CustomerListItem = {
   default_brand_view: SessionBrand;
 };
 
-export type CustomerFilters = { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean; /** Added on or after (ISO instant). */ addedSince?: string; complete?: boolean; gst?: string; /** Looked for in the billing address. */ town?: string; sort?: CustomerSort };
+export type CustomerFilters = { q?: string; type?: CustomerType; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean; /** Added on or after (ISO instant). */ addedSince?: string; complete?: boolean; /** GST number on record or not. */ gst?: 'added' | 'missing'; /** Looked for in the billing address. */ town?: string; sort?: CustomerSort };
 
 export const CUSTOMER_SORTS = { newest: 'Newest first', added: 'Recently added', name: 'Contact name A to Z' } as const;
 export type CustomerSort = keyof typeof CUSTOMER_SORTS;
@@ -256,7 +256,7 @@ function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilter
     if (digits.length >= 3) parts.push(`mobile_number.ilike.%${digits}%`);
     query = query.or(parts.join(','));
   }
-  if (opts.segment && ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DESIGNER'].includes(opts.segment)) query = query.eq('segment', opts.segment as Segment);
+  if (opts.type) query = query.in('segment', TYPE_SEGMENTS[opts.type]);
   if (windowIds) {
     query = query.in('id', windowIds);
   } else {
@@ -266,8 +266,9 @@ function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilter
   if (opts.incomplete) query = query.eq('profile_complete', false);
   else if (opts.complete) query = query.eq('profile_complete', true);
   if (opts.addedSince) query = query.gte('created_at', opts.addedSince);
-  if (opts.gst === 'registered') query = query.or('gstin.not.is.null,segment.eq.B2B_REGISTERED');
-  else if (opts.gst === 'unregistered') query = query.is('gstin', null).neq('segment', 'B2B_REGISTERED');
+  if (opts.gst === 'added') query = query.not('gstin', 'is', null);
+  // a retail buyer has none to give, so nothing of theirs is missing
+  else if (opts.gst === 'missing') query = query.is('gstin', null).neq('segment', 'RETAIL');
   const town = sanitizeSearch(opts.town);
   if (town) query = query.ilike('billing_address', `%${town}%`);
   return query;
@@ -311,6 +312,10 @@ export type CustomerRow = {
   /** Read from the end of the billing address, which itself stays on the server. */
   town: string | null;
   segment: Segment;
+  /** A dealer registered for GST whose number is not on record. */
+  gstMissing: boolean;
+  /** Who looks after them, for the owner and managers. */
+  salesperson: string | null;
   profile_complete: boolean;
   visit_count: number;
   last_visited_at: string;
@@ -321,7 +326,7 @@ export type CustomerRow = {
 /** The Customers page rows: newest activity first, each with its latest visit. No GSTIN and no GST health: neither is shown there. */
 export async function listCustomerRows(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   const supabase = await createClient();
-  const columns = 'id, full_name, business_name, mobile_number, whatsapp_number, billing_address, segment, profile_complete, visit_count, last_visited_at, visits:customer_visits(visited_at, channel, brand_presented)';
+  const columns = 'id, full_name, business_name, mobile_number, whatsapp_number, billing_address, gstin, segment, profile_complete, visit_count, last_visited_at, visits:customer_visits(visited_at, channel, brand_presented), salesman:profiles!assigned_salesman_id(full_name)';
   const base = customerQuery(supabase, columns, opts, await ownIdsInWindow(supabase, opts));
   const sorted = opts.sort === 'name' ? base.order('full_name', { ascending: true }) : base.order(opts.sort === 'added' ? 'created_at' : 'last_visited_at', { ascending: false });
   const { data, error } = await sorted
@@ -329,7 +334,9 @@ export async function listCustomerRows(opts: CustomerFilters & { limit: number }
     .limit(1, { referencedTable: 'visits' })
     .limit(opts.limit + 1);
   if (error) throw new Error(error.message);
-  const rows = ((data ?? []) as unknown as (Omit<CustomerRow, 'town'> & { billing_address: string | null })[]).map(({ billing_address, ...r }) => ({ ...r, town: townOf(billing_address) }));
+  const rows = ((data ?? []) as unknown as (Omit<CustomerRow, 'town' | 'gstMissing' | 'salesperson'> & { billing_address: string | null; gstin: string | null; salesman: { full_name: string } | null })[]).map(
+    ({ billing_address, gstin, salesman, ...r }) => ({ ...r, town: townOf(billing_address), gstMissing: isGstMissing(r.segment, gstin), salesperson: salesman?.full_name ?? null }),
+  );
   return { rows: rows.slice(0, opts.limit), hasMore: rows.length > opts.limit };
 }
 
@@ -371,14 +378,14 @@ export async function getCustomerDetail(id: string) {
   // RLS already scopes both; a salesperson's reads say so as well (048).
   const scope = ownSalesScope(await getSessionProfile());
   let visitQuery = supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, visit_notes, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id);
-  let orderQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at').eq('customer_id', id);
+  let orderQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at, updated_at, items:order_items(product_id, variant_id)').eq('customer_id', id);
   if (scope) {
     visitQuery = visitQuery.eq('handled_by', scope);
     orderQuery = orderQuery.eq('created_by', scope);
   }
   const [{ data: visits }, { data: drafts }] = await Promise.all([
     visitQuery.order('visited_at', { ascending: false }).limit(50),
-    orderQuery.order('created_at', { ascending: false }).limit(20),
+    orderQuery.order('updated_at', { ascending: false }).limit(20),
   ]);
 
   const productIds = [...new Set((visits ?? []).flatMap((v) => v.interested_product_ids ?? []))];
@@ -403,7 +410,7 @@ export async function getCustomerDetail(id: string) {
   return {
     customer: c as typeof c & { salesman: { full_name: string; employee_code: string | null } | null },
     visits: visitRows,
-    drafts: (drafts ?? []) as { id: string; doc_type: string; doc_number: string | null; status: string; grand_total: number | null; created_at: string }[],
+    drafts: (drafts ?? []) as unknown as { id: string; doc_type: string; doc_number: string | null; status: string; grand_total: number | null; created_at: string; updated_at: string; items: { product_id: string | null; variant_id: string | null }[] }[],
     cardFront: c.card_front_url ? (cardUrls[c.card_front_url] ?? null) : null,
     cardBack: c.card_back_url ? (cardUrls[c.card_back_url] ?? null) : null,
   };

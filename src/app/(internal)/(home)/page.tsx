@@ -21,7 +21,8 @@ import { cn } from '@/lib/utils';
 import { BrandPanel } from './brand-panel';
 import { DailyPulseStrip } from './daily-pulse';
 import { HomeActions, type ActiveCustomerCard } from './home-actions';
-import { GraphicsCards, PendingBanner } from './pending-home';
+import { OwnerMorning, OwnerMorningSkeleton } from './owner-morning';
+import { MediaWork } from './pending-home';
 import { openDraftSummary } from '@/lib/orders';
 import { RecentStrip } from './recent-strip';
 import { PulseSkeleton, RecentSkeleton } from './home-skeletons';
@@ -37,12 +38,12 @@ const tools: Action[] = [
   { href: '/customers', label: 'Customers', icon: Contact, cap: 'customers' },
   { href: '/team', label: 'My team', icon: UsersRound, cap: 'team' },
   { href: '/complaints', label: 'Dealer complaints', icon: MessageSquareWarning, cap: 'complaints' },
-  { href: '/pickup', label: 'Scan a return pickup', icon: PackageCheck, cap: 'pickup' },
+  { href: '/pickup', label: 'Return pickups', icon: PackageCheck, cap: 'pickup' },
 ];
 
 const dealers: Action = { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' };
 
-const GREETING = 'font-display text-[27px] leading-[1.15] text-balance break-words text-ink lg:text-[40px]';
+const GREETING = 'font-display text-[25px] leading-[1.15] text-balance break-words text-ink lg:text-[40px]';
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
@@ -60,7 +61,7 @@ async function latestStock(viewer: Viewer) {
 }
 
 async function RecentSection({ viewer }: { viewer: Viewer }) {
-  return <RecentStrip {...await latestStock(viewer)} title="New arrivals" />;
+  return <RecentStrip {...await latestStock(viewer)} title="New arrivals" showCode={!viewer.priced} />;
 }
 
 async function HandedSection({ userId, activeVisitId }: { userId: string; activeVisitId?: string }) {
@@ -69,7 +70,7 @@ async function HandedSection({ userId, activeVisitId }: { userId: string; active
 
 async function PulseSection({ viewer }: { viewer: Viewer }) {
   const pulse = await getDailyPulse(viewer);
-  return pulse ? <DailyPulseStrip pulse={pulse} /> : null;
+  return pulse ? <DailyPulseStrip pulse={pulse} owner={viewer.profile.role === 'super_admin'} /> : null;
 }
 
 function ToolPill({ action }: { action: Action }) {
@@ -148,7 +149,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </h1>
             </div>
             {browse ? (
-              <div className="flex min-w-0 items-center border-t border-line px-4 py-3 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
+              <div className="flex min-w-0 items-center border-t border-line px-4 py-2.5 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
                 <div className="min-w-0 flex-1">
                   <UnifiedSearchField categories={categories} />
                 </div>
@@ -159,9 +160,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {deniedNote}
 
-        {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} headingAs="h2" /> : null}
+        {graphics || waiting.total ? <MediaWork counts={waiting} /> : null}
 
-        <PendingBanner counts={waiting} />
+        {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} headingAs="h2" /> : null}
 
         {browse ? (
           <Suspense fallback={<RecentSkeleton />}>
@@ -169,11 +170,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </Suspense>
         ) : null}
 
-        {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
-
         {cards.length || showSlideshowShortcut ? (
           <section className={cn(!showSlideshowShortcut && sideOnly(cards) && 'lg:hidden')}>
-            <p className="micro mb-2.5 text-muted">Quick links</p>
+            <h2 className="mb-2.5 text-[15px] font-semibold text-ink">Shortcuts</h2>
             <div className="flex flex-wrap gap-2">
               {cards.map((a) => (
                 <ToolPill key={a.href} action={a} />
@@ -185,7 +184,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {browse ? (
           <section>
-            <p className="micro mb-2.5 text-muted">Categories</p>
+            <h2 className="mb-2.5 text-[15px] font-semibold text-ink">Categories</h2>
             {categories.length ? (
               <div className="flex flex-wrap gap-2">
                 {categories.map((c) => (
@@ -216,6 +215,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const rights = searchRights(profile);
   const customer = viewer.customer;
   const view: BrandView = customer ? await getBrandView() : 'BOTH';
+  const owner = profile.role === 'super_admin';
   const showPulse = profile.role === 'super_admin' || profile.role === 'manager';
 
   const [waiting, categories, heroData, facts, draft] = await Promise.all([
@@ -249,23 +249,29 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const hasActions = Boolean(active) || actions.addCustomer || actions.newQuote;
 
   return (
-    <div className="flex flex-col gap-4 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
+    <div className="flex flex-col gap-3 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
       <section className="rounded-panel border border-line bg-surface shadow-contact">
         <div className={cn('flex flex-col', browse && 'xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line')}>
-          <div className="flex items-center px-5 py-3 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
+          <div className="flex items-center px-5 py-2.5 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
             <h1 className={GREETING}>
               {greeting()}, {first}
             </h1>
           </div>
           {browse ? (
-            <div className="flex min-w-0 items-center border-t border-line px-4 py-3 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
+            <div className="flex min-w-0 items-center border-t border-line px-4 py-2.5 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
               <div className="min-w-0 flex-1">
                 <UnifiedSearchField categories={categories} customers={rights} />
               </div>
             </div>
           ) : null}
         </div>
-        {hasToday ? (
+        {owner ? (
+          <div className="border-t border-line">
+            <Suspense fallback={<OwnerMorningSkeleton />}>
+              <OwnerMorning viewer={viewer} />
+            </Suspense>
+          </div>
+        ) : hasToday ? (
           <div className="border-t border-line">
             <Suspense fallback={<TodayStripSkeleton />}>
               <TodayStrip show={today} />
@@ -283,6 +289,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </Suspense>
         </div>
       ) : null}
+
+      {graphics ? <MediaWork counts={waiting} /> : null}
 
       {hasActions ? (
         <HomeActions
@@ -314,8 +322,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <PulseSection viewer={viewer} />
         </Suspense>
       ) : null}
-
-      {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
 
       {!browse && !hasToday && !hasActions ? <p className="text-muted">No features are enabled for your account. Contact your manager.</p> : null}
     </div>

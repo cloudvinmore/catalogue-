@@ -43,7 +43,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
     ready ? dealerWishlistIds() : null,
   ]);
   // A count with the dealer's own session: unread alerts plus pickup codes waiting (never a code or text from a ticket).
-  const bell = ready && complaints ? await dealerBellCount(profile.id) : 0;
+  const bell = ready && complaints ? await dealerBellCount(profile.id) : { due: 0, unread: 0 };
 
   return (
     // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
@@ -65,7 +65,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             </Link>
             {ready && context ? (
               <div className="flex items-center gap-1">
-                {complaints ? <AlertsBell userId={profile.id} alerts note="Receive a notification when INDFURN updates a complaint." /> : null}
+                {complaints ? <AlertsBell userId={profile.id} alerts note="Know at once when INDFURN updates a complaint." /> : null}
                 <Link href="/dealer/account" aria-label="Settings" title="Settings" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
                   <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />
                 </Link>
@@ -80,7 +80,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             )}
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] max-md:has-[[data-product-bar]]:pb-[calc(12rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
+        <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] has-[[data-task-bar=always]]:pb-[calc(10rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
           {context ? (
             <WishlistProvider initial={saved}>{children}</WishlistProvider>
           ) : (

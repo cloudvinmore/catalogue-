@@ -33,6 +33,7 @@ import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { formatRupees, round2 } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
+import { TRAY_FILL } from '@/components/ui/pill-styles';
 import { cn } from '@/lib/utils';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 
@@ -216,10 +217,10 @@ export function BrandPills({
               onClick={() => toggleBrand(b.value)}
               className={cn(
                 'press-sm relative flex min-h-14 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-card border px-3 py-2.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                active ? 'border-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
+                active ? 'border-primary text-ink' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
               )}
             >
-              {active ? <m.span layoutId={`${uid}-brand-${b.value}`} transition={GLIDE} aria-hidden className="absolute inset-0 bg-primary" /> : null}
+              {active ? <m.span layoutId={`${uid}-brand-${b.value}`} transition={GLIDE} aria-hidden className="absolute inset-0 bg-primary/[0.1]" /> : null}
               <span className="relative z-10 flex min-h-[16px] items-center justify-center" translate="no">
                 {hasWordmark(b.value) ? (
                   <BrandWordmark brand={b.value} height={b.value === 'WESTLA' ? '10px' : '12px'} align="center" decorative />
@@ -229,7 +230,7 @@ export function BrandPills({
                 {hasWordmark(b.value) ? <span className="sr-only">{b.label}</span> : null}
               </span>
               {count !== undefined ? (
-                <span className={cn('relative z-10 text-[11px] leading-none font-medium tabular-nums', active ? 'text-on-primary/80' : 'text-muted')}>
+                <span className={cn('relative z-10 text-[11px] leading-none font-medium tabular-nums', active ? 'text-ink-2' : 'text-muted')}>
                   {count} {count === 1 ? 'product' : 'products'}
                 </span>
               ) : null}
@@ -505,7 +506,7 @@ export function DealerCatalogueAccessPicker({
                     onClick={() => onChange({ ...draft, categories: null })}
                     className={cn(
                       'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition-colors',
-                      allCategoriesActive ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                      allCategoriesActive ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                     )}
                   >
                     All categories
@@ -520,11 +521,11 @@ export function DealerCatalogueAccessPicker({
                         onClick={() => toggleCategory(category)}
                         className={cn(
                           'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
-                          active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                          active ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                         )}
                       >
                         <span>{category}</span>
-                        <span className={cn('text-xs tabular-nums', active ? 'text-on-primary/80' : 'text-muted')}>{count}</span>
+                        <span className={cn('text-xs tabular-nums', active ? 'text-ink-2' : 'text-muted')}>{count}</span>
                       </button>
                     );
                   })}
@@ -597,7 +598,7 @@ export function DealerCatalogueAccessPicker({
                               onClick={() => applyPreset(preset.max)}
                               className={cn(
                                 'press-sm inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold tabular-nums transition-colors',
-                                active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                                active ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                               )}
                             >
                               {preset.label}
@@ -721,10 +722,10 @@ export function DealerCatalogueAccessPicker({
                   }}
                   className={cn(
                     'press-sm relative min-h-10 hit-44 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors',
-                    active ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
+                    active ? 'text-ink' : 'text-ink-2 hover:text-ink',
                   )}
                 >
-                  {active ? <m.span layoutId={`${uid}-mode`} transition={GLIDE} aria-hidden className="absolute inset-0 rounded-full bg-primary shadow-sm" /> : null}
+                  {active ? <m.span layoutId={`${uid}-mode`} transition={GLIDE} aria-hidden className={TRAY_FILL} /> : null}
                   <span className="relative z-10">{opt.label}</span>
                 </button>
               );
@@ -780,7 +781,7 @@ export function DealerCatalogueAccessPicker({
                   }}
                   className={cn(
                     'press-sm inline-flex min-h-11 items-center rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap tabular-nums transition-colors',
-                    active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                    active ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                   )}
                 >
                   {pill.label}

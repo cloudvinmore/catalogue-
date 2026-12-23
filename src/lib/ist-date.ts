@@ -36,11 +36,20 @@ export function formatDayRange(from: string, to: string): string {
 }
 
 const CLOCK = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-/** "21 Dec · 7:51 PM" for an instant, in India. */
-export const formatMoment = (iso: string): string => `${formatDayShort(istDay(new Date(iso)))} · ${CLOCK.format(new Date(iso))}`;
-/** "Today", "Yesterday" or "21 Dec" for an instant, in India. */
-export function formatRecentDay(iso: string, today = istDay()): string {
-  const day = istDay(new Date(iso));
+const shift = (day: string, days: number) => new Date(utc(day).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+
+/** "Today", "Yesterday", "Tomorrow", "21 Dec", or "21 Dec 2025" in another year. */
+export function formatHumanDay(day: string, today = istDay()): string {
   if (day === today) return 'Today';
-  return day === new Date(utc(today).getTime() - DAY_MS).toISOString().slice(0, 10) ? 'Yesterday' : formatDayShort(day);
+  if (day === shift(today, -1)) return 'Yesterday';
+  if (day === shift(today, 1)) return 'Tomorrow';
+  return day.slice(0, 4) === today.slice(0, 4) ? formatDayShort(day) : formatDay(day);
 }
+/** "Today · 7:51 PM" or "Yesterday · 7:51 PM" for an instant, in India; older ones by their day alone. */
+export function formatMoment(iso: string, today = istDay()): string {
+  const day = istDay(new Date(iso));
+  const label = formatHumanDay(day, today);
+  return day === today || day === shift(today, -1) ? `${label} · ${CLOCK.format(new Date(iso))}` : label;
+}
+/** "Today", "Yesterday" or "21 Dec" for an instant, in India. */
+export const formatRecentDay = (iso: string, today = istDay()): string => formatHumanDay(istDay(new Date(iso)), today);

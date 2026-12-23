@@ -29,11 +29,11 @@ export function CreditNoteForm({ complaintId }: { complaintId: string }) {
 
   return (
     <form onSubmit={save} noValidate aria-labelledby="credit-note" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
-      <h2 id="credit-note" className="text-xl font-bold tracking-[-0.02em]">
+      <h2 id="credit-note" className="text-lg font-semibold">
         Credit note
       </h2>
       <Field label="Credit note number" hint="The number only, no amount. The dealer sees it on their complaint.">
-        <Input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} name="credit-note-ref" placeholder="CN/2026-27/0142…" disabled={pending} />
+        <Input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} name="credit-note-ref" placeholder="CN/2026-27/0142" disabled={pending} />
       </Field>
       {error ? (
         <p role="alert" className="text-sm text-danger">

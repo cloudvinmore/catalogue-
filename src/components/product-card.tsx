@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
 import { ColourAvailability } from '@/components/colour-availability';
-import { RefTag } from '@/components/dealer/ref-tag';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { ProductPhoto } from '@/components/product-photo';
 import { ShortlistToggle } from '@/components/shortlist';
@@ -26,6 +25,7 @@ export function ProductCard({
   showRecency = false,
   virtualize = true,
   shortlist = true,
+  showCode = false,
   prefetch,
 }: {
   card: CatalogueCard;
@@ -36,10 +36,13 @@ export function ProductCard({
   virtualize?: boolean;
   /** False where the shortlist is closed to the viewer (the Team app). */
   shortlist?: boolean;
+  /** People who identify products by code on a call and see no price (Operations, Digital Marketing). Never while presenting. */
+  showCode?: boolean;
   /** False where the card is rarely followed (the Similar products strip). */
   prefetch?: boolean;
 }) {
   const price = card.price;
+  const href = card.openColour ? `/products/${card.id}?color=${encodeURIComponent(card.openColour)}` : `/products/${card.id}`;
   const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
 
   return (
@@ -49,7 +52,7 @@ export function ProductCard({
         virtualize && '[contain-intrinsic-size:auto_360px] [content-visibility:auto]',
       )}
     >
-      <div className="@container relative">
+      <div className="relative">
         {/* Out of stock: viewing stays open, shortlisting does not. */}
         {!shortlist || soldOut ? null : (
           <ShortlistToggle
@@ -58,7 +61,7 @@ export function ProductCard({
             className="absolute top-2.5 right-2.5 z-20"
           />
         )}
-        <Link href={`/products/${card.id}`} prefetch={prefetch} data-cursor="view" className="press block">
+        <Link href={href} prefetch={prefetch} data-cursor="view" className="press block">
           <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact transition-shadow duration-500 ease-[var(--ease-arch)] group-hover:shadow-lift after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset after:transition-[box-shadow] after:duration-300 group-hover:after:ring-gold/45">
             {card.heroUrl ? (
               <ProductPhoto
@@ -79,43 +82,42 @@ export function ProductCard({
             )}
             {/* Full-product out of stock: light blur veil + hairline mark (tiles only); corner chrome stays crisp at z-20. */}
             {soldOut ? <OutOfStockCardOverlay /> : null}
-            {/* Everyone but the owner: keep watermark and RefTag crisp at z-20 above the veil. */}
+            {/* Everyone but the owner: the photo mark stays crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
             {!soldOut && showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-xs font-semibold text-ink">{card.recency}</span>
             ) : null}
-            {/* Hidden on narrow tiles (two-up phones), where it would meet the badge at the bottom left: the line under the name carries it there. */}
-            {card.ref ? <RefTag code={card.ref} className="absolute right-2.5 bottom-2.5 z-20 hidden @min-[16rem]:block" /> : null}
           </span>
         </Link>
       </div>
 
-      <Link href={`/products/${card.id}`} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
+      <Link href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
           <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary">{card.name}</span>
         </span>
 
+        {/* Tiles in a row share a height: the figures line up whether a name takes one line or two. */}
+        <span className="mt-auto flex min-w-0 flex-col gap-1.5">
         {price ? (
           <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
             <span className="text-sm font-bold text-ink">{formatINR(price.dp ?? price.mrp, { whole: true })}</span>
             <span className="text-xs text-muted">{price.dp != null ? '+ GST' : 'GST included'}</span>
             {price.dp != null ? <span className="text-xs text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
-            {/* Beside the figure, so a photo of the price alone carries it. */}
-            {card.ref ? (
-              <span className="text-xs font-medium text-muted" translate="no">
-                Ref · {card.ref}
-              </span>
-            ) : null}
           </span>
-        ) : card.ref ? (
-          // Price-free logins: right under the name.
-          <span className="text-xs font-medium text-muted tabular-nums" translate="no">
-            Ref · {card.ref}
+        ) : showCode ? (
+          <span className="text-[13px] font-medium break-all text-ink-2 tabular-nums" translate="no">
+            Code {card.sku_code}
           </span>
         ) : null}
-
-        <ColourAvailability swatches={card.swatches} markFirst />
+        <ColourAvailability swatches={card.swatches} />
+        {/* The person's reference, once per tile and close under the figure, so a photo of the price carries it. */}
+        {card.ref ? (
+          <span className="text-[11px] leading-none text-muted tabular-nums" translate="no">
+            Ref {card.ref}
+          </span>
+        ) : null}
+        </span>
       </Link>
     </div>
   );

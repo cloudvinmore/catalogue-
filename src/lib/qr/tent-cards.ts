@@ -10,8 +10,8 @@ import type { TentFacts } from '@/lib/qr/label-info';
  * Model names use the embedded Cormorant Garamond (SIL OFL, src/lib/pdf/fonts); labels stay helvetica.
  */
 export const TENT_FORMATS = {
-  A5_TENT: { label: 'A5 fold tent · A5 landscape, folds in half', w: 210, h: 148 },
-  A6_FLAT: { label: 'A6 flat card · for acrylic stands', w: 105, h: 148 },
+  A5_TENT: { label: 'A5, folds in half', w: 210, h: 148 },
+  A6_FLAT: { label: 'A6, for acrylic stands', w: 105, h: 148 },
 } as const;
 export type TentFormat = keyof typeof TENT_FORMATS;
 

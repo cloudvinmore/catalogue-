@@ -1,5 +1,5 @@
 import { SettleValue } from '@/components/motion/settle-value';
-import { formatRupees } from '@/lib/money';
+import { formatINR } from '@/lib/money';
 import type { OrderView } from '@/lib/orders-shared';
 import { cn } from '@/lib/utils';
 
@@ -10,25 +10,26 @@ export function OrderSummary({ order, className }: { order: SummaryOrder; classN
   const t = order.totals;
   const one = t.byRate.length === 1 ? t.byRate[0].rate : null;
   const rows: [string, string, boolean?][] = [
-    [t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal', formatRupees(t.subtotal)],
-    ...(t.itemDiscountTotal > 0 ? ([['Item discounts', `− ${formatRupees(t.itemDiscountTotal)}`]] as [string, string][]) : []),
-    ...(t.looseTotal > 0 ? ([['Loose-piece charge', formatRupees(t.looseTotal)]] as [string, string][]) : []),
-    ['Taxable value', formatRupees(t.taxable)],
+    [t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal', formatINR(t.subtotal)],
+    ...(t.itemDiscountTotal > 0 ? ([['Item discounts', `− ${formatINR(t.itemDiscountTotal)}`]] as [string, string][]) : []),
+    ...(t.looseTotal > 0 ? ([['Loose-piece charge', formatINR(t.looseTotal)]] as [string, string][]) : []),
+    // the same figure as the subtotal unless a discount, a charge or included GST moves it
+    ...(t.taxable !== t.subtotal ? ([['Taxable value', formatINR(t.taxable)]] as [string, string][]) : []),
     ...(order.gstType === 'INTRA_STATE'
       ? ([
-          [one != null ? `CGST ${one / 2}%` : 'CGST', formatRupees(t.cgst)],
-          [one ? `SGST ${one / 2}%` : 'SGST', formatRupees(t.sgst)],
+          [one != null ? `CGST ${one / 2}%` : 'CGST', formatINR(t.cgst)],
+          [one ? `SGST ${one / 2}%` : 'SGST', formatINR(t.sgst)],
         ] as [string, string][])
-      : ([[one ? `IGST ${one}%` : 'IGST', formatRupees(t.igst)]] as [string, string][])),
+      : ([[one ? `IGST ${one}%` : 'IGST', formatINR(t.igst)]] as [string, string][])),
   ];
   const advance = order.advance && order.advance.paid > 0 ? order.advance : null;
   return (
-    <section className={cn('rounded-card border border-line bg-surface p-4 sm:p-6', className)} aria-label="Summary">
+    <section className={cn('rounded-card border border-line bg-surface p-4 lg:p-6', className)} aria-label="Summary">
       <h2 className="text-lg leading-tight font-semibold">
         Summary
       </h2>
       <p className="mt-1 mb-4 text-[13px] text-muted tabular-nums">
-        {t.gstInclusive ? 'MRP rates, GST included' : one ? `Rates + GST ${one}%` : 'Rates + GST'}
+        {t.gstInclusive ? 'Retail price (MRP), GST included' : one ? `Dealer price + GST ${one}%` : 'Dealer price + GST'}
       </p>
       <dl className="flex flex-col gap-3 text-[15px]">
         {rows.map(([k, v]) => (
@@ -42,7 +43,7 @@ export function OrderSummary({ order, className }: { order: SummaryOrder; classN
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-lg">
           <dt className="font-semibold text-ink">Grand total</dt>
           <dd className="font-bold text-ink tabular-nums">
-            <SettleValue value={formatRupees(t.grandTotal)} />
+            <SettleValue value={formatINR(t.grandTotal)} />
           </dd>
         </div>
         {advance ? (
@@ -50,19 +51,19 @@ export function OrderSummary({ order, className }: { order: SummaryOrder; classN
             <div className="flex items-baseline justify-between gap-3 pt-1">
               <dt className="text-muted">Advance paid</dt>
               <dd className="font-medium text-ink tabular-nums">
-                <SettleValue value={formatRupees(advance.paid)} />
+                <SettleValue value={formatINR(advance.paid)} />
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted tabular-nums">Discount earned ({advance.rate}%)</dt>
               <dd className="font-medium text-ok tabular-nums">
-                <SettleValue value={`− ${formatRupees(advance.discount)}`} />
+                <SettleValue value={`− ${formatINR(advance.discount)}`} />
               </dd>
             </div>
             <div className={cn('mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base')}>
               <dt className="font-semibold text-ink">Balance payable</dt>
               <dd className="font-semibold text-primary tabular-nums">
-                <SettleValue value={formatRupees(advance.balance)} />
+                <SettleValue value={formatINR(advance.balance)} />
               </dd>
             </div>
           </>

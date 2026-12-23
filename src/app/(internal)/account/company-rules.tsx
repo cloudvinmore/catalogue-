@@ -1,4 +1,4 @@
-import { Building2, ImageIcon, Landmark, MessageSquareWarning, PackageOpen, Percent, ScrollText, Timer, UserCheck } from 'lucide-react';
+import { Building2, Landmark, MessageSquareWarning, PackageOpen, Percent, ScrollText, Timer, UserCheck } from 'lucide-react';
 import { requireRole } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { parseDiscountCaps } from '@/lib/discounts-shared';
@@ -6,7 +6,7 @@ import type { DealerOverview } from '@/lib/dealer/shared';
 import { parseLoosePct } from '@/lib/money';
 import type { SettingsInput } from '@/lib/validation/employee';
 import { SettingsDialogRow } from '@/components/ui/settings-dialog';
-import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
+import { SettingsGroup } from '@/components/ui/settings-list';
 import { DealerComplaintsCard } from '../admin/settings/dealer-complaints-card';
 import { DiscountCapsForm } from '../admin/settings/discount-caps-form';
 import { LoosePieceCard } from '../admin/settings/loose-piece-card';
@@ -59,29 +59,36 @@ export async function CompanyRules() {
   const approvals = stored.salesperson_dealer_approval?.enabled === true;
 
   const company = initial.company_profile;
+  const bankSet = Boolean(initial.company_bank_details.account_number.trim() || initial.company_bank_details.upi_id.trim());
   const termsSet = initial.pi_terms.trim() !== '' || initial.quotation_disclaimer !== DEFAULTS.quotation_disclaimer;
 
   return (
-    <SettingsGroup id="company" title="Company & rules">
+    <section id="company" aria-labelledby="company-h" className="flex scroll-mt-20 flex-col gap-4">
+      <h2 id="company-h" className="font-display text-2xl leading-[1.15] text-ink">
+        Company &amp; rules
+      </h2>
+      <SettingsGroup title="Documents">
       <SettingsDialogRow
         icon={<Building2 />}
-        label="Company & PDF details"
-        value={[company.name, company.state].filter(Boolean).join(' · ')}
+        label="Company name, GST and address"
+        value={[company.name, company.state].filter(Boolean).join(', ')}
         note="Printed on quotations and proforma invoices."
         size="lg"
       >
         <SettingsForm section="company" initial={initial} />
       </SettingsDialogRow>
-      <SettingsDialogRow icon={<Landmark />} label="Bank & UPI details" value={initial.company_bank_details.bank_name.trim() || 'Not set'} note="Shown on proforma invoices." size="lg">
+      <SettingsDialogRow icon={<Landmark />} label="Bank & UPI details" value={bankSet ? initial.company_bank_details.bank_name.trim() || 'Added' : <span className="font-medium text-gold-ink">Not set</span>} note="Shown on proforma invoices." size="lg">
         <SettingsForm section="bank" initial={initial} />
       </SettingsDialogRow>
-      <SettingsDialogRow icon={<ScrollText />} label="Quotation & PI terms" value={termsSet ? 'Configured' : 'Default'} note="The text under the totals on quotations and proforma invoices." size="lg">
+      <SettingsDialogRow icon={<ScrollText />} label="Quotation & proforma terms" value={termsSet ? 'Added' : 'Standard wording'} note="The text under the totals on quotations and proforma invoices." size="lg">
         <SettingsForm section="terms" initial={initial} />
       </SettingsDialogRow>
+      </SettingsGroup>
+      <SettingsGroup title="Pricing">
       <SettingsDialogRow
         icon={<Percent />}
         label="Discount limits"
-        value={`Sales ${caps.salesMaxPct}% · Manager ${caps.managerMaxPct}%`}
+        value={`Sales up to ${caps.salesMaxPct}%, managers up to ${caps.managerMaxPct}%`}
         note="Maximum discount per line for each role. The owner has no limit."
         size="md"
       >
@@ -90,28 +97,30 @@ export async function CompanyRules() {
       <SettingsDialogRow
         icon={<PackageOpen />}
         label="Loose-piece charge"
-        value={`${loosePct}%`}
+        value={loosePct ? `${loosePct}% extra on pieces outside a full carton` : 'No extra charge'}
         note="Applies to loose pieces at dealer price. MRP and issued quotations are unaffected."
         size="sm"
         focusSelector="input"
       >
         <LoosePieceCard initial={loosePct} />
       </SettingsDialogRow>
+      </SettingsGroup>
+      <SettingsGroup title="Dealers & returns">
       <SettingsDialogRow
         icon={<MessageSquareWarning />}
-        label="Dealer complaints"
-        value={complaintsGate.enabled ? 'On for all' : complaintsGate.pilotIds.length ? `Pilot (${complaintsGate.pilotIds.length})` : 'Off'}
+        label="Dealers can report complaints"
+        value={complaintsGate.enabled ? 'On for every dealer' : complaintsGate.pilotIds.length ? `On for ${complaintsGate.pilotIds.length} ${complaintsGate.pilotIds.length === 1 ? 'dealer' : 'dealers'}` : 'Off'}
         note="Whether dealers can register complaints, for every firm or only the pilot firms."
         size="md"
       >
         <DealerComplaintsCard initial={complaintsGate} firms={pilotFirms} />
       </SettingsDialogRow>
-      <SettingsDialogRow icon={<UserCheck />} label="Salesperson approvals" value={approvals ? 'On' : 'Off'} note="Takes effect at once." size="sm">
+      <SettingsDialogRow icon={<UserCheck />} label="Salespeople can approve dealers" value={approvals ? 'On, for dealers they invited' : 'Off'} note="Takes effect at once." size="sm">
         <SalespersonApprovalCard initial={approvals} />
       </SettingsDialogRow>
       <SettingsDialogRow
         icon={<Timer />}
-        label="Return time limit"
+        label="Time to check in a return"
         value={`${slaHours} ${slaHours === 1 ? 'hour' : 'hours'}`}
         note="The warehouse manager is notified if a return is not confirmed in time."
         size="sm"
@@ -119,7 +128,7 @@ export async function CompanyRules() {
       >
         <ReturnSlaCard initial={slaHours} />
       </SettingsDialogRow>
-      <SettingsRow icon={<ImageIcon />} label="Home banners" value="Hero slides" href="/admin/products/banners" />
-    </SettingsGroup>
+      </SettingsGroup>
+    </section>
   );
 }

@@ -14,8 +14,9 @@ import { GstHealthCard } from '@/components/gst-health-card';
 import { ReturningVisitorCard } from '@/components/returning-visitor-card';
 import { VisitLockPill } from '@/components/visit-lock';
 import { useVisitingCards, VisitingCardFields } from '@/components/visiting-cards';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
+import { TaskBar } from '@/components/ui/task-bar';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/types';
 import { SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
@@ -28,13 +29,13 @@ import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
 /** The three kinds of customer; a dealer's GST registration below picks between the two dealer records. */
 const TYPES = [
-  { key: 'DEALER', label: 'Dealer', note: 'B2B price' },
-  { key: 'RETAIL', label: 'Retail buyer', note: 'MRP only' },
-  { key: 'ARCHITECT_DESIGNER', label: 'Architect', note: 'MRP only' },
+  { key: 'DEALER', label: 'Dealer', note: 'Dealer prices' },
+  { key: 'RETAIL', label: 'Retail buyer', note: 'Retail price (MRP)' },
+  { key: 'ARCHITECT_DESIGNER', label: 'Architect / designer', note: 'Retail price (MRP)' },
 ] as const;
 
 const card = (on: boolean) =>
-  cn('press-sm rounded-card border text-center transition-colors', on ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40');
+  cn('press-sm rounded-card border text-center transition-colors', on ? 'border-primary bg-primary/[0.07] text-ink ring-1 ring-primary ring-inset' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40');
 
 /** What each catalogue shows, in the words under its button. */
 const BRAND_NOTE: Record<SessionBrand, string> = {
@@ -324,7 +325,7 @@ export function OnboardingForm({
     });
   }
 
-  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save & attend');
+  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save customer');
 
   function save() {
     setError(null);
@@ -337,7 +338,7 @@ export function OnboardingForm({
       mobile_number: mobile,
       whatsapp_same: waSame,
       whatsapp_number: whatsapp,
-      business_name: business,
+      business_name: segment === 'RETAIL' ? '' : business,
       segment: segment || undefined,
       gstin: gstinVisible ? gstin : '',
       billing_address: billing,
@@ -370,29 +371,23 @@ export function OnboardingForm({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       {match ? (
         <ReturningVisitorCard match={match} onStart={() => startExisting(match.id)} starting={starting} error={matchError} next={next} />
       ) : null}
 
-      {draft.restored && draftNote ? <DraftRestoredNote onDiscard={discardDraft} onDismiss={() => setDraftNote(false)} /> : null}
+      {draft.restored && draftNote ? <DraftRestoredNote onDiscard={() => { discardDraft(); setDraftNote(false); }} /> : null}
 
       <div ref={formRef} className="flex flex-col gap-5 rounded-panel border border-line bg-surface p-4 sm:p-7">
-        <PasteDetails
-          onApply={applyPaste}
-          offerGstin={!quick && !!pastedGstin && gstin === pastedGstin && segment !== 'B2B_REGISTERED' && segment !== 'ARCHITECT_DESIGNER'}
-          onUseGstin={chooseGstinType}
-        />
-
         <fieldset className="flex flex-col gap-2.5">
-          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Customer type</legend>
+          <legend className="mb-1 text-base font-semibold text-ink">Who is this customer?</legend>
           <div
             role="radiogroup"
-            aria-label="Customer type"
+            aria-label="Who is this customer?"
             aria-invalid={fieldErrors.segment ? true : undefined}
             aria-describedby={fieldErrors.segment ? 'segment-error' : undefined}
             tabIndex={fieldErrors.segment ? -1 : undefined}
-            className="grid grid-cols-3 gap-2 outline-none"
+            className="grid gap-2 outline-none sm:grid-cols-3"
           >
             {TYPES.map((t) => {
               const on = t.key === 'DEALER' ? b2b : segment === t.key;
@@ -407,10 +402,10 @@ export function OnboardingForm({
                     setSegment(t.key === 'DEALER' ? 'B2B_REGISTERED' : t.key);
                     fix('segment');
                   }}
-                  className={cn(card(on), 'min-h-16 px-1.5 py-2.5')}
+                  className={cn(card(on), 'flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 sm:min-h-16 sm:flex-col sm:justify-center sm:gap-0.5 sm:px-1.5')}
                 >
                   <span className="block text-sm font-semibold whitespace-nowrap">{t.label}</span>
-                  <span className={cn('mt-0.5 block text-[13px]', on ? 'text-on-primary/80' : 'text-muted')}>{t.note}</span>
+                  <span className={cn('block text-[13px]', on ? 'text-ink-2' : 'text-muted')}>{t.note}</span>
                 </button>
               );
             })}
@@ -424,11 +419,11 @@ export function OnboardingForm({
 
         {b2b || (!quick && segment === 'ARCHITECT_DESIGNER') ? (
           <fieldset>
-            <legend className="mb-2.5 text-[13px] font-semibold text-ink-2">GST registration</legend>
-            <div role="radiogroup" aria-label="GST registration" className="grid grid-cols-2 gap-2">
+            <legend className="mb-2.5 text-[13px] font-semibold text-ink-2">GST number</legend>
+            <div role="radiogroup" aria-label="GST number" className="grid grid-cols-2 gap-2">
               {[true, false].map((yes) => (
                 <button key={String(yes)} type="button" role="radio" aria-checked={registered === yes} onClick={() => chooseRegistration(yes)} className={cn(card(registered === yes), 'min-h-11 px-2 text-sm font-semibold')}>
-                  {yes ? 'Registered' : 'Unregistered'}
+                  {yes ? 'Has a GST number' : 'No GST number'}
                 </button>
               ))}
             </div>
@@ -437,7 +432,7 @@ export function OnboardingForm({
 
         {gstinVisible ? (
           <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4 sm:p-5">
-            <Field label="GSTIN" error={fieldErrors.gstin || undefined} ok={fieldOk.gstin ? '15 characters, format looks right' : null} hint={gstOff ? 'GST verification is unavailable. Enter the firm name and address manually.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
+            <Field label="GST number (GSTIN)" error={fieldErrors.gstin || undefined} ok={fieldOk.gstin ? '15 characters, format looks right' : null} hint={gstOff ? 'Type the firm name and address yourself.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
@@ -493,22 +488,12 @@ export function OnboardingForm({
           </div>
         ) : null}
 
-        {quick && !b2b ? null : (
-        <Field label="Business or firm name" hint={b2b ? 'Shown on quotations and the partner portal' : 'Skip this for a walk-in retail buyer'} error={fieldErrors.business_name || undefined}>
-          <Input
-            value={business}
-            onChange={(e) => {
-              setBusiness(e.target.value);
-              setTextSource('business');
-              setDismissedQuery(null);
-            }}
-            autoComplete="off"
-            className="h-12 text-base"
+        <div className="grid gap-5 sm:grid-cols-2 sm:items-start">
+          <PasteDetails
+            onApply={applyPaste}
+            offerGstin={!quick && !!pastedGstin && gstin === pastedGstin && segment !== 'B2B_REGISTERED' && segment !== 'ARCHITECT_DESIGNER'}
+            onUseGstin={chooseGstinType}
           />
-        </Field>
-
-        )}
-
         <Field label="Contact name" error={fieldErrors.full_name || undefined}>
           <Input
             value={fullName}
@@ -524,8 +509,7 @@ export function OnboardingForm({
             autoFocus={quick}
           />
         </Field>
-
-        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine" error={fieldErrors.mobile_number || undefined} ok={fieldOk.mobile_number ? '10-digit mobile' : null}>
+        <Field label="Mobile number" error={fieldErrors.mobile_number || undefined} ok={fieldOk.mobile_number ? '10-digit mobile' : null}>
           <Input
             value={mobile}
             onChange={(e) => {
@@ -533,6 +517,24 @@ export function OnboardingForm({
               fix('mobile_number');
             }} onBlur={() => check('mobile_number', mobile)} type="tel" inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
         </Field>
+        </div>
+
+        {/* A retail buyer has no firm. */}
+        {segment === 'RETAIL' || (quick && !b2b) ? null : (
+        <Field label="Business or firm name (optional)" hint="Shown on quotations" error={fieldErrors.business_name || undefined}>
+          <Input
+            value={business}
+            onChange={(e) => {
+              setBusiness(e.target.value);
+              setTextSource('business');
+              setDismissedQuery(null);
+            }}
+            autoComplete="off"
+            className="h-12 text-base"
+          />
+        </Field>
+
+        )}
 
         {quick ? null : (
         <div className="flex flex-col gap-2.5">
@@ -563,7 +565,7 @@ export function OnboardingForm({
 
         {quick ? null : (
         <>
-        <Field label="Billing address" error={fieldErrors.billing_address || undefined}>
+        <Field label="Billing address (optional)" error={fieldErrors.billing_address || undefined}>
           <Textarea value={billing} onChange={(e) => setBilling(e.target.value)} rows={3} />
         </Field>
         <div className="flex flex-col gap-2.5">
@@ -576,9 +578,9 @@ export function OnboardingForm({
         </div>
 
         {b2b ? (
-          <Field label="Assigned salesperson">
+          <Field label="Assigned salesperson (optional)">
             <Select value={salesman} onChange={(e) => setSalesman(e.target.value)}>
-              <option value="">None</option>
+              <option value="">Not assigned</option>
               {executives.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.full_name}
@@ -595,14 +597,14 @@ export function OnboardingForm({
         {segment ? (
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Catalogue to present</legend>
-          <p className="-mt-1 text-[13px] text-muted">They will see only this catalogue.</p>
+          <p className="-mt-1 text-[13px] text-muted">The customer sees only this catalogue while you attend them, starting as soon as you save.</p>
           <div
             role="radiogroup"
             aria-label="Catalogue to present"
             aria-invalid={fieldErrors.brand ? true : undefined}
             aria-describedby={fieldErrors.brand ? 'brand-error' : undefined}
             tabIndex={fieldErrors.brand ? -1 : undefined}
-            className="grid grid-cols-2 gap-2 outline-none"
+            className="grid grid-cols-2 gap-2 outline-none sm:grid-cols-4"
           >
             {SESSION_BRANDS.map((b) => (
               <button
@@ -620,7 +622,7 @@ export function OnboardingForm({
                 )}
               >
                 {SESSION_BRAND_LABEL[b]}
-                <span className={cn('mt-0.5 block text-[13px] font-normal', brand === b ? 'text-on-primary/80' : 'text-muted')}>{BRAND_NOTE[b]}</span>
+                <span className={cn('mt-0.5 block text-[13px] font-normal', brand === b ? 'text-ink-2' : 'text-muted')}>{BRAND_NOTE[b]}</span>
               </button>
             ))}
           </div>
@@ -633,14 +635,15 @@ export function OnboardingForm({
         ) : null}
 
         {quick ? (
-          <Field label="Products of interest" error={fieldErrors.note || undefined}>
+          <Field label="Products of interest (optional)" error={fieldErrors.note || undefined}>
             <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoComplete="off" className="h-12 text-base" />
           </Field>
         ) : null}
       </div>
 
-      <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 flex flex-col gap-2 rounded-panel border border-line bg-surface p-2 shadow-float lg:bottom-28">
-        {error ? (
+      <TaskBar
+        width="max-w-3xl"
+        status={error ? (
           <Alert tone="error">
             {error}{' '}
             {existingId ? (
@@ -650,11 +653,15 @@ export function OnboardingForm({
             ) : null}
           </Alert>
         ) : null}
-        <Button size="lg" onClick={save} disabled={saving || !!cards.busy}>
+      >
+        <Button onClick={save} disabled={saving || !!cards.busy}>
           {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
           {saveLabel}
         </Button>
-      </div>
+        <Link href={next || '/customers'} className={buttonVariants({ variant: 'ghost', className: 'mr-auto -ml-3' })}>
+          Cancel
+        </Link>
+      </TaskBar>
     </div>
   );
 }

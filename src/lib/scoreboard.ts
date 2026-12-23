@@ -101,7 +101,7 @@ export async function getDaySplit(date: string): Promise<DaySplit | null> {
 
 export const AUDIT_ACTIONS = ['SWITCH_B2B_MODE', 'VIEW_DP_PRODUCT'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
-export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = { SWITCH_B2B_MODE: 'Switched to B2B prices', VIEW_DP_PRODUCT: 'Viewed dealer price' };
+export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = { SWITCH_B2B_MODE: 'Switched to dealer prices', VIEW_DP_PRODUCT: 'Opened a product with dealer price' };
 
 export type AuditRow = { id: number; actorCode: string; actorName: string; action: AuditAction; customerName: string | null; productSku: string | null; createdAt: string };
 export type AuditFilters = { q?: string; action?: string; date?: string; /** Keyset: only entries older than this id. */ before?: string };

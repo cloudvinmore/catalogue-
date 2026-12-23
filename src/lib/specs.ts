@@ -56,6 +56,21 @@ export function stockSummary(specs: Record<string, unknown> | null | undefined, 
   return outCount === active.length ? 'out_of_stock' : 'partial';
 }
 
+/**
+ * The one order of a product's colours, on every screen: colours in stock first, the main colour ahead of the rest, then by colour
+ * code. Without it the same chair showed its squares in a different order on Home, the catalogue and its own page.
+ */
+export function inColourOrder<T extends { id: string; variant_sku: string; is_hero: boolean }>(specs: Record<string, unknown> | null | undefined, variants: readonly T[]): T[] {
+  const out = new Set(outOfStockVariantIds(specs));
+  return [...variants].sort(
+    (a, b) =>
+      Number(out.has(a.id.toLowerCase())) - Number(out.has(b.id.toLowerCase())) ||
+      Number(b.is_hero) - Number(a.is_hero) ||
+      a.variant_sku.localeCompare(b.variant_sku, 'en', { numeric: true }) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
 export const ASSEMBLY_OPTIONS = ['Assembly required', 'Pre-assembled'] as const;
 
 export const SPEC_FIELDS = [

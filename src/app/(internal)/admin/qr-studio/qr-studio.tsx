@@ -1,13 +1,13 @@
 'use client';
 
 import { useDeferredValue, useMemo, useState } from 'react';
-import { Loader2, Printer, SearchX } from 'lucide-react';
+import { ArrowLeft, Download, ImageOff, Loader2, SearchX } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
 import { SearchField } from '@/components/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BrandBadge } from '@/components/ui/badge';
+import { PINNED_ON_PHONE } from '@/components/ui/task-bar';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { BRANDS, type Brand } from '@/lib/types';
@@ -19,6 +19,7 @@ import { TENT_FORMATS, buildTentCardsPdf, type TentFormat } from '@/lib/qr/tent-
 import { productQrLink } from '@/lib/qr/product-labels';
 import { whatsappLink } from '@/lib/money';
 import { requiredMobile } from '@/lib/validation/customer';
+import { cn } from '@/lib/utils';
 import { getTentCardFacts } from './actions';
 
 export type StudioProduct = {
@@ -29,6 +30,7 @@ export type StudioProduct = {
   sub_brand: string | null;
   categories: string[];
   pieces_per_set: number;
+  thumbUrl: string | null;
   variants: { id: string; variant_sku: string; color_name: string; color_hex: string | null }[];
 };
 
@@ -53,6 +55,8 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
   const [phone, setPhone] = useState(companyPhone);
   const [event, setEvent] = useState(DEFAULT_EXPO_EVENT);
   const [busy, setBusy] = useState(false);
+  // A phone shows one step at a time; from 768px both stand side by side.
+  const [step, setStep] = useState<'choose' | 'print'>('choose');
   const [error, setError] = useState<string | null>(null);
 
   const keyed = useMemo(
@@ -164,11 +168,18 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
   const L = STICKER_LAYOUTS[layout];
   const pages = L.kind === 'sheet' ? Math.ceil(stickers.length / (L.cols * L.rows)) : stickers.length;
 
+  const n = tent ? tentProducts.length * tentCopies : stickers.length;
+  const what = tent ? (n === 1 ? 'table card' : 'table cards') : n === 1 ? 'sticker' : 'stickers';
+  const go = (next: 'choose' | 'print') => {
+    setStep(next);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-      <Card className="min-w-0">
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_380px]">
+      <Card className={cn('min-w-0', step === 'print' && 'max-md:hidden')}>
         <CardHeader className="gap-3">
-          <SearchField name="sticker-search" label="Search products by name, code, colour or category" placeholder="Name, code or category…" value={search} onChange={setSearch} />
+          <SearchField name="sticker-search" label="Search products by name, code, colour or category" placeholder="Name, code or category" value={search} onChange={setSearch} />
           <Pills label="Brand" value={brand} options={BRAND_OPTIONS} counts={brandCounts} onChange={setBrand} />
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex flex-wrap items-center gap-x-3 text-sm">
@@ -191,7 +202,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
             </div>
           </div>
         </CardHeader>
-        <CardContent className="max-h-[65vh] overflow-auto p-0">
+        <CardContent className="p-0">
           {products.length === 0 ? (
             <p className="p-4 text-sm text-muted">No live products yet. Add products first.</p>
           ) : shown.length === 0 ? (
@@ -200,33 +211,40 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
             <ul className="divide-y divide-line">
               {shown.map((p) => {
                 const keys = keysFor(p);
+                const some = !tent && [`p:${p.id}`, ...p.variants.map((v) => `v:${v.id}`)].some((k) => selected.has(k));
                 const all = tent ? tentProducts.includes(p) : keys.every((k) => selected.has(k));
                 return (
                   <li key={p.id} className="p-3 [contain-intrinsic-size:auto_72px] [content-visibility:auto]">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Checkbox
-                        checked={all}
-                        onChange={(e) => toggle(tent ? [...keys, ...p.variants.map((v) => `v:${v.id}`)] : keys, e.target.checked)}
-                        label={
-                          <span>
-                            <span className="font-semibold">{p.sku_code}</span> <span className="text-muted">{p.name}</span>
+                    <Checkbox
+                      className="flex min-h-12 gap-3"
+                      checked={all}
+                      onChange={(e) => toggle(tent ? [...keys, ...p.variants.map((v) => `v:${v.id}`)] : keys, e.target.checked)}
+                      label={
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
+                            {p.thumbUrl ? <img src={p.thumbUrl} alt="" width={48} height={48} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" aria-hidden />}
                           </span>
-                        }
-                      />
-                      <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
-                    </div>
-                    {!tent && mode === 'variant' && p.variants.length ? (
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6">
+                          <span className="min-w-0">
+                            <span className="block text-[15px] leading-snug font-medium break-words">{p.name}</span>
+                            <span className="block text-[13px] text-muted">
+                              <span translate="no">{p.sku_code}</span>, {formatBrandLabel(p.brand)}
+                            </span>
+                          </span>
+                        </span>
+                      }
+                    />
+                    {some && mode === 'variant' && p.variants.length ? (
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-8">
                         {p.variants.map((v) => (
                           <Checkbox
                             key={v.id}
+                            className="min-h-11"
                             checked={selected.has(`v:${v.id}`)}
                             onChange={(e) => toggle([`v:${v.id}`], e.target.checked)}
                             label={
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="size-3 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
+                                <span className="size-3.5 rounded-tag border border-line-strong" style={{ background: v.color_hex ?? 'var(--tint)' }} />
                                 {v.color_name}
-                                <span className="text-xs text-muted">{v.variant_sku}</span>
                               </span>
                             }
                           />
@@ -241,7 +259,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
         </CardContent>
       </Card>
 
-      <Card className="h-fit lg:sticky lg:top-20">
+      <Card className={cn('h-fit md:sticky md:top-20', step === 'choose' && 'max-md:hidden')}>
         <CardHeader>
           <CardTitle>Print settings</CardTitle>
         </CardHeader>
@@ -249,12 +267,12 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
           <Field label="Print">
             <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
               <option value="stickers">Stickers</option>
-              <option value="tent">Expo tent cards</option>
+              <option value="tent">Table cards</option>
             </Select>
           </Field>
           {tent ? (
             <>
-              <Field label="Card format">
+              <Field label="Card size">
                 <Select value={tentFormat} onChange={(e) => setTentFormat(e.target.value as TentFormat)}>
                   {Object.entries(TENT_FORMATS).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -290,19 +308,19 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
               ) : (
                 <p className="text-sm text-muted">Visitors who scan this with a phone camera land on the sign-in page. Use it for staff-only cards.</p>
               )}
-              <Field label="Copies of each">
+              <Field label="Copies">
                 <Input type="number" min={1} max={20} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
               </Field>
             </>
           ) : (
             <>
-            <Field label="One sticker per">
+            <Field label="One sticker for">
               <Select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                <option value="variant">Colour (colour code)</option>
-                <option value="product">Product (product code)</option>
+                <option value="variant">Each colour</option>
+                <option value="product">Each product</option>
               </Select>
             </Field>
-            <Field label="Label format">
+            <Field label="Label size">
               <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)}>
                 {Object.entries(STICKER_LAYOUTS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -311,27 +329,47 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
                 ))}
               </Select>
             </Field>
-            <Field label="Copies of each" hint="For display item, boxes, spare">
+            <Field label="Copies" hint="Extra copies for displays, boxes or spares">
               <Input type="number" min={1} max={100} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
             </Field>
             <Checkbox label="Add set label (e.g. Set of 6 pcs)" checked={setLabel} onChange={(e) => setSetLabel(e.target.checked)} />
-            <Field label="Extra line" hint="Optional, e.g. Box 1 of 2 or Outer carton">
+            <Field label="Extra line (optional)" hint="Such as Box 1 of 2">
               <Input value={extraLine} maxLength={40} onChange={(e) => setExtraLine(e.target.value)} />
             </Field>
             </>
           )}
           {error ? <Alert tone="error">{error}</Alert> : null}
-          <Button size="lg" onClick={tent ? generateTent : generate} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <Printer />}
-            Download PDF
-          </Button>
-          <p className="text-sm text-muted">
-            {tent
-              ? `${tentProducts.length * tentCopies} ${tentProducts.length * tentCopies === 1 ? 'card' : 'cards'} · one per page. Print at 100% scale (no fit to page).`
-              : `${stickers.length} ${stickers.length === 1 ? 'sticker' : 'stickers'} · ${pages} ${pages === 1 ? 'page' : 'pages'}. Print at 100% scale (no fit to page).`}
+          <p className="text-sm text-pretty text-muted tabular-nums">
+            {n ? `${n} ${what}${tent ? ', one on each page' : ` on ${pages} ${pages === 1 ? 'page' : 'pages'}`}. ` : ''}Print at 100% scale, not “fit to page”.
           </p>
+          <Button size="lg" className="max-md:hidden" onClick={tent ? generateTent : generate} disabled={busy || !n}>
+            {busy ? <Loader2 className="animate-spin" /> : <Download aria-hidden />}
+            {n ? 'Download PDF' : 'Choose products first'}
+          </Button>
         </CardContent>
       </Card>
+
+      <div data-task-bar="phone" className={cn('flex items-center gap-3 md:hidden', PINNED_ON_PHONE)}>
+        {step === 'choose' ? (
+          <p role="status" className="min-w-0 flex-1 text-[15px] font-medium tabular-nums">
+            {n ? `${n} ${what}` : 'None chosen'}
+          </p>
+        ) : (
+          <Button variant="outline" onClick={() => go('choose')}>
+            <ArrowLeft aria-hidden /> Products
+          </Button>
+        )}
+        {step === 'choose' ? (
+          <Button disabled={!n} onClick={() => go('print')}>
+            {n ? 'Continue' : 'Choose products first'}
+          </Button>
+        ) : (
+          <Button className="flex-1" onClick={tent ? generateTent : generate} disabled={busy || !n}>
+            {busy ? <Loader2 className="animate-spin" /> : <Download aria-hidden />}
+            Download PDF
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

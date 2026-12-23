@@ -9,6 +9,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
 import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, telHref } from '@/lib/complaints/shared';
+import { nowWithTeams } from '@/lib/ops/now-with';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
 import { CreditNoteForm } from './credit-form';
@@ -36,13 +37,14 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const assigns = owns && t.duty === 'ops_dispatch';
   const drivers = assigns ? await listDrivers() : [];
   const voucher = holds && t.status !== 'CANCELLED' && (t.duty === 'ops_dispatch' || t.duty === 'ops_service') && hasVoucher(t.complaint_status, t.decision);
+  const now = t.role === 'VIEW' && open ? ((await nowWithTeams([t])).get(t.complaint_id) ?? null) : null;
   const terms = decisionTerms(t.service_mode, t.charge_mode);
   const place = [t.address, t.city].filter(Boolean).join(', ');
 
   const facts: [string, string | null][] = [
     ['Product', t.item],
-    ['Decision', t.decision ? [DECISION_LABEL[t.decision], terms].filter(Boolean).join(' · ') : null],
-    ['Priority', t.priority ? PRIORITY_LABEL[t.priority] : null],
+    ['Decision', t.decision ? [DECISION_LABEL[t.decision], terms].filter(Boolean).join(', ') : null],
+    ['Priority', t.priority === 'HIGH' ? PRIORITY_LABEL.HIGH : null],
     // Dispatch edits these below; everyone else with the job reads them.
     ['Driver', assigns ? null : t.driver_name],
     ['Vehicle number', assigns ? null : t.vehicle_no],
@@ -55,16 +57,25 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 lg:pb-10">
       <MarkRead entityId={t.complaint_id} />
-      <header className="reveal">
+      <header>
         <PageBackLink href={`/ops/jobs?duty=${slug}`} label={PERMISSION_LABEL[t.duty].label} />
         <h1 className="page-title text-balance">{creditDone ? 'Credit note recorded' : taskTitle(t.kind, t.duty)}</h1>
         <p className="mt-2 text-sm text-muted tabular-nums">
-          <TicketNo no={t.token_no} /> · created {complaintStamp(t.created_at)}
+          <TicketNo no={t.token_no} />, created {complaintStamp(t.created_at)}
         </p>
       </header>
 
       {t.role === 'VIEW' && open ? (
-        <p className="rounded-field bg-tint p-3.5 text-sm text-ink-2">For planning only. Another team is responsible for this task.</p>
+        <p className="rounded-field bg-tint p-3.5 text-sm text-pretty text-ink-2">
+          {now?.text ? (
+            <>
+              Now with: <span className="font-semibold text-ink">{now.text}</span>.{' '}
+            </>
+          ) : (
+            'The repair is handled by Service. '
+          )}
+          {!now || now.duties.includes('ops_service') ? 'Arrange a vehicle only if Service asks for one.' : 'There is no vehicle to plan.'}
+        </p>
       ) : null}
       {!open ? (
         <div role="status" className="rounded-field bg-tint p-3.5 text-sm text-ink-2">
@@ -81,10 +92,16 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
       ) : null}
 
       <section aria-labelledby="task-dealer" className={card}>
-        <h2 id="task-dealer" className="text-xl font-bold tracking-[-0.02em] break-words">
+        <h2 id="task-dealer" className="text-lg font-semibold break-words">
+          <span className="mb-0.5 block text-sm font-normal text-muted">Dealer</span>
           {t.firm}
         </h2>
         {place ? <p className="mt-1 text-sm break-words text-ink-2">{place}</p> : null}
+        {t.contact_name ? (
+          <p className="mt-2 text-sm text-ink-2">
+            Dealer contact: <span className="font-medium text-ink">{t.contact_name}</span>
+          </p>
+        ) : null}
         {t.contact_mobile ? (
           <a href={telHref(t.contact_mobile)} className={buttonVariants({ variant: 'outline', className: 'mt-3' })}>
             <Phone aria-hidden /> Call {t.contact_name ?? 'the dealer'}
@@ -93,7 +110,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
       </section>
 
       <section aria-labelledby="task-details" className={card}>
-        <h2 id="task-details" className="text-xl font-bold tracking-[-0.02em]">
+        <h2 id="task-details" className="text-lg font-semibold">
           Details
         </h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -115,7 +132,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
         <div className={`${card} flex flex-col gap-3`}>
           <p className="text-sm text-ink-2">Completes automatically when the pickup QR is scanned.</p>
           <div>
-            <Link href="/pickup" className={buttonVariants({ size: 'lg' })}>
+            <Link href="/pickup?scan=1" className={buttonVariants({ size: 'lg' })}>
               <QrCode aria-hidden /> Scan pickup QR
             </Link>
           </div>

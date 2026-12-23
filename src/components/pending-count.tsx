@@ -1,14 +1,16 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import type { BellState } from '@/lib/notifications/shared';
 
 const Count = createContext(0);
-const Bell = createContext(0);
+const NO_BELL: BellState = { due: 0, unread: 0 };
+const Bell = createContext<BellState>(NO_BELL);
 const WorkspaceCounts = createContext<Record<string, number>>({});
 const EMPTY_COUNTS: Record<string, number> = {};
 type Setters = {
   total: (n: number) => void;
-  bell: React.Dispatch<React.SetStateAction<number>>;
+  bell: React.Dispatch<React.SetStateAction<BellState>>;
   workspace: (next: Record<string, number>) => void;
 };
 const Setter = createContext<Setters | null>(null);
@@ -34,7 +36,7 @@ export function refreshPendingCounts() {
 export function PendingCountProvider({ initial, children }: { initial: number | null; children: React.ReactNode }) {
   const enabled = initial !== null;
   const [total, setTotal] = useState(initial ?? 0);
-  const [bell, setBell] = useState(0);
+  const [bell, setBell] = useState<BellState>(NO_BELL);
   const [workspace, setWorkspace] = useState<Record<string, number>>(EMPTY_COUNTS);
   const [setters] = useState<Setters>(() => ({ total: setTotal, bell: setBell, workspace: setWorkspace }));
 
@@ -65,7 +67,7 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
       try {
         const res = await fetch('/api/pending/counts', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = (await res.json()) as { total?: number; bell?: number };
+        const data = (await res.json()) as { total?: number; bell?: BellState };
         if (!alive) return;
         setTotal(data.total ?? 0);
         if (data.bell !== undefined) setBell(data.bell);
@@ -112,13 +114,14 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
  * `at` is the render's own time: a later server render replaces the numbers even when they equal the last ones it sent, since the
  * browser may have changed them since (alerts read).
  */
-export function PendingSeed({ total, bell, workspace, at }: { total?: number; bell: number; workspace?: Record<string, number>; at: number }) {
+export function PendingSeed({ total, bell, workspace, at }: { total?: number; bell: BellState; workspace?: Record<string, number>; at: number }) {
   const set = useContext(Setter);
+  const { due, unread } = bell;
   useEffect(() => {
     if (total !== undefined) set?.total(total);
-    set?.bell(bell);
+    set?.bell({ due, unread });
     if (workspace) set?.workspace(workspace);
-  }, [set, total, bell, workspace, at]);
+  }, [set, total, due, unread, workspace, at]);
   return null;
 }
 
@@ -131,10 +134,10 @@ export function useWorkspaceCounts(): Record<string, number> {
   return useContext(WorkspaceCounts);
 }
 
-/** The Bell's badge number, and the way to change it after alerts were read (no-op outside the provider). */
-export function useBell(): { count: number; setCount: (next: React.SetStateAction<number>) => void } {
+/** The Bell's face, and the way to change it after alerts were read (no-op outside the provider). */
+export function useBell(): { bell: BellState; setBell: (next: React.SetStateAction<BellState>) => void } {
   const set = useContext(Setter);
-  return { count: useContext(Bell), setCount: set?.bell ?? noop };
+  return { bell: useContext(Bell), setBell: set?.bell ?? noop };
 }
 
 function noop() {}

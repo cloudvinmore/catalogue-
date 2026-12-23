@@ -2,23 +2,25 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, Clock3 } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Disclosure } from '@/components/ui/disclosure';
 import { ROLE_LABEL, type UserRole } from '@/lib/types';
 import { Portrait } from '../admin/staff-media/portrait';
 import { StaffMediaSheet } from '../admin/staff-media/staff-media-sheet';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
 
-/** People with an account and no ID photo. Upload Photo, add the portrait, Confirm & Save or Confirm & Next: they leave the list. */
-export function StaffPhotoQueue({ staff }: { staff: MediaStaff[] }) {
+/** People with an account and no ID photo. Once a photo is saved they leave the list. */
+export function StaffPhotoQueue({ staff, teamIds }: { staff: MediaStaff[]; /** A manager's own people come first, everyone else folded below. */ teamIds?: string[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<string | null>(null);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
 
   const remaining = staff.filter((p) => !completedIds.includes(p.id));
+  const mine = teamIds ? remaining.filter((p) => teamIds.includes(p.id)) : remaining;
+  const others = teamIds ? remaining.filter((p) => !teamIds.includes(p.id)) : [];
   const activePerson = remaining.find((p) => p.id === editing) ?? null;
   const hasNext = editing ? remaining.some((p) => p.id !== editing) : false;
 
@@ -43,33 +45,23 @@ export function StaffPhotoQueue({ staff }: { staff: MediaStaff[] }) {
   return (
     <>
       {remaining.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-          {remaining.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
-              <Portrait name={p.full_name} src={null} className="size-12 text-base" />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold break-words">{p.full_name}</span>
-                  <Badge className="border-accent/35 bg-accent/[0.08] text-accent-strong">
-                    <Clock3 className="size-3" aria-hidden /> Photo requested
-                  </Badge>
-                </span>
-                <span className="block text-xs break-words text-muted">
-                  <span translate="no" className="tabular-nums text-ink-2">
-                    {p.employee_code}
-                  </span>
-                  {' · '}
-                  {p.designation ? `${p.designation} (${ROLE_LABEL[p.role as UserRole]})` : ROLE_LABEL[p.role as UserRole]}
-                  {p.manager_name ? ` · Reports to ${p.manager_name}` : ''}
-                </span>
-                <span className="block text-xs break-words text-muted">{[p.department, p.organisation, p.phone].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Button variant="outline" className="w-full sm:w-auto" aria-haspopup="dialog" aria-label={`Upload photo for ${p.full_name}`} onClick={() => setEditing(p.id)}>
-                <Camera aria-hidden /> Upload photo
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-4">
+          {teamIds ? (
+            <section aria-labelledby="your-team-h" className="flex flex-col gap-2">
+              <h2 id="your-team-h" className="text-[15px] font-semibold">
+                Your team ({mine.length})
+              </h2>
+              {mine.length ? <PeopleList people={mine} onAdd={setEditing} /> : <p className="text-sm text-muted">Everyone on your team has a photo.</p>}
+            </section>
+          ) : (
+            <PeopleList people={mine} onAdd={setEditing} />
+          )}
+          {others.length ? (
+            <Disclosure label={`Other departments (${others.length})`}>
+              <PeopleList people={others} onAdd={setEditing} />
+            </Disclosure>
+          ) : null}
+        </div>
       ) : (
         <p className="rounded-panel border border-line bg-surface px-4 py-6 text-center text-sm text-muted">All ID photos are complete.</p>
       )}
@@ -82,5 +74,30 @@ export function StaffPhotoQueue({ staff }: { staff: MediaStaff[] }) {
         onSavedAndNext={() => completeSaved('next')}
       />
     </>
+  );
+}
+
+function PeopleList({ people, onAdd }: { people: MediaStaff[]; onAdd: (id: string) => void }) {
+  return (
+    <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+      {people.map((p) => (
+        <li key={p.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+          <Portrait name={p.full_name} src={null} className="size-11 text-sm" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] leading-snug font-semibold break-words">{p.full_name}</span>
+            <span className="block text-[13px] break-words text-muted">
+              <span translate="no" className="tabular-nums">
+                {p.employee_code}
+              </span>
+              {`, ${p.designation || ROLE_LABEL[p.role as UserRole]}`}
+            </span>
+            {p.manager_name ? <span className="block text-[13px] break-words text-muted">Reports to {p.manager_name}</span> : null}
+          </span>
+          <Button variant="outline" className="shrink-0 px-3.5" aria-haspopup="dialog" aria-label={`Add photo for ${p.full_name}`} onClick={() => onAdd(p.id)}>
+            <Camera aria-hidden /> Add photo
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }

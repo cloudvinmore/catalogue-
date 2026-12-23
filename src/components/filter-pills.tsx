@@ -3,6 +3,7 @@
 import { useId, useRef } from 'react';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
+import { FILTER_FILL } from '@/components/ui/pill-styles';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
@@ -28,12 +29,12 @@ export function Pills<T extends string>({ label, value, options, counts, onChang
               onClick={() => onChange(o)}
               className={cn(
                 'press-sm hit-44 relative isolate inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-200',
-                on ? 'border-transparent text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong',
+                on ? 'border-transparent font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
               )}
             >
-              {on ? <m.span layoutId={`pills-${rowId}`} transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden /> : null}
+              {on ? <m.span layoutId={`pills-${rowId}`} transition={GLIDE} className={FILTER_FILL} aria-hidden /> : null}
               {o}
-              {counts ? <span className={cn('tabular-nums transition-colors duration-200', on ? 'text-on-primary/75' : 'text-muted')}>{counts[o] ?? 0}</span> : null}
+              {counts ? <span className={cn('tabular-nums transition-colors duration-200', on ? 'text-ink-2' : 'text-muted')}>{counts[o] ?? 0}</span> : null}
             </button>
           );
         })}

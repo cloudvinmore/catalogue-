@@ -18,7 +18,7 @@ export default async function DealerTermsPage() {
     <div className="mx-auto w-full max-w-2xl">
       {me.terms_version === DEALER_TERMS_VERSION ? (
         <div className="flex flex-col gap-5">
-          <h1 className="page-title reveal">Partner agreement</h1>
+          <h1 className="page-title">Partner agreement</h1>
           <AgreementRecord firm={org.firm} partnerId={me.code} acceptedAt={me.terms_accepted_at} from="terms" />
         </div>
       ) : (

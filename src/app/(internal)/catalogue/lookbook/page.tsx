@@ -59,7 +59,7 @@ export default async function LookbookPage({ searchParams }: { searchParams: Pro
           )}
           <h1 className="page-title">Lookbook PDF</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted">
-            Up to {LOOKBOOK_MAX_PRODUCTS} pieces with photos, colours and specifications, in one PDF for WhatsApp.
+            Up to {LOOKBOOK_MAX_PRODUCTS} products with photos, colours and specifications, in one PDF for WhatsApp.
           </p>
         </div>
 

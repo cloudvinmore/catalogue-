@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { ArrowDownUp, Check, ChevronDown, Palette, X } from 'lucide-react';
@@ -9,6 +9,8 @@ import { FloatingDialog } from '@/components/floating-dialog';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { SORT_LABEL, type CatalogueSort, type ColourOption } from '@/lib/catalogue-shared';
+import { FILTER_ON } from '@/components/ui/pill-styles';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
 /** The address's own filters (staff: `brand`, `q`, `cat`, `sort`, `letter`, `colour`, `stock`; the dealer screen the same). */
@@ -17,14 +19,12 @@ export type ToolbarQuery = Partial<Record<'brand' | 'q' | 'cat' | 'sort' | 'lett
 /** One brand choice of the phone brand menu: `value` is the `?brand=` word ('' or view `BOTH` = all of this person's brands). */
 export type ToolbarBrand = { value: string; view: string; label: string };
 
-const SHORT: Record<CatalogueSort, string> = { newest: 'New arrivals', updated: 'Updated', name: 'A–Z', 'price-asc': 'Price: low', 'price-desc': 'Price: high' };
-
 const PILL =
   'press-sm hit-44 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const isAll = (b: ToolbarBrand) => !b.value || b.view === 'BOTH';
 
 const QUIET = 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink';
-const ON = 'border-transparent bg-primary font-semibold text-on-primary';
+const ON = FILTER_ON;
 
 /**
  * The catalogue's "ledger line": one quiet row under the category chips, shared by `/catalogue` and `/dealer/catalogue`.
@@ -45,6 +45,7 @@ export function CatalogueToolbar({
   brands,
   brandValue = '',
   showSearch = false,
+  stockFirst = false,
 }: {
   basePath: string;
   query: ToolbarQuery;
@@ -60,9 +61,13 @@ export function CatalogueToolbar({
   brandValue?: string;
   /** Show the active search as a removable chip (the staff screen has no search box of its own). */
   showSearch?: boolean;
+  /** Operations look for what can be sent out before anything else. */
+  stockFirst?: boolean;
 }) {
   const router = useRouter();
   const [colourOpen, setColourOpen] = useState(false);
+  const rail = useRef<HTMLDivElement>(null);
+  useScrollFade(rail);
 
   const href = (patch: ToolbarQuery) => {
     const next = { ...query, ...patch };
@@ -78,9 +83,23 @@ export function CatalogueToolbar({
   const chosenColour = colour ? (colours.find((c) => c.name.toLowerCase() === colour.toLowerCase()) ?? { name: colour, hex: null, products: 0 }) : null;
   const brand = brands && brands.length > 1 ? (brands.find((b) => b.value === brandValue) ?? brands[0]) : null;
 
+  // Near the front: the filter people reach for must not sit past the edge of a phone.
+  const stockPill = (
+    <button
+      type="button"
+      aria-pressed={inStock}
+      onClick={() => router.replace(href({ stock: inStock ? undefined : 'in' }), { scroll: false })}
+      className={cn(PILL, inStock ? ON : QUIET)}
+    >
+      {inStock ? <Check aria-hidden className="size-3.5" /> : null}
+      In stock
+    </button>
+  );
+
   return (
-    <div role="group" aria-label="Sort and filters" className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
+    <div ref={rail} role="group" aria-label="Sort and filters" className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
       <div className="flex w-max items-center gap-2">
+        {stockFirst ? stockPill : null}
         {brand && brands ? (
           <ActionMenu
             label="Brand"
@@ -89,7 +108,7 @@ export function CatalogueToolbar({
               className: cn(PILL, isAll(brand) ? QUIET : ON),
               content: (
                 <>
-                  <span translate="no">{!isAll(brand) && hasWordmark(brand.view) ? <BrandWordmark brand={brand.view} height={brand.view === 'WESTLA' ? '10px' : '12px'} decorative /> : isAll(brand) ? 'All brands' : brand.label}</span>
+                  <span translate="no">{!isAll(brand) && hasWordmark(brand.view) ? <BrandWordmark brand={brand.view} height={brand.view === 'WESTLA' ? '10px' : '12px'} decorative /> : isAll(brand) ? 'Brand' : brand.label}</span>
                   <ChevronDown aria-hidden className="size-3.5 opacity-70" />
                 </>
               ),
@@ -106,6 +125,8 @@ export function CatalogueToolbar({
           />
         ) : null}
 
+        {stockFirst ? null : stockPill}
+
         <ActionMenu
           label="Sort"
           trigger={{
@@ -113,8 +134,7 @@ export function CatalogueToolbar({
             content: (
               <>
                 <ArrowDownUp aria-hidden className="size-3.5 text-ink-2" />
-                <span className="sm:hidden">{SHORT[sort]}</span>
-                <span className="max-sm:hidden">{SORT_LABEL[sort]}</span>
+                {sort === 'newest' ? `Sort: ${SORT_LABEL.newest}` : SORT_LABEL[sort]}
                 <ChevronDown aria-hidden className="size-3.5 opacity-70" />
               </>
             ),
@@ -124,21 +144,11 @@ export function CatalogueToolbar({
 
         {colours.length || chosenColour ? (
           <button type="button" aria-haspopup="dialog" onClick={() => setColourOpen(true)} className={cn(PILL, chosenColour ? ON : QUIET)}>
-            {chosenColour ? <ColourSwatch hex={chosenColour.hex} className="size-3.5 ring-on-primary/60" /> : <Palette aria-hidden className="size-3.5 text-ink-2" />}
+            {chosenColour ? <ColourSwatch hex={chosenColour.hex} className="size-3.5 ring-ink/30" /> : <Palette aria-hidden className="size-3.5 text-ink-2" />}
             <span className="max-w-28 truncate">{chosenColour ? chosenColour.name : 'Colour'}</span>
             <ChevronDown aria-hidden className="size-3.5 opacity-70" />
           </button>
         ) : null}
-
-        <button
-          type="button"
-          aria-pressed={inStock}
-          onClick={() => router.replace(href({ stock: inStock ? undefined : 'in' }), { scroll: false })}
-          className={cn(PILL, inStock ? ON : QUIET)}
-        >
-          {inStock ? <Check aria-hidden className="size-3.5" /> : null}
-          In stock
-        </button>
 
         {showSearch && query.q ? (
           <Link href={href({ q: undefined })} className={cn(PILL, QUIET, 'pr-2.5 text-ink')}>

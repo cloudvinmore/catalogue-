@@ -23,9 +23,11 @@ export type ActiveCustomerCard = {
   draft: { id: string; itemCount: number } | null;
 };
 
-/** Three actions in one row at every size: icon over the words on a phone (each tile as wide as its words, so none wraps), beside them from 640px. */
+/** One row at every size: Attend customer leads (the only filled one), the other two stay quiet. */
 const ACTION =
-  'press flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-2 rounded-card border border-line bg-surface px-1 py-3 text-center text-[13px] leading-tight font-semibold text-ink shadow-contact transition-colors hover:bg-tint sm:min-h-14 sm:flex-row sm:gap-2.5 sm:px-4 sm:text-[15px] [&_svg]:size-5';
+  'press flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border px-1 py-2 text-center text-[13px] leading-tight font-semibold shadow-contact transition-colors sm:min-h-14 sm:flex-row sm:gap-2.5 sm:px-4 sm:text-[15px] [&_svg]:size-5';
+const LEAD = 'border-primary bg-primary text-on-primary hover:bg-primary-hover';
+const QUIET = 'border-line bg-surface text-ink hover:bg-tint';
 
 type Props = {
   active: ActiveCustomerCard | null;
@@ -96,17 +98,17 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
   return (
     <nav aria-label="Quick actions" className="grid min-w-0 auto-cols-auto grid-flow-col gap-2 sm:auto-cols-fr sm:gap-3">
       {addCustomer ? (
-        <button type="button" aria-haspopup="dialog" onClick={() => setAttending(true)} className={ACTION}>
+        <button type="button" aria-haspopup="dialog" onClick={() => setAttending(true)} className={cn(ACTION, LEAD)}>
           <UserRoundCheck aria-hidden /> Attend customer
         </button>
       ) : null}
       {newQuote ? (
-        <NewQuotationButton attending={null} className={ACTION}>
+        <NewQuotationButton attending={null} className={cn(ACTION, QUIET)}>
           <FilePlus2 aria-hidden /> New quotation
         </NewQuotationButton>
       ) : null}
       {addCustomer ? (
-        <Link href="/customers/new" className={ACTION}>
+        <Link href="/customers/new" className={cn(ACTION, QUIET)}>
           <UserPlus aria-hidden /> New customer
         </Link>
       ) : null}

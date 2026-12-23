@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { categoryHref } from '@/lib/catalogue-shared';
 import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updating-card';
 import { packLabel, type ProductExtras } from '@/lib/product-extras-shared';
+import { cn } from '@/lib/utils';
 import { shownSpecRows } from '@/lib/specs';
 
 const panelTitle = 'mb-3 text-xl font-bold tracking-[-0.02em] text-ink';
@@ -12,12 +13,11 @@ const panelTitle = 'mb-3 text-xl font-bold tracking-[-0.02em] text-ink';
  * (`dealer/product-view.tsx`). Specs never hold a price, so the same table is safe for every role.
  *
  * While the product has no details of its own (`hasDetailedSpecs`: no description, manufacturer text or spec other than availability)
- * the table lists only the real facts (product code, pieces per set, stored availability) and `SpecsUpdatingCard` stands in for the
+ * the table lists only the real facts (pieces per set, category, stored availability) and `SpecsUpdatingCard` stands in for the
  * rest, with none of the made-up warranty / manufacturer lines. Saving any real detail brings the full table and the About blocks back.
  */
 export function ProductSpecsSection({
   audience,
-  skuCode,
   piecesPerSet,
   specs,
   description,
@@ -26,8 +26,6 @@ export function ProductSpecsSection({
   order,
 }: {
   audience: SpecsAudience;
-  /** Null while presenting to a customer: no product code on that screen. */
-  skuCode: string | null;
   piecesPerSet: number;
   specs: Record<string, unknown>;
   description: string | null;
@@ -44,10 +42,10 @@ export function ProductSpecsSection({
     ...(order?.packQty ? [{ key: 'packing', label: 'Packing', value: packLabel(order.packQty, piecesPerSet) }] : []),
   ];
   const rows = [...numbers, ...shown.rows.filter((r) => !numbers.some((n) => n.key === r.key))];
-  const facts = (skuCode ? 1 : 0) + (piecesPerSet > 1 ? 1 : 0) + rows.length;
+  const facts = (categories?.length ? 1 : 0) + (piecesPerSet > 1 ? 1 : 0) + rows.length;
 
   return (
-    <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
+    <section className={cn('grid gap-8 border-t border-line pt-8 md:gap-12', (description || manufacturerInfo) && 'md:grid-cols-2')}>
       <details open className="group">
         <summary className="mb-1 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-field [&::-webkit-details-marker]:hidden">
           <h2 id="specs-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
@@ -58,11 +56,6 @@ export function ProductSpecsSection({
         {facts ? (
           <table aria-labelledby="specs-h" className="w-full text-[15px]">
             <tbody className="divide-y divide-line border-t border-line">
-              {skuCode ? (
-                <SpecRow label="Code">
-                  <span className="tracking-[0.04em] tabular-nums">{skuCode}</span>
-                </SpecRow>
-              ) : null}
               {piecesPerSet > 1 ? (
                 <SpecRow label="Pieces per set">
                   <span className="tabular-nums">{piecesPerSet}</span>
@@ -73,19 +66,21 @@ export function ProductSpecsSection({
                   {s.value}
                 </SpecRow>
               ))}
+              {categories?.length ? (
+                <SpecRow label="Category">
+                  <span className="flex flex-wrap gap-x-4 gap-y-1">
+                    {categories.map((c) => (
+                      <Link key={c} href={categoryHref(c)} className="hit-44 relative underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+                        {c}
+                      </Link>
+                    ))}
+                  </span>
+                </SpecRow>
+              ) : null}
             </tbody>
           </table>
         ) : null}
         {detailed ? null : <SpecsUpdatingCard audience={audience} className={facts ? 'mt-5' : undefined} />}
-        {categories?.length ? (
-          <div className="mt-5 flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <Link key={c} href={categoryHref(c)} className="press hit-44 rounded-full bg-tint px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-soft">
-                {c}
-              </Link>
-            ))}
-          </div>
-        ) : null}
       </details>
 
       {description || manufacturerInfo ? (

@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
 
@@ -20,11 +21,11 @@ export type AssignedPickup = {
  * Open pickups assigned to the signed-in person. Null when the list could not be read: the scanner below it must still
  * open, and a failed read must not say "nothing assigned".
  */
-export async function listMyAssignedPickups(): Promise<AssignedPickup[] | null> {
+export const listMyAssignedPickups = cache(async (): Promise<AssignedPickup[] | null> => {
   const { data, error } = await (await createClient()).rpc('ops_my_assigned_pickups');
   if (error) {
     console.error('[ops] assigned pickups', error.message);
     return null;
   }
   return assertPriceFree((data ?? []) as AssignedPickup[], 'assigned pickups');
-}
+});

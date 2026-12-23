@@ -15,34 +15,29 @@ export type ServiceMode = (typeof SERVICE_MODES)[number];
 export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = { ON_SITE: 'On-site', OFF_SITE: 'Off-site' };
 export const CHARGE_MODES = ['PAID', 'FOC'] as const;
 export type ChargeMode = (typeof CHARGE_MODES)[number];
-export const CHARGE_MODE_LABEL: Record<ChargeMode, string> = { PAID: 'Paid', FOC: 'FOC (Free of Charge)' };
+export const CHARGE_MODE_LABEL: Record<ChargeMode, string> = { PAID: 'Chargeable', FOC: 'Free of charge' };
 /** Internal (046): never rendered on a dealer screen. */
 export const PRIORITIES = ['NORMAL', 'HIGH'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_LABEL: Record<Priority, string> = { NORMAL: 'Normal', HIGH: 'High' };
-/** "On-site · FOC (Free of Charge)", or nothing. Dealer-safe. */
+/** "On-site, free of charge", or nothing. Dealer-safe. */
 export function decisionTerms(serviceMode: ServiceMode | null | undefined, chargeMode: ChargeMode | null | undefined): string | null {
   const parts = [serviceMode ? SERVICE_MODE_LABEL[serviceMode] : null, chargeMode ? CHARGE_MODE_LABEL[chargeMode] : null].filter(Boolean);
-  return parts.length ? parts.join(' · ') : null;
+  return parts.length ? parts.join(', ') : null;
 }
 
 export const MAX_COMPLAINT_PHOTOS = 3;
 export const COMPLAINT_BUCKET = 'complaint-media';
 
-/** What the dealer reads on the timeline. */
+/** The status pill, in the words of the stages below; the same for dealers and staff. */
 export const DEALER_STATUS_TEXT: Record<ComplaintStatus, string> = {
-  REGISTERED: 'Registered',
-  AWAITING_INSPECTION: 'Awaiting assessment',
-  INSPECTED: 'Assessment complete',
-  APPROVED: 'Approved',
+  REGISTERED: 'New',
+  AWAITING_INSPECTION: 'Checking',
+  INSPECTED: 'Awaiting approval',
+  APPROVED: 'Fixing',
   REJECTED: 'Not approved',
   PICKED_UP: 'Picked up',
   CLOSED: 'Closed',
-};
-/** Staff wording. */
-export const STAFF_STATUS_TEXT: Record<ComplaintStatus, string> = {
-  ...DEALER_STATUS_TEXT,
-  INSPECTED: 'Assessment complete · awaiting approval',
 };
 export const DECISION_LABEL: Record<ComplaintDecision, string> = {
   RETURN: 'Return',
@@ -61,28 +56,16 @@ export const needsPickup = (decision: string | null) => decision === 'RETURN' ||
 export const hasVoucher = (status: ComplaintStatus, decision: ComplaintDecision | null) =>
   (status === 'APPROVED' || status === 'PICKED_UP' || status === 'CLOSED') && decision !== null && decision !== 'TECHNICAL_GUIDANCE' && decision !== 'CREDIT_NOTE';
 
-/** The short word on a list card, where the full status text would not fit beside the number and date. */
-export const CARD_STATUS_TEXT: Record<ComplaintStatus, string> = {
-  REGISTERED: 'Registered',
-  AWAITING_INSPECTION: 'Assessment',
-  INSPECTED: 'Assessment complete',
-  APPROVED: 'Approved',
-  REJECTED: 'Not approved',
-  PICKED_UP: 'Picked up',
-  CLOSED: 'Closed',
-};
-export const STAFF_CARD_STATUS_TEXT: Record<ComplaintStatus, string> = { ...CARD_STATUS_TEXT, INSPECTED: 'Awaiting approval' };
-
 /** The five stages of a complaint, on the stepper, the dealer's list filters and the staff overview strip. */
 export const COMPLAINT_STAGES = [
-  { key: 'registration', label: 'Registration', statuses: ['REGISTERED'] },
-  { key: 'assessment', label: 'Assessment', statuses: ['AWAITING_INSPECTION'] },
-  { key: 'approval', label: 'Approval', statuses: ['INSPECTED'] },
-  { key: 'resolution', label: 'Resolution', statuses: ['APPROVED', 'PICKED_UP'] },
-  { key: 'closure', label: 'Closure', statuses: ['CLOSED', 'REJECTED'] },
+  { key: 'registration', label: 'New', statuses: ['REGISTERED'] },
+  { key: 'assessment', label: 'Checking', statuses: ['AWAITING_INSPECTION'] },
+  { key: 'approval', label: 'Awaiting approval', statuses: ['INSPECTED'] },
+  { key: 'resolution', label: 'Fixing', statuses: ['APPROVED', 'PICKED_UP'] },
+  { key: 'closure', label: 'Closed', statuses: ['CLOSED', 'REJECTED'] },
 ] as const satisfies readonly { key: string; label: string; statuses: readonly ComplaintStatus[] }[];
 
-/** The list filters: everything, or one stage. A complaint that was not approved is finished, so it sits under Closure. */
+/** The list filters: everything, or one stage. A complaint that was not approved is finished, so it sits under Closed. */
 export const COMPLAINT_FILTERS = [{ key: 'all', label: 'All', statuses: null }, ...COMPLAINT_STAGES] as const;
 export type ComplaintFilter = (typeof COMPLAINT_FILTERS)[number];
 
@@ -113,18 +96,16 @@ type Milestones = { received_at?: string | null; credit_note_ref?: string | null
 
 const milestoneText = (status: ComplaintStatus, m: Milestones): string | null => {
   if (status === 'PICKED_UP' && m.received_at) return 'Received at warehouse';
-  if (status === 'CLOSED' && m.credit_note_ref) return 'Credit note issued · Closed';
+  if (status === 'CLOSED' && m.credit_note_ref) return 'Closed, credit note issued';
   return null;
 };
 
-/** The status pill on a dealer's complaint. */
-export const dealerStatusText = (status: ComplaintStatus, m: Milestones) => milestoneText(status, m) ?? DEALER_STATUS_TEXT[status];
-/** The status pill on the staff complaint page. */
-export const staffStatusText = (status: ComplaintStatus, m: Milestones) => milestoneText(status, m) ?? STAFF_STATUS_TEXT[status];
+/** The status pill on a complaint. */
+export const complaintStatusText = (status: ComplaintStatus, m: Milestones) => milestoneText(status, m) ?? DEALER_STATUS_TEXT[status];
 
 /**
- * The horizontal track: Registration, Assessment, Approval, Resolution, Closure, the same for every decision (a pickup, a repair,
- * guidance and a spare part are all Resolution). One that was not approved has no Resolution: it goes from "Not approved" to Closure.
+ * The horizontal track: New, Checking, Awaiting approval, Fixing, Closed, the same for every decision (a pickup, a repair,
+ * guidance and a spare part are all Fixing). One that was not approved has no Fixing: it goes from "Not approved" to Closed.
  * A closed complaint with no decision was not approved: that is the only way to close one without it.
  */
 export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null): ProgressStep[] {
@@ -152,6 +133,10 @@ export function complaintDate(iso: string, now = new Date()): string {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: istYear(then) === istYear(now) ? undefined : 'numeric', timeZone: 'Asia/Kolkata' }).format(then);
 }
 
+/** Whole days since it was registered (Indian calendar days). */
+export const complaintAge = (iso: string, now = new Date()) => Math.max(0, istDay(now) - istDay(new Date(iso)));
+export const ageText = (days: number) => (days === 0 ? 'today' : days === 1 ? '1 day' : `${days} days`);
+
 export const complaintStamp = (iso: string) =>
   new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
@@ -173,6 +158,8 @@ export type ComplaintTicket = {
   thumbUrl: string | null;
   /** Staff lists only (040): who to ring about it, and who is ringing. Never set on a dealer screen. */
   contact?: { name: string | null; mobile: string | null; staffName: string; priority?: Priority | null };
+  /** Staff lists only: whose move it is ("With Dispatch"), null once it is over. */
+  waitingOn?: string | null;
 };
 
 /** How a ticket number is written wherever a person reads it. */
@@ -228,7 +215,7 @@ export const TASK_LABEL: Record<string, string> = {
   PART_ID: 'Identify the part',
   REPAIR: 'Repair & service',
   GUIDANCE: 'Technical guidance',
-  COORDINATE: 'Coordination only',
+  COORDINATE: 'Vehicle planning',
   RECEIVE: 'Check in the return',
   TRIAGE: 'Confirm the return',
   ACCOUNTS: 'Credit note',
@@ -245,11 +232,11 @@ export const dutyName = (duty: string) => PERMISSION_LABEL[duty as OpsDuty]?.lab
 export function nowWith(c: { status: ComplaintStatus; inspectorName?: string | null; tasks: TaskLine[] }): string | null {
   switch (c.status) {
     case 'REGISTERED':
-      return 'Awaiting salesperson';
+      return 'the salesperson';
     case 'AWAITING_INSPECTION':
-      return c.inspectorName ? `Assessment: ${c.inspectorName}` : 'Assessment in progress';
+      return c.inspectorName ?? 'the salesperson';
     case 'INSPECTED':
-      return 'Management approval';
+      return 'a manager';
     case 'APPROVED':
     case 'PICKED_UP': {
       const duties = [...new Set(openOwnerTasks(c.tasks).map((t) => dutyName(t.duty)))];

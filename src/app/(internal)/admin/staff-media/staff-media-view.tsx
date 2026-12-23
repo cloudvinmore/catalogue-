@@ -2,14 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, UserPlus, UserSearch } from 'lucide-react';
+import { Camera, Search, UserPlus, UserSearch } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/form';
-import { StatusDot } from '@/components/ledger';
+import { Input, Select } from '@/components/ui/form';
 import { DEPARTMENTS, sameDepartment } from '@/lib/auth/permissions';
 import { upperCaseInput } from '@/lib/utils';
 import { NewRequestSheet, type ManagerOption } from './new-request-sheet';
@@ -27,6 +26,8 @@ export type MediaStaff = {
   role: string;
   is_active: boolean;
   phone: string | null;
+  /** Set instead of `phone` for someone who may not see it: its last four digits, or '' when none is stored. */
+  phoneEnds?: string;
   show_phone_on_card: boolean;
   avatar_path: string | null;
   id_card_token: string;
@@ -34,19 +35,18 @@ export type MediaStaff = {
   manager_name?: string | null;
 };
 
-const PHOTO_FILTERS = ['All', 'Missing photo', 'Has photo'] as const;
+const PHOTO_FILTERS = ['Missing', 'Has photo', 'All'] as const;
 type PhotoFilter = (typeof PHOTO_FILTERS)[number];
-const DEPT_FILTERS = ['All', ...DEPARTMENTS] as const;
-type DeptFilter = (typeof DEPT_FILTERS)[number];
+type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
 
 const hasPhoto = (p: MediaStaff, filter: PhotoFilter) => filter === 'All' || (filter === 'Has photo') === !!p.avatar_path;
 const inDept = (p: MediaStaff, dept: DeptFilter) => dept === 'All' || sameDepartment(p.department, dept);
 
-export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaStaff[]; managers: ManagerOption[]; canRequest: boolean }) {
+export function StaffMediaView({ tabs, staff, managers, canRequest }: { tabs: React.ReactNode; staff: MediaStaff[]; managers: ManagerOption[]; canRequest: boolean }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
-  const [photo, setPhoto] = useState<PhotoFilter>('All');
+  const [photo, setPhoto] = useState<PhotoFilter>(() => (staff.some((p) => p.is_active && !p.avatar_path) ? 'Missing' : 'All'));
   const [dept, setDept] = useState<DeptFilter>('All');
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -73,12 +73,11 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
   const active = staff.filter((p) => p.is_active);
   const done = active.filter((p) => p.avatar_path).length;
   const photoCounts = Object.fromEntries(PHOTO_FILTERS.map((f) => [f, found.filter((p) => inDept(p, dept) && hasPhoto(p, f)).length]));
-  const deptCounts = Object.fromEntries(DEPT_FILTERS.map((d) => [d, found.filter((p) => hasPhoto(p, photo) && inDept(p, d)).length]));
   const person = staff.find((p) => p.id === editing) ?? null;
 
   return (
     <div className="flex flex-col gap-5 pb-24 lg:pb-10">
-      <header className="flex flex-col gap-3">
+      <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="page-title">Staff photos &amp; IDs</h1>
           {canRequest ? (
@@ -87,27 +86,21 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
             </Button>
           ) : null}
         </div>
-        <div className="max-w-md">
-          <p className="text-sm text-ink-2">
-            <span className="font-semibold tabular-nums text-ink">
-              {done} of {active.length}
-            </span>{' '}
-            active staff have portrait photos
-          </p>
-          <div role="progressbar" aria-label="Portrait photos added" aria-valuemin={0} aria-valuemax={active.length} aria-valuenow={done} className="mt-2 h-1.5 overflow-hidden rounded-full bg-soft">
-            <div className="h-full origin-left rounded-full bg-primary transition-transform duration-300" style={{ transform: `scaleX(${active.length ? done / active.length : 0})` }} />
-          </div>
-        </div>
+        <p className="text-sm text-muted tabular-nums">
+          {active.length === done ? `All ${done} active staff have a photo` : `${active.length - done} of ${active.length} active staff need a photo`}
+        </p>
       </header>
+      {tabs}
 
-      <div className="flex flex-col gap-2">
-        <div className="relative max-w-xl">
+      <div className="flex flex-col gap-3">
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input
             type="search"
             name="staff-search"
             aria-label="Search by name, staff ID or designation"
-            placeholder="Name, Staff ID or designation…"
+            placeholder="Name, Staff ID or job"
             autoComplete="off"
             spellCheck={false}
             className="pl-9"
@@ -119,8 +112,16 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
             }}
           />
         </div>
+        <Select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)}>
+          <option value="All">All departments</option>
+          {DEPARTMENTS.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </Select>
+        </div>
         <Pills label="Photo" value={photo} options={PHOTO_FILTERS} counts={photoCounts} onChange={setPhoto} />
-        <Pills label="Department" value={dept} options={DEPT_FILTERS} counts={deptCounts} onChange={setDept} />
       </div>
 
       {shown.length ? (
@@ -129,20 +130,21 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
             <li key={p.id} className="stagger-in flex" style={{ '--i': Math.min(i, 12) } as React.CSSProperties}>
               <button type="button" onClick={() => setEditing(p.id)} aria-haspopup="dialog" className="press group flex w-full min-w-0 flex-col gap-2.5 text-left">
                 <span className="relative block">
-                  <PortraitFrame name={p.full_name} src={p.avatarUrl} dim={!p.is_active} />
-                  {!p.is_active ? <span className="glass absolute top-2 left-2 rounded-full px-2.5 py-1 text-[11px] leading-none font-semibold text-ink">Switched off</span> : null}
+                  <PortraitFrame name={p.full_name} src={p.avatarUrl} dim={!p.is_active}>
+                    {p.avatar_path ? null : (
+                      <span className="absolute inset-x-2 bottom-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface text-[13px] font-semibold text-ink transition-colors group-hover:border-primary/50">
+                        <Camera className="size-4" aria-hidden /> Add photo
+                      </span>
+                    )}
+                  </PortraitFrame>
+                  {!p.is_active ? <span className="glass absolute top-2 left-2 rounded-full px-2.5 py-1 text-xs leading-none font-semibold text-ink">Switched off</span> : null}
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5 px-0.5">
                   <span className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-primary">{p.full_name}</span>
-                  <span className="truncate text-xs text-muted">
-                    <span translate="no" className="tabular-nums text-ink-2">
-                      {p.employee_code}
-                    </span>
-                    {p.designation ? ` · ${p.designation}` : ''}
+                  <span className="truncate text-[13px] text-muted">{p.designation ?? 'No job title'}</span>
+                  <span translate="no" className="text-[13px] text-muted tabular-nums">
+                    {p.employee_code}
                   </span>
-                  <StatusDot dot={p.avatar_path ? 'bg-ok' : 'bg-gold'} className="mt-1">
-                    {p.avatar_path ? 'Photo ready' : 'No photo'}
-                  </StatusDot>
                 </span>
                 <span className="sr-only">Edit photo and details</span>
               </button>
@@ -152,7 +154,7 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
       ) : (
         <EmptyState
           icon={<UserSearch aria-hidden />}
-          title="No results match these filters"
+          title={photo === 'Missing' && !needle && dept === 'All' ? 'Everyone has a photo' : 'No one matches'}
           actions={
             <Button
               variant="outline"
@@ -162,7 +164,7 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
                 setDept('All');
               }}
             >
-              Clear filters
+              Show everyone
             </Button>
           }
         />

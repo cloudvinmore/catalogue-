@@ -12,7 +12,15 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
   ARCHITECT_DESIGNER: 'Architect / designer',
 };
 /** Short badge text for the pill and tables. */
-export const SEGMENT_SHORT: Record<Segment, string> = { B2B_REGISTERED: 'Dealer', B2B_UNREGISTERED: 'Dealer', RETAIL: 'Retail', ARCHITECT_DESIGNER: 'Architect' };
+export const SEGMENT_SHORT: Record<Segment, string> = { B2B_REGISTERED: 'Dealer', B2B_UNREGISTERED: 'Dealer', RETAIL: 'Retail buyer', ARCHITECT_DESIGNER: 'Architect' };
+
+/** The three kinds of customer people choose between; whether a dealer's GST number is on record is a separate fact. */
+export const CUSTOMER_TYPES = ['dealer', 'retail', 'architect'] as const;
+export type CustomerType = (typeof CUSTOMER_TYPES)[number];
+export const CUSTOMER_TYPE_LABEL: Record<CustomerType, string> = { dealer: 'Dealer', retail: 'Retail buyer', architect: 'Architect / designer' };
+export const TYPE_SEGMENTS: Record<CustomerType, Segment[]> = { dealer: ['B2B_REGISTERED', 'B2B_UNREGISTERED'], retail: ['RETAIL'], architect: ['ARCHITECT_DESIGNER'] };
+/** Saved as a dealer with GST, but without the number. */
+export const isGstMissing = (segment: Segment, gstin: string | null | undefined) => segment === 'B2B_REGISTERED' && !gstin;
 
 /** Only a dealer (B2B) customer is ever shown or quoted dealer price (DP). */
 export const isB2B = (s: Segment) => s === 'B2B_REGISTERED' || s === 'B2B_UNREGISTERED';
@@ -49,7 +57,7 @@ export const EVENT_TAG = 'DEC_2026_EXPO';
 
 export const VISIT_CHANNELS = ['SHOWROOM', 'PHONE', 'EXPO', 'FIELD'] as const;
 export type VisitChannel = (typeof VISIT_CHANNELS)[number];
-export const CHANNEL_LABEL: Record<VisitChannel, string> = { SHOWROOM: 'Showroom', PHONE: 'Phone call', EXPO: 'Expo', FIELD: 'Field visit' };
+export const CHANNEL_LABEL: Record<VisitChannel, string> = { SHOWROOM: 'Showroom', PHONE: 'Phone call', EXPO: 'Expo', FIELD: 'Site visit' };
 
 /** sessionStorage key: a new caller's mobile goes to the quick-capture form this way, never in a URL. */
 export const PREFILL_MOBILE_KEY = 'indfurn_prefill_mobile';

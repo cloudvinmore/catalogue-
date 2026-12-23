@@ -40,7 +40,7 @@ export default async function DealerAccountPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 sm:gap-6">
       <div className="flex flex-col gap-4">
-        <h1 className="page-title reveal">Settings</h1>
+        <h1 className="page-title">Settings</h1>
         <PartnerPassCard
           firm={org.firm}
           dealerCode={org.dealer_code}
@@ -75,7 +75,7 @@ export default async function DealerAccountPage() {
       ) : null}
 
       <SettingsGroup title="Security & app">
-        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change login password" title="Change password" note={staff ? 'Forgotten your password? Contact your firm owner.' : 'Forgotten your password? Contact your INDFURN salesperson.'} size="md" focusSelector='input[name="current"]'>
+        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change your password" title="Change password" note={staff ? 'Forgotten your password? Contact your firm owner.' : 'Forgotten your password? Contact your INDFURN salesperson.'} size="md" focusSelector='input[name="current"]'>
           <OwnPasswordForm inDialog username={me.code} change={changeDealerPassword} note={staff ? 'Forgotten your password? Contact your firm owner.' : 'Forgotten your password? Contact your INDFURN salesperson.'} />
         </SettingsDialogRow>
         {complaintsOpen ? <NotificationsRow userId={profile.id} scope={DEALER_ALERTS} /> : null}

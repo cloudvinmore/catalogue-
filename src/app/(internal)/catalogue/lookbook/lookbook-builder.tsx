@@ -175,7 +175,7 @@ export function LookbookBuilder({
   function addItem(item: SelectedItem) {
     if (selectedIds.has(item.id)) return;
     if (selected.length >= LOOKBOOK_MAX_PRODUCTS) {
-      showFlash(`Your lookbook is full (${LOOKBOOK_MAX_PRODUCTS} pieces). Remove one to add another.`);
+      showFlash(`Your lookbook is full (${LOOKBOOK_MAX_PRODUCTS} products). Remove one to add another.`);
       return;
     }
     setSelected((prev) => [...prev, item]);
@@ -232,7 +232,7 @@ export function LookbookBuilder({
     startSaving(async () => {
       const res = await runSafeAction(() => saveVisitInterest(selected.map((s) => s.id)));
       if (!res.ok) return setError(res.error);
-      showFlash(`Saved ${res.data.saved} ${res.data.saved === 1 ? 'piece' : 'pieces'} to ${saveTo}.`);
+      showFlash(`Saved ${res.data.saved} ${res.data.saved === 1 ? 'product' : 'products'} to ${saveTo}.`);
     });
   }
 
@@ -243,7 +243,7 @@ export function LookbookBuilder({
     const shareData: ShareData = {
       files: [pdf.file],
       title: customerName.trim() ? `INDFURN Lookbook · ${customerName.trim()}` : 'INDFURN Furniture Lookbook',
-      text: `A selection of ${selected.length} INDFURN ${selected.length === 1 ? 'piece' : 'pieces'} with colours and specifications.`,
+      text: `A selection of ${selected.length} INDFURN ${selected.length === 1 ? 'product' : 'products'} with colours and specifications.`,
     };
 
     if (canShareFile(pdf.file)) {
@@ -287,7 +287,7 @@ export function LookbookBuilder({
             <h2 id="picker-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
               Select products
             </h2>
-            <p className="text-xs text-muted">Search by name, code or colour (max {LOOKBOOK_MAX_PRODUCTS} pieces)</p>
+            <p className="text-xs text-muted">Search by name, code or colour (max {LOOKBOOK_MAX_PRODUCTS} products)</p>
           </div>
           <span className="rounded-full border border-line bg-tint px-3 py-1 text-xs font-semibold text-ink tabular-nums">
             {selected.length} / {LOOKBOOK_MAX_PRODUCTS}
@@ -318,7 +318,7 @@ export function LookbookBuilder({
 
         {term.length >= 2 ? (
           <div className="flex flex-col gap-2">
-            <p className="micro text-muted">{searching ? 'Searching…' : closest && hits.length ? `Showing closest matches for “${term}”` : `${hits.length} matching ${hits.length === 1 ? 'piece' : 'pieces'}`}</p>
+            <p className="micro text-muted">{searching ? 'Searching…' : closest && hits.length ? `Showing closest matches for “${term}”` : `${hits.length} matching ${hits.length === 1 ? 'product' : 'products'}`}</p>
             {!searching && hits.length === 0 ? (
               <p className="rounded-panel border border-dashed border-line-strong bg-paper px-4 py-6 text-center text-sm text-muted">
                 No matching catalogue products for &ldquo;{term}&rdquo;.
@@ -403,9 +403,9 @@ export function LookbookBuilder({
         <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
           <div>
             <h2 id="shortlist-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
-              Selected pieces ({selected.length})
+              Selected products ({selected.length})
             </h2>
-            <p className="text-xs text-muted">Two pieces per A4 page</p>
+            <p className="text-xs text-muted">Two products per A4 page</p>
           </div>
           {selected.length > 0 ? (
             <button
@@ -421,9 +421,9 @@ export function LookbookBuilder({
         {selected.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-panel border border-dashed border-line-strong bg-paper px-4 py-10 text-center">
             <BookOpen className="size-6 text-muted" aria-hidden />
-            <p className="font-semibold text-ink">No pieces selected</p>
+            <p className="font-semibold text-ink">No products selected</p>
             <p className="max-w-xs text-xs text-muted">
-              Search or tap <span className="font-semibold text-ink">Add</span> from recent pieces on the left, or browse the{' '}
+              Search or tap <span className="font-semibold text-ink">Add</span> from recent products on the left, or browse the{' '}
               <Link href="/catalogue" className="font-semibold text-primary underline underline-offset-4">
                 catalogue
               </Link>

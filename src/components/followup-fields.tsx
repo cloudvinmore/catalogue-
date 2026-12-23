@@ -2,6 +2,8 @@
 
 import { useId, useState } from 'react';
 import { Input, Textarea } from '@/components/ui/form';
+import { FILTER_ON } from '@/components/ui/pill-styles';
+import { DateInput } from '@/components/ui/date-input';
 import { addDaysIst, clockValue, FOLLOWUP_METHODS, FOLLOWUP_NOTE_MAX, readFollowupNote, todayIstDate, writeFollowupNote, type FollowupMethod } from '@/lib/followups-shared';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +34,7 @@ export function useFollowupDraft(initial: () => FollowupDraft) {
 export const choiceChip = (on: boolean) =>
   cn(
     'press-sm inline-flex min-h-11 items-center justify-center rounded-full border px-3 text-sm font-medium transition-colors',
-    on ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+    on ? FILTER_ON : 'border-line-strong bg-surface text-ink hover:bg-tint/40',
   );
 
 /** Day, time, method and notes of a follow-up. The one set of fields for closing a visit, scheduling and rescheduling. */
@@ -41,7 +43,7 @@ export function FollowupFields({ draft, patch }: { draft: FollowupDraft; patch: 
   const days: { key: When; label: string }[] = [
     { key: 'tomorrow', label: 'Tomorrow' },
     { key: 'two', label: 'In 2 days' },
-    { key: 'custom', label: 'Custom' },
+    { key: 'custom', label: 'Pick a date' },
   ];
   return (
     <div className="flex flex-col gap-4">
@@ -55,7 +57,7 @@ export function FollowupFields({ draft, patch }: { draft: FollowupDraft; patch: 
       <div className="grid grid-cols-[1.2fr_1fr] gap-2.5 sm:grid-cols-2 sm:gap-3">
         <label htmlFor={`${id}-date`} className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
           Date
-          <Input id={`${id}-date`} type="date" required min={todayIstDate()} value={dateFor(draft)} onChange={(e) => patch({ when: 'custom', date: e.target.value })} className="h-12 min-w-0 px-3 text-base font-normal tabular-nums [&::-webkit-calendar-picker-indicator]:ml-0" />
+          <DateInput id={`${id}-date`} required min={todayIstDate()} value={dateFor(draft)} onChange={(e) => patch({ when: 'custom', date: e.target.value })} className="h-12 min-w-0 px-3 text-base font-normal tabular-nums [&::-webkit-calendar-picker-indicator]:ml-0" />
         </label>
         <label htmlFor={`${id}-time`} className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
           Time

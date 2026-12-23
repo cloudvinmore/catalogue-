@@ -31,7 +31,7 @@ export function OutOfStockTag({
 }
 
 /**
- * Centred architectural pill inside the soft alabaster out-of-stock veil (`OutOfStockCardOverlay`) on catalogue tiles.
+ * The pill inside the soft alabaster out-of-stock veil (`OutOfStockCardOverlay`) on catalogue tiles.
  * Scales smoothly with tile width (`cqw`) so it stays balanced and unobstructed from 2-up 375px phones to 1280px desktops.
  */
 export function OutOfStockCenterBadge({ label = OUT_OF_STOCK }: { label?: string }) {

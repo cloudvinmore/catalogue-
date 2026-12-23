@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bell, Inbox as InboxIcon, MessageSquareWarning, QrCode, ShieldAlert, Store } from 'lucide-react';
+import { Bell, ClipboardList, Inbox as InboxIcon, MessageSquareWarning, QrCode, ShieldAlert, Store } from 'lucide-react';
 import Link from '@/components/app-link';
 import { CountBadge } from '@/components/count-badge';
 import { useBell } from '@/components/pending-count';
@@ -24,17 +24,18 @@ const QUEUE_ICON: Record<InboxQueue['key'], React.ReactNode> = {
   complaints: <MessageSquareWarning />,
   blocked: <ShieldAlert />,
   pickup: <QrCode />,
+  tasks: <ClipboardList />,
 };
 
 /**
- * The one place for "something needs you", in the staff top bar and the dealer header. The badge is unread alerts plus whatever
- * waits on screens the dock shows no number for (`useBell`, seeded by the layout). The panel reads its content when it is opened
+ * The one place for "something needs you", in the staff top bar and the dealer header. The red number is only
+ * what waits for this person where the dock shows none; unread news lights a small dot (`useBell`, seeded by the layout). The panel reads its content when it is opened
  * and never before: what is waiting first, then the last 30 alerts. `alerts`: this login can be sent alerts at all, so the panel
  * offers to turn them on for this device.
  */
 export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: boolean; note: string }) {
   const pathname = usePathname();
-  const { count, setCount } = useBell();
+  const { bell, setBell } = useBell();
   const [open, setOpen] = useState(false);
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,8 +51,8 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
     const res = await runSafeAction(loadInbox);
     if (!res.ok) return setError(res.error);
     setInbox(res.inbox);
-    setCount(res.inbox.unread + res.inbox.offDock); // what was just read is the truth
-  }, [setCount]);
+    setBell({ due: res.inbox.offDock, unread: res.inbox.unread }); // what was just read is the truth
+  }, [setBell]);
 
   function show() {
     setOpen(true);
@@ -61,7 +62,7 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
   function read(alert: InboxAlert) {
     if (!alert.unread) return;
     setInbox((i) => i && { ...i, unread: Math.max(0, i.unread - 1), alerts: i.alerts.map((a) => (a.id === alert.id ? { ...a, unread: false } : a)) });
-    setCount((n) => Math.max(0, n - 1));
+    setBell((b) => ({ ...b, unread: Math.max(0, b.unread - 1) }));
     void markAlertRead(alert.id).catch(() => {});
   }
 
@@ -72,7 +73,7 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
     setMarking(false);
     if (!res.ok) return setError(res.error);
     setInbox({ ...inbox, unread: 0, alerts: inbox.alerts.map((a) => ({ ...a, unread: false })) });
-    setCount(inbox.offDock);
+    setBell({ due: inbox.offDock, unread: 0 });
   }
 
   const today = inbox?.alerts.filter((a) => a.today) ?? [];
@@ -82,14 +83,15 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
     <>
       <button
         type="button"
-        aria-label={count ? `Notifications, ${count} unread` : 'Notifications'}
+        aria-label={['Notifications', bell.due ? `${bell.due} need your attention` : '', bell.unread ? `${bell.unread} unread` : ''].filter(Boolean).join(', ')}
         title="Notifications"
         aria-haspopup="dialog"
         onClick={show}
         className="press-sm relative grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink"
       >
         <Bell className="size-5" aria-hidden />
-        <CountBadge n={count} className="absolute top-0.5 right-0 ring-2 ring-surface" />
+        <CountBadge n={bell.due} className="absolute top-0.5 right-0 ring-2 ring-surface" />
+        {!bell.due && bell.unread ? <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-surface" /> : null}
       </button>
 
       <Sheet
@@ -97,6 +99,8 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
         onClose={() => setOpen(false)}
         title="Notifications"
         focusField={false}
+        // From a tablet up it hangs from the Bell itself instead of crossing the whole screen.
+        className="md:inset-auto md:top-16 md:right-[max(2rem,calc((100vw-1440px)/2+3rem))] md:m-0 md:h-fit md:max-h-[min(40rem,calc(100dvh-6rem))] md:w-[23rem] md:rounded-panel md:backdrop:bg-ink/15 md:backdrop:backdrop-blur-none lg:inset-auto lg:top-16 lg:right-[max(3rem,calc((100vw-1440px)/2+3rem))] lg:m-0 lg:w-[23rem] lg:rounded-panel"
         footer={
           inbox?.unread ? (
             <Button variant="outline" className="w-full" onClick={() => void readAll()} disabled={marking}>
@@ -107,6 +111,7 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
       >
         {/* A link inside closes the panel, even one to the screen already behind it. */}
         <div className="flex flex-col gap-5" onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}>
+          {alerts ? <PushOptIn userId={userId} note={note} /> : null}
           {error ? <ErrorNotice title={error} onRetry={() => void load()} /> : null}
           {!inbox && !error ? <SkeletonRows count={3} label="Loading notifications" /> : null}
 
@@ -122,12 +127,10 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
           {earlier.length ? <AlertList title="Earlier" alerts={earlier} onRead={read} /> : null}
 
           {inbox && !inbox.alerts.length ? (
-            <EmptyState compact icon={<Bell />} title="No notifications">
-              Updates requiring your attention will appear here.
+            <EmptyState compact icon={<Bell />} title="No notifications yet">
+              New alerts will show here.
             </EmptyState>
           ) : null}
-
-          {alerts ? <PushOptIn userId={userId} note={note} className="sm:flex-col sm:items-start" /> : null}
         </div>
       </Sheet>
     </>
@@ -140,7 +143,7 @@ function AlertList({ title, alerts, onRead }: { title: string; alerts: InboxAler
       {alerts.map((a) => {
         const body = (
           <>
-            <span aria-hidden className={cn('mt-[7px] size-2 shrink-0 rounded-full', a.unread ? 'bg-danger' : 'bg-transparent')} />
+            <span aria-hidden className={cn('mt-[7px] size-2 shrink-0 rounded-full', a.unread ? 'bg-primary' : 'bg-transparent')} />
             <span className="min-w-0 flex-1">
               <span className={cn('block text-sm leading-snug break-words text-ink', a.unread ? 'font-semibold' : 'font-medium')}>
                 {a.unread ? <span className="sr-only">Unread. </span> : null}

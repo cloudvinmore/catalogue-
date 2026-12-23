@@ -35,7 +35,7 @@ const REQUEST_STATE = {
 /** Product rows come from the price-free list, so nothing passed in here can carry a price. */
 type Queue =
   | { kind: 'products'; products: MediaListItem[]; urls: Record<string, string> }
-  | { kind: 'staff-photo'; staff: MediaStaff[] }
+  | { kind: 'staff-photo'; staff: MediaStaff[]; teamIds?: string[] }
   | { kind: 'staff-verify'; requests: PendingStaffRequest[]; holder?: PermissionSet }
   | { kind: 'mine'; requests: SentStaffRequest[] };
 
@@ -70,7 +70,7 @@ export function PendingInbox(queue: Queue) {
   } else if (queue.kind === 'staff-photo') {
     const staff = by(queue.staff, personKey);
     found = staff.length;
-    list = <StaffPhotoQueue staff={staff} />;
+    list = <StaffPhotoQueue staff={staff} teamIds={words.length ? undefined : queue.teamIds} />;
   } else if (queue.kind === 'staff-verify') {
     const requests = by(queue.requests, personKey);
     found = requests.length;
@@ -80,7 +80,7 @@ export function PendingInbox(queue: Queue) {
     found = requests.length;
     list = (
       <div className="flex flex-col gap-2">
-        <h3 className="micro text-muted">New staff</h3>
+        <h2 className="text-[15px] font-semibold">New staff</h2>
         <SentRequests requests={requests} />
       </div>
     );
@@ -117,7 +117,7 @@ function SentRequests({ requests }: { requests: SentStaffRequest[] }) {
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">{r.full_name}</span>
               <span className="block text-xs text-muted">
-                <span translate="no">{r.employee_code}</span> · {ROLE_LABEL[r.target_role]}
+                <span translate="no">{r.employee_code}</span>, {ROLE_LABEL[r.target_role]}
               </span>
               {r.status === 'REJECTED' && r.review_note ? <span className="block text-xs break-words text-danger">{r.review_note}</span> : null}
             </span>

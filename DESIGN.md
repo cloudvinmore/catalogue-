@@ -453,6 +453,8 @@ One calm, formal voice and one term per concept. British Indian English, sentenc
 
 ### Glossary
 
+Where an older note in `docs/COPY_UPGRADE_PLAN.md` differs, this table wins (reviewed again on 2026-12-23).
+
 | Concept | Term | Note |
 |---|---|---|
 | Attending a customer | **Attend customer** (Home) · **Attend** (cards, profile) · **Attending** (strip, badge) · **Finish & follow-up**, compact **Finish** · **Save & attend** after Add customer | Internal. Toasts: "Now attending {name}", "Finished with {name}". Switching asks "Switch customer?". Never "Start visit", "Close visit" or "session" on a screen. **Visit** stays only as a noun for the past ("3 visits", "Last visit") and as a follow-up method |
@@ -460,9 +462,14 @@ One calm, formal voice and one term per concept. British Indian English, sentenc
 | Price document | **Quotation** | All. Verb: Create quotation |
 | Unfinished quotation | **Draft** | Internal only; never on a PDF or in a message |
 | Formal invoice | **Proforma invoice (PI)** | In full on documents; PI in tight labels. The filter reads Proforma invoices, never "past" |
-| Voided document | **Cancelled documents** | Internal |
+| Voided document | **Cancelled** | Internal |
 | Customer record with gaps | **Incomplete profile** | Never a bare Incomplete outside the Profile status filter |
 | Person buying | **Customer** | "Visitor" only for expo leads and ID card scans. "Retail buyer" stays as a customer type |
+| Price switch | **Price: Retail / Dealer** | Internal. Never B2C / B2B. Beside a figure: "Retail price (MRP)", "Dealer price" |
+| The menu of everything else | **More** | Never Workspace |
+| Wishlist demand | **Saved by dealers** | Internal |
+| Complaint stages | **New** · **Checking** · **Awaiting approval** · **Fixing** · **Closed** | Staff. "Now with {team} ({action})" names who has it |
+| Repair that costs money | **Chargeable** / **Free of charge** | Never Paid: it does not say who has paid |
 | Trade firm | **Dealer** inside INDFURN, **Partner** outside | "Dealer with / without GST" stays as a customer type |
 | Dealer's login code | **Partner ID** | All |
 | Extra dealer logins | **Team logins** | The legal agreement uses "team login" |
@@ -506,3 +513,15 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 | Who can help | Contact your manager to… (the owner only where nobody else can act) |
 | Dismiss button | Close, not Done |
 | Symbols | No ✓, → or ⚠ in text; use the icon set |
+
+## Outside-audit pass: one bar, quiet controls, work first (2026-12-23)
+- **One bar at the bottom of a phone.** A form, a draft or a product page pins its own bar and the dock steps aside. Use `TaskBar` (`components/ui/task-bar.tsx`): it marks itself with `data-task-bar`, and the dock and the shortlist bar (`DOCK_ASIDE`) step aside. Cancel is a word on the left, the one primary action is on the right. Never float a second bar above the dock.
+- **One solid button per view.** Switching a view is a segmented tray (`TRAY`), a filter that is on is a soft tint (`FILTER_ON`), both in `components/ui/pill-styles.ts`. Never a black pill for a filter.
+- **Waiting buttons** are solid pale stone with readable text, the same on all four doors and every form (`disabled:` in `button.tsx`), never a faded outline.
+- **Titles appear at once**: no entrance effect on an `<h1>`.
+- **Dates** use `DateInput` (says "Select date" while empty) or `DateRangeField` with quick choices, never a bare `<input type="date">`. **Selects** use `Select` in `ui/form.tsx` (one line, one chevron). **Sideways lists** use `ScrollRail` (edge fades, no scrollbar).
+- **Counts** sit in the filter pills or in one sentence under the title ("44 live, 1 hidden, 3 waiting"), never in a strip of figures above the content. A zero is left out unless it is the answer.
+- **Red is a request.** A red number means this person must act. News is a small dot; housekeeping is a plain grey number.
+- **Lists of people or tasks** lead with what tells rows apart (the dealer and the product), not with the action the heading already names.
+- **Amber text** (`gold-ink`) marks a setting that is missing or off and should not be ("Not set", "Set up on this device").
+- **No edge stripes, no chained dots** on cards and rows: a tint and a badge are enough, and facts are joined with a comma.
