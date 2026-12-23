@@ -51,20 +51,20 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
             key={c.href}
             href={c.href}
             className={cn(
-              'flex min-h-[60px] min-w-0 basis-0 flex-col justify-center gap-0.5 px-3 py-2.5 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:flex-row sm:items-baseline sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
+              'flex min-h-[68px] min-w-0 basis-0 flex-col justify-center gap-1 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:flex-row sm:items-baseline sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
               c.lead ? 'grow-[1.2] sm:grow-[1.15]' : 'grow',
             )}
           >
             <span
               className={cn(
                 'leading-none tabular-nums',
-                c.lead ? 'text-[22px] sm:text-[24px]' : 'text-[20px] sm:text-[22px]',
-                quiet ? 'font-normal text-muted' : 'font-semibold tracking-[-0.02em] text-ink',
+                'text-2xl tracking-[-0.02em]',
+                quiet ? 'font-medium text-muted' : 'font-semibold text-ink',
               )}
             >
               {c.count ?? '–'}
             </span>
-            <span className={cn('min-w-0 truncate text-[12px] leading-snug sm:text-[13px]', quiet ? 'font-normal text-muted' : 'font-medium text-ink-2')}>
+            <span className={cn('min-w-0 truncate text-[13px] leading-snug sm:text-sm', quiet ? 'text-muted' : 'font-medium text-ink-2')}>
               {c.shortLabel === c.label ? (
                 c.label
               ) : (

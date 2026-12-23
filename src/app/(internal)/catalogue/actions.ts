@@ -2,9 +2,11 @@
 
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
-import { getCatalogueListing, getViewer, listCatalogue } from '@/lib/catalogue';
-import { CATALOGUE_LETTERS, CATALOGUE_SORTS, type CatalogueCard } from '@/lib/catalogue-shared';
+import { getCatalogueListing, getShortlistDetails, getViewer, listCatalogue } from '@/lib/catalogue';
+import { CATALOGUE_LETTERS, CATALOGUE_SORTS, type CatalogueCard, type ShortlistDetails } from '@/lib/catalogue-shared';
 import { CATALOGUE_PAGE, type NextBatch } from '@/lib/load-more';
+import { isShowroomClosed } from '@/lib/auth/permissions';
+import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 // Filters and a position only. Anything else a client sends (brand lock, segment, price flags) is dropped here.
@@ -37,4 +39,14 @@ export async function loadMoreCatalogueProducts(raw: z.input<typeof input>): Pro
   const listing = await getCatalogueListing(viewer, { brand: brandParam, q, category, sort, letter, colour, stock });
   const { cards, hasMore, total } = await listCatalogue(viewer, { view: listing.listView, q: listing.q, category: listing.category, sort: listing.sort, letter: listing.letter, colour: listing.colour, inStock: listing.inStock, limit, offset, withTotal: true });
   return { ok: true, scope: listing.scope, items: cards, hasMore, total };
+}
+
+/** Colours, stock and prices (this viewer's own) for the shortlist, read when it opens. Product ids only come in. */
+export async function loadShortlistDetails(ids: string[]): Promise<{ ok: true; data: ShortlistDetails } | { ok: false; error: string }> {
+  const auth = await authorizePermission('view_catalogue');
+  if (!auth.ok) return auth;
+  const parsed = z.array(z.uuid()).min(1).max(MAX_SHORTLIST).safeParse(ids);
+  const viewer = parsed.success && !isShowroomClosed(auth.profile) ? await getViewer() : null;
+  if (!parsed.success || !viewer || viewer.present) return { ok: false, error: 'Unable to load the shortlist. Please try again.' };
+  return { ok: true, data: await getShortlistDetails(viewer, parsed.data) };
 }

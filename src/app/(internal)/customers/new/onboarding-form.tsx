@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, CircleCheck, Loader2, Lock, Repeat2, ShieldCheck, X } from 'lucide-react';
+import { ChevronRight, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/types';
-import { SEGMENT_LABEL, SEGMENT_PRICE_NOTE, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
+import { SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
 import { gstinField, onboardingSchema, quickCustomerSchema, requiredMobile } from '@/lib/validation/customer';
 import type { PastedDetails } from '@/lib/customer-paste';
@@ -26,12 +26,15 @@ import { cn } from '@/lib/utils';
 import { PasteDetails, type PasteOutcome } from './paste-details';
 import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
-const SEGMENT_NOTE: Record<Segment, string> = {
-  B2B_REGISTERED: 'GST registered',
-  B2B_UNREGISTERED: 'Not GST registered',
-  RETAIL: 'Individual customer',
-  ARCHITECT_DESIGNER: 'Project customer',
-};
+/** The three kinds of customer; a dealer's GST registration below picks between the two dealer records. */
+const TYPES = [
+  { key: 'DEALER', label: 'Dealer', note: 'B2B price' },
+  { key: 'RETAIL', label: 'Retail buyer', note: 'MRP only' },
+  { key: 'ARCHITECT_DESIGNER', label: 'Architect', note: 'MRP only' },
+] as const;
+
+const card = (on: boolean) =>
+  cn('press-sm rounded-card border text-center transition-colors', on ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40');
 
 /** What each catalogue shows, in the words under its button. */
 const BRAND_NOTE: Record<SessionBrand, string> = {
@@ -151,6 +154,14 @@ export function OnboardingForm({
     setPastedGstin('');
   }
   const b2b = segment ? isB2B(segment) : false;
+  const registered = segment === 'B2B_REGISTERED' || (segment === 'ARCHITECT_DESIGNER' && showGstin);
+
+  function chooseRegistration(yes: boolean) {
+    if (segment === 'ARCHITECT_DESIGNER') setShowGstin(yes);
+    else setSegment(yes ? 'B2B_REGISTERED' : 'B2B_UNREGISTERED');
+    fix('segment');
+    fix('gstin');
+  }
 
   // A new caller's number arrives through sessionStorage (never the URL) and is read once.
   useEffect(() => {
@@ -313,7 +324,7 @@ export function OnboardingForm({
     });
   }
 
-  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save and open catalogue');
+  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save & continue');
 
   function save() {
     setError(null);
@@ -366,7 +377,7 @@ export function OnboardingForm({
 
       {draft.restored && draftNote ? <DraftRestoredNote onDiscard={discardDraft} onDismiss={() => setDraftNote(false)} /> : null}
 
-      <div ref={formRef} className="flex flex-col gap-5 rounded-panel border border-line bg-surface p-5 sm:p-7">
+      <div ref={formRef} className="flex flex-col gap-5 rounded-panel border border-line bg-surface p-4 sm:p-7">
         <PasteDetails
           onApply={applyPaste}
           offerGstin={!quick && !!pastedGstin && gstin === pastedGstin && segment !== 'B2B_REGISTERED' && segment !== 'ARCHITECT_DESIGNER'}
@@ -381,48 +392,47 @@ export function OnboardingForm({
             aria-invalid={fieldErrors.segment ? true : undefined}
             aria-describedby={fieldErrors.segment ? 'segment-error' : undefined}
             tabIndex={fieldErrors.segment ? -1 : undefined}
-            className="grid gap-2.5 outline-none sm:grid-cols-2"
+            className="grid grid-cols-3 gap-2 outline-none"
           >
-            {SEGMENTS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={segment === s}
-                onClick={() => {
-                  setSegment(s);
-                  fix('segment');
-                }}
-                className={cn(
-                  'rounded-card border p-3.5 text-left transition-colors',
-                  segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
-                )}
-              >
-                <span className="block text-[15px] font-semibold">{SEGMENT_LABEL[s]}</span>
-                <span className={cn('mt-0.5 block text-xs leading-relaxed', segment === s ? 'text-on-primary/80' : 'text-muted')}>{SEGMENT_NOTE[s]}</span>
-                <span
-                  className={cn(
-                    'mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                    segment === s ? 'bg-on-primary/15 text-on-primary' : isB2B(s) ? 'bg-tint text-ink-2' : 'bg-accent-soft text-primary',
-                  )}
+            {TYPES.map((t) => {
+              const on = t.key === 'DEALER' ? b2b : segment === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    if (on) return;
+                    setSegment(t.key === 'DEALER' ? 'B2B_REGISTERED' : t.key);
+                    fix('segment');
+                  }}
+                  className={cn(card(on), 'min-h-16 px-1.5 py-2.5')}
                 >
-                  {isB2B(s) ? null : <Lock className="size-3" aria-hidden />}
-                  {SEGMENT_PRICE_NOTE[s]}
-                </span>
-              </button>
-            ))}
+                  <span className="block text-sm font-semibold whitespace-nowrap">{t.label}</span>
+                  <span className={cn('mt-0.5 block text-[13px]', on ? 'text-on-primary/80' : 'text-muted')}>{t.note}</span>
+                </button>
+              );
+            })}
           </div>
           {fieldErrors.segment ? (
-            <p id="segment-error" className="text-xs font-medium text-danger">
+            <p id="segment-error" className="text-[13px] font-medium text-danger">
               {fieldErrors.segment}
             </p>
           ) : null}
         </fieldset>
 
-        {!quick && segment === 'ARCHITECT_DESIGNER' && !showGstin ? (
-          <button type="button" className="self-start text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover" onClick={() => setShowGstin(true)}>
-            Add a GSTIN (optional)
-          </button>
+        {b2b || (!quick && segment === 'ARCHITECT_DESIGNER') ? (
+          <fieldset>
+            <legend className="mb-2.5 text-[13px] font-semibold text-ink-2">GST registration</legend>
+            <div role="radiogroup" aria-label="GST registration" className="grid grid-cols-2 gap-2">
+              {[true, false].map((yes) => (
+                <button key={String(yes)} type="button" role="radio" aria-checked={registered === yes} onClick={() => chooseRegistration(yes)} className={cn(card(registered === yes), 'min-h-11 px-2 text-sm font-semibold')}>
+                  {yes ? 'Registered' : 'Unregistered'}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         ) : null}
 
         {gstinVisible ? (
@@ -442,7 +452,7 @@ export function OnboardingForm({
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="32AABCH1234A1Z5"
-                  className="h-12 flex-1 text-base tracking-[0.06em] uppercase tabular-nums"
+                  className="h-12 text-base tracking-[0.06em] uppercase tabular-nums"
                 />
             </Field>
             {gstOff ? null : (
@@ -457,7 +467,7 @@ export function OnboardingForm({
             ) : null}
             {gst ? <GstHealthCard profile={gst.profile} cached={gst.cached} fetchedAt={gst.fetchedAt} onRefresh={() => void checkGst(true)} refreshing={gstBusy} /> : null}
             {mockMode ? (
-              <div className="rounded-panel border border-line bg-surface/80 p-3 text-xs text-muted">
+              <div className="rounded-panel border border-line bg-surface/80 p-3 text-[13px] text-muted">
                 <p className="mb-1.5 font-semibold text-ink-2">Test mode: these GSTINs give each rating</p>
                 <ul className="flex flex-col gap-1.5">
                   {MOCK_TEST_GSTINS.map((t) => (
@@ -585,14 +595,14 @@ export function OnboardingForm({
         {segment ? (
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Catalogue to present</legend>
-          <p className="-mt-1 text-xs text-muted">This visit will show only the selected catalogue.</p>
+          <p className="-mt-1 text-[13px] text-muted">This visit will show only the selected catalogue.</p>
           <div
             role="radiogroup"
             aria-label="Catalogue to present"
             aria-invalid={fieldErrors.brand ? true : undefined}
             aria-describedby={fieldErrors.brand ? 'brand-error' : undefined}
             tabIndex={fieldErrors.brand ? -1 : undefined}
-            className="grid grid-cols-2 gap-2 outline-none sm:grid-cols-4"
+            className="grid grid-cols-2 gap-2 outline-none"
           >
             {SESSION_BRANDS.map((b) => (
               <button
@@ -605,17 +615,17 @@ export function OnboardingForm({
                   fix('brand');
                 }}
                 className={cn(
-                  'min-h-14 rounded-card border px-2 py-3 text-center text-sm font-semibold transition-colors',
-                  brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+                  card(brand === b),
+                  'min-h-14 px-2 py-3 text-sm font-semibold',
                 )}
               >
                 {SESSION_BRAND_LABEL[b]}
-                <span className={cn('mt-0.5 block text-xs font-normal', brand === b ? 'text-on-primary/80' : 'text-muted')}>{BRAND_NOTE[b]}</span>
+                <span className={cn('mt-0.5 block text-[13px] font-normal', brand === b ? 'text-on-primary/80' : 'text-muted')}>{BRAND_NOTE[b]}</span>
               </button>
             ))}
           </div>
           {fieldErrors.brand ? (
-            <p id="brand-error" className="text-xs font-medium text-danger">
+            <p id="brand-error" className="text-[13px] font-medium text-danger">
               {fieldErrors.brand}
             </p>
           ) : null}
@@ -629,24 +639,21 @@ export function OnboardingForm({
         ) : null}
       </div>
 
-      {error ? (
-        <Alert tone="error">
-          {error}{' '}
-          {existingId ? (
-            <button type="button" className="font-semibold underline underline-offset-4" onClick={() => startExisting(existingId)} disabled={starting}>
-              Start a visit for them
-            </button>
-          ) : null}
-        </Alert>
-      ) : null}
-
-      <div className="flex flex-col gap-2.5">
+      <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 flex flex-col gap-2 rounded-panel border border-line bg-surface p-2 shadow-float lg:bottom-28">
+        {error ? (
+          <Alert tone="error">
+            {error}{' '}
+            {existingId ? (
+              <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => startExisting(existingId)} disabled={starting}>
+                Start visit
+              </button>
+            ) : null}
+          </Alert>
+        ) : null}
         <Button size="lg" onClick={save} disabled={saving || !!cards.busy}>
-          <CircleCheck /> {saveLabel}
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {saveLabel}
         </Button>
-        <Link href="/customers" className="inline-flex h-11 items-center justify-center self-center rounded-full px-5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
-          Cancel
-        </Link>
       </div>
     </div>
   );
@@ -697,11 +704,11 @@ function AlreadyVisitedSuggestions({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate font-semibold text-ink group-hover:underline">{s.business || s.name}</span>
-                    <span className="rounded-full border border-line bg-tint/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-2 tabular-nums">
+                    <span className="rounded-full border border-line bg-tint/70 px-2.5 py-0.5 text-xs font-medium text-ink-2 tabular-nums">
                       {visits} {visits === 1 ? 'visit' : 'visits'}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted tabular-nums">
+                  <p className="mt-0.5 truncate text-[13px] text-muted tabular-nums">
                     {s.business ? `${s.name} · ` : ''}
                     {s.mobile}
                   </p>
@@ -711,7 +718,7 @@ function AlreadyVisitedSuggestions({
               {s.lock ? (
                 <VisitLockPill lock={s.lock} />
               ) : (
-                <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
+                <Button type="button" onClick={() => onStart(s.id)} disabled={starting}>
                   {starting ? <Loader2 className="animate-spin" /> : null} Start visit
                 </Button>
               )}
@@ -720,7 +727,7 @@ function AlreadyVisitedSuggestions({
         })}
       </ul>
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-danger">
+        <p role="alert" className="mt-2 text-[13px] text-danger">
           {error}
         </p>
       ) : null}

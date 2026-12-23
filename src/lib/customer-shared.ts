@@ -12,7 +12,7 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
   ARCHITECT_DESIGNER: 'Architect / designer',
 };
 /** Short badge text for the pill and tables. */
-export const SEGMENT_SHORT: Record<Segment, string> = { B2B_REGISTERED: 'B2B', B2B_UNREGISTERED: 'B2B', RETAIL: 'Retail', ARCHITECT_DESIGNER: 'Architect' };
+export const SEGMENT_SHORT: Record<Segment, string> = { B2B_REGISTERED: 'Dealer', B2B_UNREGISTERED: 'Dealer', RETAIL: 'Retail', ARCHITECT_DESIGNER: 'Architect' };
 
 /** Only a dealer (B2B) customer is ever shown or quoted dealer price (DP). */
 export const isB2B = (s: Segment) => s === 'B2B_REGISTERED' || s === 'B2B_UNREGISTERED';
@@ -111,6 +111,9 @@ type OrderStatusName = 'DRAFT' | 'QUOTATION_SENT' | 'PENDING_STOCK_CHECK' | 'STO
 
 /** What "Who's calling?" shows once a caller is matched. Empty for people without order access (RLS). */
 export type CallerSummary = { openDraft: { id: string; itemCount: number } | null; recent: CallerOrder[] };
+
+/** "98470 12345" */
+export const formatMobile = (mobile: string) => mobile.replace(/^(\d{5})(\d{5})$/, '$1 $2');
 
 /** WhatsApp link for a stored 10-digit Indian mobile (wa.me needs the country code, no +). */
 export const whatsappHref = (mobile: string) => `https://wa.me/91${mobile.replace(/[^0-9]/g, '').slice(-10)}`;

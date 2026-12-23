@@ -1,5 +1,5 @@
 import 'server-only';
-import { INTERNAL_SPEC_KEYS, hasDetailedSpecs, isOutOfStock, outOfStockVariantIds, stockSummary } from '@/lib/specs';
+import { INTERNAL_SPEC_KEYS, hasDetailedSpecs, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary } from '@/lib/specs';
 import { createHash } from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
@@ -37,6 +37,8 @@ import {
   recencyLabel,
   type BrandView,
   type CatalogueCard,
+  type ShortlistDetail,
+  type ShortlistDetails,
   type CatalogueLetter,
   type CatalogueSort,
   type CategoryChip,
@@ -484,6 +486,57 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
   });
 
   return guardPricePayload(items, payloadAccess(viewer), 'catalogue');
+}
+
+/**
+ * Colours, stock and this viewer's own price for the pieces on an open shortlist. Same sources as a product page: the B2B view reads
+ * dealer prices, the B2C view the MRP alone, everyone else no price key at all. A product outside the open visit's catalogue is left out.
+ */
+export async function getShortlistDetails(viewer: Viewer, ids: string[]): Promise<ShortlistDetails> {
+  const supabase = await createClient();
+  const priced = viewer.priced && viewer.priceMode;
+  const source = pricedSource(viewer);
+  const cols = 'id, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
+  let q = supabase.from(source).select(priced ? `${cols}, ${priceCols(viewer.priceMode!)}` : cols).in('id', ids);
+  const locked = lockedBrands(viewer);
+  if (locked) q = q.in('brand', locked);
+  if (source !== 'products_public') q = q.eq('is_active', true);
+  if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
+  const colourCols = 'id, product_id, color_name, color_hex, images';
+  const colours = priced
+    ? supabase.from('product_variants').select(`${colourCols}, price_delta`).in('product_id', ids).eq('is_active', true)
+    : supabase.from('product_variants_public').select(colourCols).in('product_id', ids);
+  const dealer = viewer.priceMode === 'dealer' && Boolean(priced);
+  const [{ data: productRows }, { data: colourRows }, sizes] = await Promise.all([
+    q,
+    colours.order('is_hero', { ascending: false }).order('variant_sku'),
+    dealer ? supabase.from('product_extras_public').select('product_id, moq_qty, pack_qty').in('product_id', ids) : { data: [] },
+  ]);
+  const rows = (productRows ?? []) as unknown as (Record<string, unknown> & { id: string })[];
+  const all = (colourRows ?? []) as unknown as { id: string; product_id: string; color_name: string; color_hex: string | null; images: string[] | null; price_delta?: number }[];
+  const start = new Map(((sizes.data ?? []) as { product_id: string; moq_qty: number | null; pack_qty: number | null }[]).map((r) => [r.product_id, r.moq_qty || r.pack_qty || 1]));
+  const urls = await signImagePaths(all.map((v) => v.images?.[0]).filter((p): p is string => Boolean(p)));
+  const items = rows.map((r) => ({
+    id: r.id,
+    startQty: start.get(r.id) ?? 1,
+    colours: all
+      .filter((v) => v.product_id === r.id)
+      .map((v) => {
+        const colour: ShortlistDetail['colours'][number] = {
+          id: v.id,
+          name: v.color_name,
+          hex: v.color_hex,
+          image: v.images?.[0] ? (urls[v.images[0]] ?? null) : null,
+          unavailable: isVariantOutOfStock({ availability: r.availability, out_of_stock_variants: r.out_of_stock_variants }, v.id),
+        };
+        if (priced) {
+          const price = toPrice(r, viewer.priceMode!, Number(v.price_delta ?? 0));
+          colour.price = price.dp ?? price.mrp;
+        }
+        return colour;
+      }),
+  }));
+  return guardPricePayload<ShortlistDetails>({ basis: !priced ? null : dealer ? 'B2B' : 'MRP', items }, payloadAccess(viewer), 'shortlist');
 }
 
 /** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */

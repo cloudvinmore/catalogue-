@@ -3,13 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
-import { Bookmark, BookOpen, Check, ListChecks, ListPlus, Scale, X } from 'lucide-react';
+import { Bookmark, Check, ListChecks, ListPlus, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { flyToCart, SHORTLIST_TARGET } from '@/components/motion/fly-to-cart';
-import { Sheet } from '@/components/sheet';
 import { MakeQuotation } from '@/components/shortlist-quote';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { formatBrandLabel, type ShortlistItem } from '@/lib/catalogue-shared';
+import { ShortlistSheet } from '@/components/shortlist-sheet';
+import { Button } from '@/components/ui/button';
+import type { ShortlistItem } from '@/lib/catalogue-shared';
 import { MAX_COMPARE, MAX_SHORTLIST, readShortlist, scopeShortlistToVisit, SHORTLIST_CLEARED_EVENT, SHORTLIST_KEY, toShortlistItem, writeShortlist } from '@/lib/shortlist-storage';
 import { cn } from '@/lib/utils';
 
@@ -21,6 +21,8 @@ type ShortlistContextValue = {
   /** `from` is the tapped control: a newly added piece flies from it to the count. */
   toggle: (item: ShortlistItem, from?: HTMLElement) => void;
   remove: (id: string) => void;
+  /** Colour or quantity, changed on the open shortlist. */
+  update: (id: string, patch: Pick<ShortlistItem, 'variantId' | 'qty'>) => void;
   clear: () => void;
   syncFromServer: (idsPresent: string[]) => void;
   reviewing: boolean;
@@ -30,7 +32,7 @@ type ShortlistContextValue = {
 const ShortlistContext = createContext<ShortlistContextValue | null>(null);
 
 /**
- * The cart-first shortlist: up to 12 pieces picked while walking the floor, no price in it, kept in this tab only. From it:
+ * The cart-first shortlist: up to 12 pieces picked while walking the floor, no price stored in it, kept in this tab only. From it:
  * compare, a Lookbook PDF, or a quotation. `enabled` false (no catalogue access, or Present mode) gives no context at all,
  * so every shortlist control renders nothing; the picks stay in storage for when presenting stops.
  */
@@ -88,6 +90,7 @@ export function ShortlistProvider({ enabled = true, visitId = null, children }: 
   );
 
   const remove = useCallback((id: string) => commit((prev) => prev.filter((x) => x.id !== id)), [commit]);
+  const update = useCallback((id: string, patch: Pick<ShortlistItem, 'variantId' | 'qty'>) => commit((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x))), [commit]);
   const clear = useCallback(() => {
     commit(() => []);
     setReviewing(false);
@@ -95,26 +98,29 @@ export function ShortlistProvider({ enabled = true, visitId = null, children }: 
   const syncFromServer = useCallback((idsPresent: string[]) => commit((prev) => prev.filter((x) => idsPresent.includes(x.id))), [commit]);
 
   return (
-    <ShortlistContext.Provider value={enabled ? { items, ready, has, toggle, remove, clear, syncFromServer, reviewing, review: setReviewing } : null}>
+    <ShortlistContext.Provider value={enabled ? { items, ready, has, toggle, remove, update, clear, syncFromServer, reviewing, review: setReviewing } : null}>
       {children}
     </ShortlistContext.Provider>
   );
 }
 
+/** A phone's product page pins its own actions where this bar would float: never both (`data-product-bar`). */
+const UNDER_PRODUCT_BAR = 'max-md:[body:has([data-product-bar])_&]:hidden';
+
 export function useShortlist(): ShortlistContextValue | null {
   return useContext(ShortlistContext);
 }
 
-export function ShortlistToggle({ item, variant = 'card', className }: { item: ShortlistItem; variant?: 'card' | 'button'; className?: string }) {
+export function ShortlistToggle({ item, variant = 'card', iconOnPhone = false, className }: { item: ShortlistItem; variant?: 'card' | 'button'; /** Beside Add to quotation: the quieter button, an icon alone on a phone. */ iconOnPhone?: boolean; className?: string }) {
   const list = useShortlist();
   if (!list) return null;
   const active = list.has(item.id);
 
   if (variant === 'button') {
     return (
-      <Button type="button" size="lg" variant={active ? 'outline' : 'default'} onClick={(e) => list.toggle(item, e.currentTarget)} aria-pressed={active} className={className}>
+      <Button type="button" size="lg" variant={active || iconOnPhone ? 'outline' : 'default'} onClick={(e) => list.toggle(item, e.currentTarget)} aria-pressed={active} className={className}>
         {active ? <Check aria-hidden /> : <ListPlus aria-hidden />}
-        {active ? 'On your shortlist' : 'Add to shortlist'}
+        <span className={cn(iconOnPhone && 'max-md:sr-only')}>{active ? 'On your shortlist' : 'Add to shortlist'}</span>
       </Button>
     );
   }
@@ -175,7 +181,7 @@ function useBarShown(): boolean {
 
 /** Room at the end of the page, so the floating bar never covers the last row. */
 export function ShortlistSpacer() {
-  return useBarShown() ? <div aria-hidden className="h-32 sm:h-20" /> : null;
+  return useBarShown() ? <div aria-hidden className={cn('h-20', UNDER_PRODUCT_BAR)} /> : null;
 }
 
 export type ShortlistRights = {
@@ -185,15 +191,14 @@ export type ShortlistRights = {
   customerName: string | null;
 };
 
-const compareHref = (ids: string[]) => `/catalogue/compare?ids=${ids.join(',')}`;
-const lookbookHref = (ids: string[]) => `/catalogue/lookbook?ids=${ids.join(',')}`;
+export const compareHref = (ids: string[]) => `/catalogue/compare?ids=${ids.join(',')}`;
+export const lookbookHref = (ids: string[]) => `/catalogue/lookbook?ids=${ids.join(',')}`;
 
 /** The floating bar above the dock, and the review sheet it (or the top-bar count) opens. */
 export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
   const list = useShortlist();
   const shown = useBarShown();
   const pathname = usePathname();
-  const [picked, setPicked] = useState<string[]>([]);
   const review = list?.review;
 
   useEffect(() => review?.(false), [pathname]); // eslint-disable-line react-hooks/exhaustive-deps -- a followed link closes the sheet
@@ -202,13 +207,12 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
   const { items } = list;
   const ids = items.map((i) => i.id);
   const many = items.length > MAX_COMPARE;
-  const comparing = many ? picked.filter((id) => ids.includes(id)) : ids;
-  const action = 'press-sm inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-primary hover:bg-tint';
+  const action = 'press-sm inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-[13px] font-semibold whitespace-nowrap text-ink transition-colors hover:border-primary hover:bg-tint';
 
   return (
     <>
       {shown ? (
-        <div role="region" aria-label="Shortlist" className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-28">
+        <div role="region" aria-label="Shortlist" className={cn('pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-28', UNDER_PRODUCT_BAR)}>
           {/* One row at every size: on a phone the actions live in the sheet, so the bar covers as little of the page as it can. */}
           <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-2 rounded-panel border border-line/80 p-2 shadow-float">
             <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -220,7 +224,7 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
                     </span>
                   ))}
                 </span>
-                <span className="truncate text-[13px] font-semibold text-ink">Shortlist</span>
+                <span className="truncate text-sm font-semibold text-ink">Shortlist</span>
                 <span data-shortlist-target key={items.length} className="tick-in inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-on-primary tabular-nums">
                   {items.length}
                 </span>
@@ -230,7 +234,7 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
               </button>
             </div>
             <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className={cn(action, 'shrink-0 border-primary bg-primary px-4 text-on-primary hover:bg-primary-hover sm:hidden')}>
-              Options
+              Review
             </button>
             <div className="hidden shrink-0 gap-1.5 sm:flex">
               {many ? (
@@ -251,69 +255,7 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
         </div>
       ) : null}
 
-      <Sheet
-        open={list.reviewing && items.length > 0}
-        onClose={() => list.review(false)}
-        focusField={false}
-        title={`Shortlist (${items.length})`}
-        footer={
-          <div className="flex flex-col gap-2">
-            {canQuote ? <MakeQuotation items={items} customerName={customerName} /> : null}
-            <div className="grid grid-cols-2 gap-2">
-              {comparing.length ? (
-                <Link href={compareHref(comparing)} onClick={() => list.review(false)} className={buttonVariants({ variant: 'outline' })}>
-                  <Scale aria-hidden /> Compare ({comparing.length})
-                </Link>
-              ) : (
-                <Button type="button" variant="outline" disabled>
-                  <Scale aria-hidden /> Compare
-                </Button>
-              )}
-              <Link href={lookbookHref(ids)} onClick={() => list.review(false)} className={buttonVariants({ variant: 'outline' })}>
-                <BookOpen aria-hidden /> Lookbook PDF
-              </Link>
-            </div>
-            <Button type="button" variant="ghost" onClick={list.clear} className="text-muted">
-              Clear shortlist
-            </Button>
-          </div>
-        }
-        note={many ? `Select up to ${MAX_COMPARE} products to compare.` : undefined}
-      >
-        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
-          {items.map((it) => {
-            const on = comparing.includes(it.id);
-            return (
-              <li key={it.id} className="flex items-center gap-3 py-2 pr-1 pl-3">
-                {many ? (
-                  <label className="-m-2.5 flex size-11 shrink-0 items-center justify-center">
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      disabled={!on && comparing.length >= MAX_COMPARE}
-                      onChange={() => setPicked(on ? comparing.filter((x) => x !== it.id) : [...comparing, it.id])}
-                      aria-label={`Compare ${it.name}`}
-                      className="size-5 accent-[var(--primary)]"
-                    />
-                  </label>
-                ) : null}
-                <span className="size-12 shrink-0 overflow-hidden rounded-field bg-tint">
-                  {it.heroUrl ? <img src={it.heroUrl} alt="" className="size-full object-cover object-[50%_82%]" /> : null}
-                </span>
-                <Link href={`/products/${it.id}`} onClick={() => list.review(false)} className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-ink">{it.name}</span>
-                  <span className="block truncate text-xs text-muted" translate="no">
-                    {formatBrandLabel(it.brand)} · {it.sku_code}
-                  </span>
-                </Link>
-                <button type="button" onClick={() => list.remove(it.id)} aria-label={`Remove ${it.name}`} className="press-sm flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink">
-                  <X className="size-4" aria-hidden />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </Sheet>
+      {items.length > 0 ? <ShortlistSheet canQuote={canQuote} customerName={customerName} /> : null}
     </>
   );
 }

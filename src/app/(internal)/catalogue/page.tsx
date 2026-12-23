@@ -106,7 +106,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       </div>
 
       {locked ? (
-        customerName && !presenting ? <BrandLockBadge brand={locked} customerName={customerName} /> : null
+        customerName && !presenting ? <BrandLockBadge brand={locked} /> : null
       ) : (
         <div className="hidden md:block">
           <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, colour: undefined, show: undefined }), dot: v.dot }))} />

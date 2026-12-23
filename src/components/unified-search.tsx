@@ -197,7 +197,7 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
             spellCheck={false}
             enterKeyHint="search"
             className={cn(
-              'w-full rounded-full border border-field bg-surface pr-12 pl-11 text-base text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none',
+              'w-full rounded-full border border-field bg-surface pr-12 pl-11 text-base placeholder-shown:pr-4 text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none',
               panel ? 'h-11' : 'h-12 shadow-contact',
             )}
           />

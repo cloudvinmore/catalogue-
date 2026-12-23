@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import { ProductCard } from '@/components/product-card';
 import type { BrandView, CatalogueCard } from '@/lib/catalogue-shared';
 
@@ -11,12 +10,12 @@ export function RecentStrip({ cards, view, shortlist = true, title = 'Recently a
   if (!cards.length) return null;
   return (
     <section aria-labelledby="recent-h" className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 id="recent-h" className="font-display text-2xl leading-[1.1] text-balance text-ink">
           {title}
         </h2>
         <Link href={view === 'BOTH' ? '/catalogue?sort=newest' : `/catalogue?brand=${view}&sort=newest`} className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">
-          View all <ArrowRight className="size-3.5" aria-hidden />
+          View all
         </Link>
       </div>
       {/* Vertical padding leaves room for the card's hover lift inside the scroller. */}

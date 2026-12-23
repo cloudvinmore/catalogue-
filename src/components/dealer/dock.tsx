@@ -74,7 +74,7 @@ export function DealerDock({ owner, complaints }: { owner: boolean; complaints: 
                 }}
                 aria-current={current ? 'page' : undefined}
                 className={cn(
-                  'press-sm flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] text-[11px] transition-colors',
+                  'press-sm flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] text-xs transition-colors',
                   active ? 'bg-primary/[0.09] font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink',
                 )}
               >

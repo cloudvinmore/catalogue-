@@ -12,6 +12,7 @@ import { removeCartLine, setCartQty, useCartLines } from '@/components/dealer/us
 import { usePhotoShare } from '@/components/dealer/use-photo-share';
 import { WishlistHeart } from '@/components/dealer/wishlist';
 import { IconSwap } from '@/components/motion/icon-swap';
+import { PINNED_ACTIONS } from '@/components/product-showcase';
 import { addToEnquiry, lineKey, MAX_ENQUIRY_QTY, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { photoFile } from '@/lib/dealer/share-files';
 import { runSafeAction } from '@/lib/net-action';
@@ -37,8 +38,8 @@ type Props = {
 const ADDED_MS = 900;
 
 /**
- * Product page actions. Two stand out: Add to cart (then its quantity, in place) and Enquire on WhatsApp. Share photo, Call
- * salesperson and New complaint sit under `⋯`. An out-of-stock colour closes the cart and enquiries, so Call comes forward.
+ * Product page actions. Share photo and Add to cart (then its quantity, in place) are pinned above the dock on a phone; Enquire on
+ * WhatsApp stands in the page. Call salesperson and New complaint sit under `⋯`. An out-of-stock colour closes the cart and enquiries, so Call comes forward.
  * Price-free.
  */
 export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], soldOut = false, sender, salespersonPhone, toOwner, complaintHref = null, defaultQty = 1 }: Props) {
@@ -109,38 +110,43 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
   };
 
   const tel = salespersonPhone ? `tel:${salespersonPhone.replace(/[^\d+]/g, '')}` : null;
-  // Once a share is under way, or waits for a second tap, its button is on the page: a closed menu could not say so.
   const sharing = canSharePhoto && (photo.busy || photo.needsTap);
   const more: ActionMenuItem[] = [
-    ...(canSharePhoto && !sharing ? [{ key: 'share', label: 'Share photo', icon: <Share2 aria-hidden />, onSelect: () => void photo.share() }] : []),
     ...(tel && !blocked ? [{ key: 'call', label: 'Call salesperson', icon: <Phone aria-hidden />, href: tel }] : []),
     ...(complaintHref ? [{ key: 'complaint', label: 'New complaint', icon: <MessageSquareWarning aria-hidden />, href: complaintHref }] : []),
   ];
 
   return (
     <div className="flex w-full flex-col gap-3">
-      {blocked ? null : <div className="min-h-12">
-        {inCart && !flashing ? (
-          <div className="fade-in flex flex-wrap items-center gap-2">
-            <QtyStepper qty={inCart.qty} name={product.name} onChange={(n) => setCartQty(key, n)} onRemove={() => removeCartLine(key)} plusRef={plus} />
-            <ViewCartLink count={lines.length} />
+      {blocked ? null : (
+        <>
+          <div data-product-bar className={PINNED_ACTIONS}>
+            {sharing ? (
+              <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy} className="basis-full md:basis-auto">
+                <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : 'Share now'}
+              </Button>
+            ) : canSharePhoto ? (
+              <Button size="lg" variant="outline" onClick={() => void photo.share()} aria-label="Share photo" title="Share photo" className="w-12 shrink-0 px-0">
+                <Share2 aria-hidden />
+              </Button>
+            ) : null}
+            {inCart && !flashing ? (
+              <>
+                <QtyStepper qty={inCart.qty} name={product.name} onChange={(n) => setCartQty(key, n)} onRemove={() => removeCartLine(key)} plusRef={plus} />
+                <ViewCartLink count={lines.length} />
+              </>
+            ) : (
+              <Button size="lg" onClick={add} aria-disabled={flashing || undefined} className={cn('min-w-0 flex-1 md:max-w-56', flashing && 'pointer-events-none bg-ok hover:bg-ok')}>
+                <IconSwap swapKey={flashing ? 'added' : 'cart'}>{flashing ? <Check /> : <ShoppingBag />}</IconSwap>
+                {flashing ? 'Added' : 'Add to cart'}
+              </Button>
+            )}
           </div>
-        ) : (
-          <Button size="lg" onClick={add} aria-disabled={flashing || undefined} className={cn('w-full sm:w-56', flashing && 'pointer-events-none bg-ok hover:bg-ok')}>
-            <IconSwap swapKey={flashing ? 'added' : 'cart'}>{flashing ? <Check /> : <ShoppingBag />}</IconSwap>
-            {flashing ? 'Added' : 'Add to cart'}
-          </Button>
-        )}
-      </div>}
+        </>
+      )}
       <p role="status" className="sr-only">
         {flashing ? 'Added to cart' : ''}
       </p>
-
-      {sharing ? (
-        <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy} className="w-full sm:w-56">
-          <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : 'Share now'}
-        </Button>
-      ) : null}
 
       <div className="flex items-center gap-2 empty:hidden">
         {!blocked ? (
@@ -181,7 +187,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
 /** The in-place way to the cart, beside the stepper. */
 function ViewCartLink({ count }: { count: number }) {
   return (
-    <Link href="/dealer/enquiry" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-5 tabular-nums')}>
+    <Link href="/dealer/enquiry" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-w-0 flex-1 px-3 tabular-nums md:flex-none md:px-5')}>
       View cart ({count})
     </Link>
   );

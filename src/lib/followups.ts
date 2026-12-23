@@ -2,8 +2,9 @@ import 'server-only';
 import { ownSalesScope } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
-import { todayIstDate, type FollowupRow, type FollowupStatus } from '@/lib/followups-shared';
-import type { Segment } from '@/lib/customer-shared';
+import { readFollowupNote, todayIstDate, type FollowupRow, type FollowupStatus, type RecentContact } from '@/lib/followups-shared';
+import { CHANNEL_LABEL, type Segment, type VisitChannel } from '@/lib/customer-shared';
+import { townOf } from '@/lib/town';
 
 type RawRow = {
   id: string;
@@ -21,6 +22,7 @@ type RawRow = {
     mobile_number: string;
     whatsapp_number: string | null;
     segment: Segment;
+    billing_address: string | null;
   } | null;
   assignee: { full_name: string } | null;
 };
@@ -36,6 +38,7 @@ function mapRows(rows: RawRow[]): FollowupRow[] {
       mobileNumber: r.customer!.mobile_number,
       whatsappNumber: r.customer!.whatsapp_number ?? null,
       segment: r.customer!.segment,
+      town: townOf(r.customer!.billing_address), // the address itself never leaves the server here
       dueDate: r.due_date,
       note: r.note ?? null,
       status: r.status,
@@ -47,7 +50,7 @@ function mapRows(rows: RawRow[]): FollowupRow[] {
 }
 
 const SELECT_COLS =
-  'id, customer_id, due_date, note, status, assigned_to, created_at, completed_at, customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, segment), assignee:profiles!assigned_to(full_name)';
+  'id, customer_id, due_date, note, status, assigned_to, created_at, completed_at, customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, segment, billing_address), assignee:profiles!assigned_to(full_name)';
 
 /** Whose follow-ups "today's list" means: null = everyone (owner), else own, plus the direct team for a manager. */
 async function followupAssignees(): Promise<string[] | null> {
@@ -67,26 +70,105 @@ export async function countDueFollowups(): Promise<number | null> {
   return error ? null : (count ?? 0);
 }
 
+export type FollowupBoard = {
+  /** Open, soonest first: overdue, today, then ahead. */
+  items: FollowupRow[];
+  counts: { overdue: number; today: number; upcoming: number };
+  recent: RecentContact[];
+};
+
 /**
- * Open follow-ups due today or overdue (IST), plus upcoming count.
+ * The Follow-ups tab: every open follow-up with its counts, and who was contacted lately.
  * Sales -> own; Managers -> own + direct team; Owner -> all; anyone else -> 0 rows (RLS). A manager may READ every follow-up
  * since 048 (the customer page), so this list is cut to their team here.
  */
-export async function listTodayFollowups(): Promise<{ due: FollowupRow[]; upcomingCount: number }> {
+export async function loadFollowupBoard(): Promise<FollowupBoard> {
   const [supabase, assignees] = await Promise.all([createClient(), followupAssignees()]);
   const today = todayIstDate();
-  let dueQuery = supabase.from('customer_followups').select(SELECT_COLS).eq('status', 'OPEN').lte('due_date', today);
-  let laterQuery = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').gt('due_date', today);
-  if (assignees) {
-    dueQuery = dueQuery.in('assigned_to', assignees);
-    laterQuery = laterQuery.in('assigned_to', assignees);
-  }
-  const [{ data, error }, { count }] = await Promise.all([
-    dueQuery.order('due_date', { ascending: true }).order('created_at', { ascending: true }).limit(100),
-    laterQuery,
+  let open = supabase.from('customer_followups').select(SELECT_COLS).eq('status', 'OPEN');
+  if (assignees) open = open.in('assigned_to', assignees);
+  const count = (op: 'lt' | 'eq' | 'gt') => {
+    let q = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN');
+    if (assignees) q = q.in('assigned_to', assignees);
+    return q.filter('due_date', op, today);
+  };
+  const [{ data, error }, overdue, due, later, recent] = await Promise.all([
+    open.order('due_date', { ascending: true }).order('created_at', { ascending: true }).limit(100),
+    count('lt'),
+    count('eq'),
+    count('gt'),
+    listRecentContacts(supabase, assignees),
   ]);
-  if (error) return { due: [], upcomingCount: 0 };
-  return { due: mapRows((data ?? []) as unknown as RawRow[]), upcomingCount: count ?? 0 };
+  if (error) console.error('[followups] board', error.message);
+  return {
+    items: mapRows((data ?? []) as unknown as RawRow[]),
+    counts: { overdue: overdue.count ?? 0, today: due.count ?? 0, upcoming: later.count ?? 0 },
+    recent,
+  };
+}
+
+const RECENT_LIMIT = 20;
+const CUSTOMER_COLS = 'customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, segment, billing_address)';
+
+/** The latest completed follow-up or visit of each customer, newest first, in the same scope as the follow-ups above. */
+async function listRecentContacts(supabase: Awaited<ReturnType<typeof createClient>>, assignees: string[] | null): Promise<RecentContact[]> {
+  let done = supabase
+    .from('customer_followups')
+    .select(`id, note, completed_at, ${CUSTOMER_COLS}, person:profiles!assigned_to(full_name)`)
+    .eq('status', 'DONE')
+    .not('completed_at', 'is', null);
+  let visits = supabase.from('customer_visits').select(`id, visited_at, channel, visit_notes, ${CUSTOMER_COLS}, person:profiles!handled_by(full_name)`);
+  if (assignees) {
+    done = done.in('assigned_to', assignees);
+    visits = visits.in('handled_by', assignees);
+  }
+  const [d, v] = await Promise.all([
+    done.order('completed_at', { ascending: false }).limit(RECENT_LIMIT),
+    visits.order('visited_at', { ascending: false }).limit(RECENT_LIMIT * 2),
+  ]);
+  if (d.error) console.error('[followups] recent follow-ups', d.error.message);
+  if (v.error) console.error('[followups] recent visits', v.error.message);
+  type Base = { id: string; customer: RawRow['customer']; person: { full_name: string } | null };
+  const entry = (r: Base, kind: string, at: string, what: string, note: string | null): RecentContact[] =>
+    r.customer
+      ? [
+          {
+            key: `${kind}-${r.id}`,
+            customerId: r.customer.id,
+            customerName: r.customer.full_name,
+            businessName: r.customer.business_name ?? null,
+            mobileNumber: r.customer.mobile_number,
+            whatsappNumber: r.customer.whatsapp_number ?? null,
+            segment: r.customer.segment,
+            town: townOf(r.customer.billing_address),
+            at,
+            what,
+            note,
+            byName: r.person?.full_name ?? null,
+          },
+        ]
+      : [];
+  const all = [
+    ...((d.data ?? []) as unknown as (Base & { note: string | null; completed_at: string })[]).flatMap((r) => {
+      const plan = readFollowupNote(r.note);
+      const what = plan.method === 'Call' ? 'Follow-up call completed' : plan.method === 'WhatsApp' ? 'WhatsApp follow-up completed' : 'Follow-up completed';
+      return entry(r, 'followup', r.completed_at, what, plan.note || null);
+    }),
+    ...((v.data ?? []) as unknown as (Base & { visited_at: string; channel: VisitChannel; visit_notes: string | null })[]).flatMap((r) =>
+      entry(r, 'visit', r.visited_at, r.channel === 'SHOWROOM' ? 'Showroom visit' : r.channel === 'EXPO' ? 'Expo visit' : CHANNEL_LABEL[r.channel], r.visit_notes?.trim() || null),
+    ),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const seen = new Set<string>();
+  return all.filter((c) => !seen.has(c.customerId) && seen.add(c.customerId)).slice(0, RECENT_LIMIT);
+}
+
+/** How many follow-ups are open in this person's scope, whatever their date (the Follow-ups tab). */
+export async function countOpenFollowups(): Promise<number | null> {
+  const [supabase, assignees] = await Promise.all([createClient(), followupAssignees()]);
+  let query = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN');
+  if (assignees) query = query.in('assigned_to', assignees);
+  const { count, error } = await query;
+  return error ? null : (count ?? 0);
 }
 
 /** All visible follow-ups for one customer (open items first, then completed/dismissed). */

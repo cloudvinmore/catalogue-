@@ -159,12 +159,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               <li key={d.id}>
                 {showOrders ? (
                   <Link href={`/orders/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-tint/40 sm:px-6">
-                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? 'Draft'}</span>
+                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? 'Draft quotation'}</span>
                     <OrderStatusBadge status={d.status as OrderStatus} />
                   </Link>
                 ) : (
                   <div className="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
-                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? 'Draft'}</span>
+                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? 'Draft quotation'}</span>
                     <OrderStatusBadge status={d.status as OrderStatus} />
                   </div>
                 )}
@@ -182,12 +182,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <li key={v.id} className="px-5 py-4 sm:px-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-semibold text-ink tabular-nums">{fmt(v.visited_at)}</p>
-                <p className="text-xs text-muted">
+                <p className="text-[13px] text-muted">
                   {CHANNEL_LABEL[v.channel]}.{' '}
                   {v.brand_presented ? `Showed ${SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented}` : 'Brand not recorded'}
                   {v.handled_by_name ? `, by ${v.handled_by_name}` : ''}
                 </p>
               </div>
+              {v.notes ? <p className="mt-1.5 text-sm whitespace-pre-line break-words text-ink-2">{v.notes}</p> : null}
               {v.interested_categories.length || v.products.length ? (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {v.interested_categories.map((cat) => (

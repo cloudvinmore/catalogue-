@@ -21,12 +21,14 @@ import {
   type DiscountType,
   type GstType,
 } from '@/lib/money';
+import { townOf } from '@/lib/town';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import {
   effectiveQty,
   isLockedStatus,
   nextSteps,
   PRE_LOCK_STATUSES,
+  QUOTE_VALIDITY_DAYS,
   type PriceDrift,
   type DocType,
   type OrderLine,
@@ -697,14 +699,44 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   };
 }
 
-export type OrderFilters = { group?: string; q?: string; customerId?: string };
+export const ORDER_SORTS = { newest: 'Newest first', oldest: 'Oldest first', total: 'Highest total' } as const;
+export type OrderSort = keyof typeof ORDER_SORTS;
+export type OrderFilters = { group?: string; q?: string; customerId?: string; /** Updated on or after / before (ISO instants). */ since?: string; until?: string; sort?: OrderSort; limit?: number };
+
+/** A quotation within this many days of its validity ending is worth a call. */
+const EXPIRING_DAYS = 3;
+const DAY = 86_400_000;
+/** Issued quotations still valid today whose validity ends within EXPIRING_DAYS: the window their issue date falls in. */
+const expiringWindow = (now = Date.now()) => ({ from: new Date(now - QUOTE_VALIDITY_DAYS * DAY).toISOString(), to: new Date(now - (QUOTE_VALIDITY_DAYS - EXPIRING_DAYS) * DAY).toISOString() });
 export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus[] }> = {
   // an order left mid stock check (before 028) is still open work: it can go back to draft or be cancelled
   draft: { label: 'Drafts', statuses: ['DRAFT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED'] },
   quotation: { label: 'Quotations', statuses: ['QUOTATION_SENT'] },
-  pi: { label: 'Past proforma invoices', statuses: ['PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID'] },
-  cancelled: { label: 'Cancelled', statuses: ['CANCELLED'] },
+  expiring: { label: 'Expiring soon', statuses: ['QUOTATION_SENT'] },
+  pi: { label: 'Proforma invoices', statuses: ['PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID'] },
+  cancelled: { label: 'Cancelled documents', statuses: ['CANCELLED'] },
 };
+
+export type OrderCounts = { draft: number | null; quotation: number | null; pi: number | null; expiring: number | null };
+
+/** How many documents of each kind are in this person's scope (one customer's when named). Null = could not be read. */
+export async function countOrders(customerId?: string): Promise<OrderCounts> {
+  const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
+  const count = async (group: string) => {
+    const { statuses } = ORDER_GROUPS[group];
+    let query = supabase.from('orders_quotes').select('id', { count: 'exact', head: true }).in('status', statuses);
+    if (scope) query = query.eq('created_by', scope);
+    if (customerId) query = query.eq('customer_id', customerId);
+    if (group === 'expiring') {
+      const w = expiringWindow();
+      query = query.gte('quoted_at', w.from).lte('quoted_at', w.to);
+    }
+    const { count: n, error } = await query;
+    return error ? null : (n ?? 0);
+  };
+  const [draft, quotation, pi, expiring] = await Promise.all([count('draft'), count('quotation'), count('pi'), count('expiring')]);
+  return { draft, quotation, pi, expiring };
+}
 
 /** Open drafts in this person's scope (their own unless owner or manager), for Home; null when the count could not be read. */
 export async function countDraftOrders(): Promise<number | null> {
@@ -720,14 +752,20 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
   const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
   let query = supabase
     .from('orders_quotes')
-    .select('id, doc_type, doc_number, status, pricing_tier, customer_id, grand_total, updated_at, customer:customers(full_name, business_name, segment)')
-    .order('updated_at', { ascending: false })
-    .limit(300);
+    .select('id, doc_type, doc_number, status, pricing_tier, customer_id, grand_total, updated_at, quoted_at, locked_at, customer:customers(full_name, business_name, segment, mobile_number, whatsapp_number, billing_address)')
+    .order(f.sort === 'total' ? 'grand_total' : 'updated_at', { ascending: f.sort === 'oldest' })
+    .limit(f.limit ?? 300);
 
   if (scope) query = query.eq('created_by', scope);
   if (f.customerId) query = query.eq('customer_id', f.customerId);
   const group = f.group ? ORDER_GROUPS[f.group] : undefined;
   if (group) query = query.in('status', group.statuses);
+  if (f.group === 'expiring') {
+    const w = expiringWindow();
+    query = query.gte('quoted_at', w.from).lte('quoted_at', w.to);
+  }
+  if (f.since) query = query.gte('updated_at', f.since);
+  if (f.until) query = query.lte('updated_at', f.until);
 
   const term = sanitizeSearch(f.q);
   if (term.length >= 2) {
@@ -740,8 +778,8 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
         .or(`full_name.ilike.%${term}%,business_name.ilike.%${term}%,mobile_number.ilike.%${term}%`)
         .limit(100);
       const ids = ((found ?? []) as Row[]).map((c) => c.id as string);
-      if (ids.length === 0) return [];
-      query = query.in('customer_id', ids);
+      // sanitizeSearch leaves no comma, bracket or wildcard in the term, so it cannot change this filter
+      query = ids.length ? query.or(`customer_id.in.(${ids.join(',')}),doc_number.ilike.%${term}%`) : query.ilike('doc_number', `%${term}%`);
     }
   }
 
@@ -780,6 +818,12 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
     itemCount: counts.get(r.id) ?? 0,
     grandTotal: num(r.grand_total),
     updatedAt: r.updated_at,
+    segment: (r.customer?.segment ?? 'RETAIL') as Segment,
+    mobile: r.customer?.mobile_number ?? '',
+    whatsapp: r.customer?.whatsapp_number ?? null,
+    town: townOf(r.customer?.billing_address), // the address itself stays on the server
+    issuedAt: r.quoted_at ?? r.locked_at ?? null,
+    validUntil: r.status === 'QUOTATION_SENT' && r.quoted_at ? new Date(new Date(r.quoted_at).getTime() + QUOTE_VALIDITY_DAYS * DAY).toISOString() : null,
     outdatedPrices: outdated.has(r.id as string),
   }));
 }

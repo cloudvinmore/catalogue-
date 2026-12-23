@@ -2,21 +2,21 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/app-link';
-import { ImageOff, Palette, Pencil } from 'lucide-react';
+import { ImageOff, ListChecks, Palette, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
-import { OutOfStockPill } from '@/components/out-of-stock-mark';
 import { ProductLightbox } from '@/components/product-lightbox';
 import { ProductPhoto } from '@/components/product-photo';
-import { ShortlistToggle } from '@/components/shortlist';
+import { SendLookbook } from '@/components/send-lookbook';
+import { ShortlistToggle, useShortlist } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
-import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
+import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail, type ShortlistItem } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { revealGallery } from '@/lib/reveal-gallery';
 import { useScrollFade } from '@/lib/use-scroll-fade';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { cn } from '@/lib/utils';
 
@@ -28,10 +28,14 @@ const SWATCH_ROW_MAX = 6;
  * the colour picker below it stays on the first screen. `w-full` is what keeps it full width: with `width: auto` the browser
  * carries the height cap over to the width and shrinks the frame instead. The whole photo shows (`object-contain`).
  */
-const STAGE_PHONE = 'aspect-square w-full max-h-[max(44svh,15rem)] md:max-h-none';
+const STAGE_PHONE = 'aspect-square w-full max-h-[max(36svh,15rem)] md:max-h-none';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
 type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
+
+/** A row of actions pinned above the dock on phones and drawn in the page from 768px. */
+export const PINNED_ACTIONS =
+  'max-md:fixed max-md:inset-x-3 max-md:w-auto max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] max-md:z-20 max-md:rounded-panel max-md:border max-md:border-line max-md:bg-surface max-md:p-2 max-md:shadow-float flex w-full flex-wrap items-center gap-2 md:gap-2.5';
 
 type Props = {
   product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'gst_rate' | 'pieces_per_set'> & { variants: ShowcaseVariant[] };
@@ -161,7 +165,6 @@ export function ProductShowcase({
                 photoTag={photoTag}
                 protectPhotos={protectPhotos}
                 photoMark={photoMark}
-                outOfStock={activeOos}
                 resetKey={photoReset}
               />
             </m.div>
@@ -170,9 +173,15 @@ export function ProductShowcase({
 
         {/* Phones: colour picker first (right under the photo), then name, price, actions. `order` only moves what is drawn: the reading and tab order stay name, price, colour. From md the order is the markup's. */}
         <div className="flex flex-col gap-4 md:gap-6 md:pt-1">
-          <div className="order-2 flex flex-col gap-1.5 md:order-1 md:gap-2.5">
-            <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
-              {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
+          <div className="order-2 flex flex-col-reverse gap-1.5 md:order-1 md:flex-col md:gap-2.5">
+            <p className="text-[13px] font-medium text-muted tabular-nums">
+              <span translate="no">{formatBrandLabel(product.brand)}</span>
+              {presenting ? null : (
+                <>
+                  {' · Code '}
+                  <span translate="no">{sku}</span>
+                </>
+              )}
             </p>
             <h1 className="font-display text-[1.75rem] leading-[1.1] text-ink sm:text-4xl sm:leading-[1.1] lg:text-[40px]">{product.name}</h1>
           </div>
@@ -181,14 +190,14 @@ export function ProductShowcase({
 
           {product.variants.length > 0 ? (
             <div className="order-1 flex flex-col gap-2 md:order-3 md:gap-3">
-              {/* Active colour name only; stock state is shown once via the gallery alabaster pill and swatch diagonal slashes. */}
+              {/* The one place that says a colour is unavailable, beside its name. The photo stays clear and the swatches never move. */}
               <p aria-live="polite" className="flex min-w-0 items-center gap-2 text-sm text-muted">
                 <Palette className="size-4 shrink-0" aria-hidden />
                 <span className="shrink-0">Colour</span>
                 <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
                   {active?.color_name}
                 </span>
-                {activeOos ? <span className="sr-only">, out of stock</span> : null}
+                {activeOos ? <span className="shrink-0 text-ink-2">Currently unavailable</span> : null}
               </p>
               {/* Rounded-square finish samples in their true unblurred colour; unavailable swatches carry a crisp diagonal slash. */}
               <div
@@ -210,8 +219,8 @@ export function ProductShowcase({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      aria-label={vOut ? `${baseLabel}, out of stock` : baseLabel}
-                      title={vOut ? `${v.color_name}, out of stock` : v.color_name}
+                      aria-label={vOut ? `${baseLabel}, currently unavailable` : baseLabel}
+                      title={vOut ? `${v.color_name}, currently unavailable` : v.color_name}
                       onClick={() => pick(i)}
                       className="press-sm relative flex size-11 shrink-0 items-center justify-center rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
@@ -239,15 +248,14 @@ export function ProductShowcase({
             </p>
           ) : null}
 
-          <div className="order-5 flex flex-wrap gap-2.5 pt-1 empty:hidden">
+          <div className="order-5 flex flex-wrap gap-2.5 empty:hidden">
             {actions !== undefined ? (
               actions
             ) : (
               <>
-                {/* Out of stock (product or this colour): viewing only. No shortlist, no quote. */}
+                {/* Unavailable (product or this colour): viewing only. No shortlist, no quotation. */}
                 {activeOos ? null : (
-                  <ShortlistToggle
-                    variant="button"
+                  <ProductActions
                     item={{
                       id: product.id,
                       sku_code: product.sku_code,
@@ -256,9 +264,9 @@ export function ProductShowcase({
                       heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
                       variantId: active?.id,
                     }}
+                    quote={quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
                   />
                 )}
-                {quote && active && !activeOos ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
                 {mode === 'admin' ? (
                   <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
                     <Pencil /> Edit product
@@ -271,11 +279,42 @@ export function ProductShowcase({
 
           {details ? <div className="order-6 empty:hidden">{details}</div> : null}
 
-          <p className="order-7 text-xs text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
+          <p className="order-7 text-[13px] text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
         </div>
       </div>
 
     </div>
+  );
+}
+
+/**
+ * Share (this product as a price-free lookbook), shortlist and, with a customer in session, quotation. Pinned above the dock on a
+ * phone, in place from 768px. Nothing at all where there is no shortlist (Present mode, Digital Marketing, Operations).
+ */
+function ProductActions({ item, quote }: { item: ShortlistItem; quote: ReactNode }) {
+  const list = useShortlist();
+  if (!list) return null;
+  const listed = list.has(item.id);
+  return (
+    <>
+      <div data-product-bar className={PINNED_ACTIONS}>
+        <SendLookbook key={item.id} productIds={[item.id]} customerName={null} label="Share" short iconOnPhone={Boolean(quote)} className="shrink-0" />
+        {/* A phone with a customer in session keeps its one row for Add to quotation: the shortlist is an icon there. */}
+        <ShortlistToggle variant="button" item={item} iconOnPhone={Boolean(quote)} className={cn(quote ? 'max-md:w-12 max-md:px-0' : 'min-w-0 px-3 max-md:flex-1', 'md:px-6', listed && 'max-md:hidden')} />
+        {listed ? (
+          <Button type="button" size="lg" variant="outline" onClick={() => list.review(true)} aria-haspopup="dialog" aria-label={`Open shortlist, ${list.items.length} selected`} className={cn('md:hidden', quote ? 'min-w-12 px-3.5' : 'min-w-0 flex-1 px-3')}>
+            {quote ? (
+              <>
+                <ListChecks aria-hidden /> {list.items.length}
+              </>
+            ) : (
+              `Shortlist (${list.items.length})`
+            )}
+          </Button>
+        ) : null}
+        {quote}
+      </div>
+    </>
   );
 }
 
@@ -303,15 +342,15 @@ function PriceBlock({ price, gstRate, note, staffRef, className }: { price: Pric
       ) : (
         <div className="flex items-baseline gap-2">
           <p className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.mrp)}</p>
-          <span className="text-xs font-medium text-muted">MRP</span>
+          <span className="text-[13px] font-medium text-muted">MRP</span>
         </div>
       )}
       {/* Dealer price is quoted before tax; MRP has the GST inside it. The reference sits on the same line, so a crop of the price carries it. */}
       {gstRate != null || staffRef ? (
-        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-xs text-muted tabular-nums">
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-[13px] text-muted tabular-nums">
           {gstRate != null ? <span>{gstBasisLabel(price.dp == null, gstRate)}</span> : null}
           {staffRef ? (
-            <span className="text-[11px] font-medium" translate="no">
+            <span className="text-xs font-medium" translate="no">
               Ref · {staffRef}
             </span>
           ) : null}
@@ -333,7 +372,6 @@ function Gallery({
   photoTag,
   protectPhotos,
   photoMark,
-  outOfStock = false,
   resetKey = 0,
 }: {
   images: string[];
@@ -344,8 +382,6 @@ function Gallery({
   photoTag?: ReactNode;
   protectPhotos: boolean;
   photoMark: boolean;
-  /** Anchors the single monochrome alabaster `Out of stock` pill cleanly top-left while keeping the photo 100% clear. */
-  outOfStock?: boolean;
   /** Changes when the colour on show is tapped again: the strip glides back to the first photo. A new colour mounts a new gallery, which starts there. */
   resetKey?: number;
 }) {
@@ -362,7 +398,6 @@ function Gallery({
   if (images.length === 0) {
     return (
       <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-gallery after:ring-1 after:ring-black/10 after:ring-inset', STAGE_PHONE)}>
-        {outOfStock ? <OutOfStockPill className="pointer-events-none absolute top-3.5 left-3.5 z-20 fade-in" /> : null}
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" /> Photo of this colour not available
         </span>
@@ -421,7 +456,6 @@ function Gallery({
         </div>
         {/* The forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
         {photoMark ? <PhotoMark className="z-20 rounded-gallery" /> : null}
-        {outOfStock ? <OutOfStockPill className="pointer-events-none absolute top-3.5 left-3.5 z-20 fade-in" /> : null}
         {photoTag || images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2">
             {photoTag}

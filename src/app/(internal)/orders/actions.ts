@@ -8,8 +8,9 @@ import { canAccess, ownSalesScope } from '@/lib/auth/permissions';
 import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { closeVisit, startVisit } from '@/lib/visit-lock';
-import { SESSION_BRANDS, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
+import { isB2B, SESSION_BRANDS, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { addItemToDraft, findOpenDraft, loadOrder, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
+import { nextSteps, type OrderPreview } from '@/lib/orders-shared';
 import { saveSearch } from '@/lib/search-cookie';
 import { createClient } from '@/lib/supabase/server';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
@@ -33,6 +34,30 @@ export async function searchOrders(form: FormData): Promise<void> {
   if (q) params.set('s', '1');
   const qs = params.toString();
   redirect(qs ? `/orders?${qs}` : '/orders');
+}
+
+/** The on-screen preview of a draft: the same document the page shows, read again so it holds the last saved change. */
+export async function loadOrderPreview(orderId: unknown): Promise<ActionResult<OrderPreview>> {
+  const auth = await authorizePermission('create_orders');
+  if (!auth.ok) return auth;
+  const parsed = uuid.safeParse(orderId);
+  const order = parsed.success ? await loadOrder(parsed.data) : null; // own orders only for a salesperson (048)
+  if (!order) return { ok: false, error: 'This quotation could not be found. Refresh the page and try again.' };
+  const c = order.customer;
+  return {
+    ok: true,
+    data: {
+      customerName: c.business || c.name,
+      contact: c.business ? c.name : null,
+      isB2B: isB2B(c.segment),
+      canCreate: nextSteps(order.status).canQuote,
+      items: order.items,
+      totals: order.totals,
+      gstType: order.gstType,
+      notes: order.notes,
+      blocked: order.items.filter((l) => l.unavailable || l.outOfStock).length,
+    },
+  };
 }
 
 /**
@@ -128,12 +153,12 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
 const shortlistQuoteSchema = z.object({
   customerId: uuid.optional(),
   brand: z.enum(SESSION_BRANDS).optional(),
-  items: z.array(z.object({ productId: uuid, variantId: uuid.optional() })).min(1).max(MAX_SHORTLIST),
+  items: z.array(z.object({ productId: uuid, variantId: uuid.optional(), qty: z.number().int().min(1).max(999).optional() })).min(1).max(MAX_SHORTLIST),
 });
 
 /**
- * "Make quotation" from the shortlist: one of each piece on the customer's open draft (a fresh one when none is open). Uses
- * the visit in session, else starts a showroom visit for the chosen customer. The browser names products and colours only;
+ * "Create quotation" from the shortlist: each piece, at the quantity set there (else its usual start), on the customer's open draft (a fresh one when none is open). Uses
+ * the visit in session, else starts a showroom visit for the chosen customer. The browser names products, colours and quantities only;
  * addItemToDraft takes the tier and every price from the database. A piece already on the draft is left alone, because
  * adding it again would overwrite the quantity and discount set there.
  */
@@ -241,7 +266,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
       continue;
     }
     try {
-      const r = await addItemToDraft(asCustomer, { product_id: item.productId, variant_id: r0.variantId, discount_type: null, discount_value: 0 });
+      const r = await addItemToDraft(asCustomer, { product_id: item.productId, variant_id: r0.variantId, qty: item.qty, discount_type: null, discount_value: 0 });
       draftId = r.orderId;
       added++;
       if (r0.oos) outOfStock++;

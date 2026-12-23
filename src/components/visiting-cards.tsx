@@ -58,7 +58,7 @@ export function VisitingCardFields({ cards }: { cards: ReturnType<typeof useVisi
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[13px] font-semibold text-ink-2">Visiting card</p>
-      <p className="-mt-1 text-xs text-muted">Take a photo of each side. You type the details yourself.</p>
+      <p className="-mt-1 text-[13px] text-muted">Take a photo of each side. You type the details yourself.</p>
       <div className="grid grid-cols-2 gap-3">
         <CardSlot label="Front" card={cards.front} busy={cards.busy === 'front'} phase={cards.phase} onPick={(f) => void cards.add('front', f)} onRemove={() => cards.remove('front')} />
         <CardSlot label="Back" card={cards.back} busy={cards.busy === 'back'} phase={cards.phase} onPick={(f) => void cards.add('back', f)} onRemove={() => cards.remove('back')} />
@@ -93,7 +93,7 @@ function CardSlot({ label, card, busy, phase, onPick, onRemove }: { label: strin
       </div>
       {!card ? (
         <button type="button" onClick={() => input.current?.click()} className="inline-flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
-          <ImagePlus className="size-3.5" aria-hidden /> Take photo or choose file
+          <ImagePlus className="size-4" aria-hidden /> Add photo
         </button>
       ) : null}
       <input

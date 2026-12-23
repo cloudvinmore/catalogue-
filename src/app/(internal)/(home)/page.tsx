@@ -41,7 +41,7 @@ const tools: Action[] = [
 
 const dealers: Action = { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' };
 
-const GREETING = 'font-display text-[28px] leading-[1.1] text-balance break-words text-ink lg:text-[40px]';
+const GREETING = 'font-display text-[27px] leading-[1.15] text-balance break-words text-ink lg:text-[40px]';
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
@@ -244,7 +244,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     newQuote: canCustomers && canAccess(profile, 'create_orders'),
     present: browse && can(profile, 'showroom'),
   };
-  const hasActions = Boolean(active) || actions.addCustomer || actions.newQuote || actions.present;
+  const hasActions = Boolean(active) || actions.addCustomer || actions.newQuote;
 
   return (
     <div className="flex flex-col gap-5 pb-24 lg:gap-7 lg:pb-10">

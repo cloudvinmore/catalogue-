@@ -7,114 +7,37 @@ import { scheduleFollowup, updateFollowupStatus } from '@/app/(internal)/custome
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
-import { Input } from '@/components/ui/form';
+import { FollowupFields, followupPayload, newFollowupDraft, useFollowupDraft } from '@/components/followup-fields';
 import { runSafeAction } from '@/lib/net-action';
-import { addDaysIst, formatDueBadge, todayIstDate, type FollowupRow } from '@/lib/followups-shared';
+import { formatDueBadge, todayIstDate, type FollowupRow } from '@/lib/followups-shared';
 import { cn } from '@/lib/utils';
 
-type PresetKey = '1' | '3' | '7' | 'custom';
-
-export function FollowupScheduler({
-  customerId,
-  visitId = null,
-  onScheduled,
-  compact = false,
-}: {
-  customerId: string;
-  visitId?: string | null;
-  onScheduled?: () => void;
-  compact?: boolean;
-}) {
+export function FollowupScheduler({ customerId, visitId = null }: { customerId: string; visitId?: string | null }) {
   const router = useRouter();
-  const [preset, setPreset] = useState<PresetKey>('1');
-  const [customDate, setCustomDate] = useState(() => addDaysIst(1));
-  const [note, setNote] = useState('');
+  const { draft, setDraft, patch } = useFollowupDraft(newFollowupDraft);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-
-  const dueDate = preset === 'custom' ? customDate : addDaysIst(Number(preset));
-
-  function pickPreset(key: PresetKey) {
-    setPreset(key);
-    setError(null);
-    if (key !== 'custom') setCustomDate(addDaysIst(Number(key)));
-  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     start(async () => {
-      const res = await runSafeAction(() => scheduleFollowup({ customerId, visitId, dueDate, note }));
+      const res = await runSafeAction(() => scheduleFollowup({ customerId, visitId, ...followupPayload(draft) }));
       if (!res.ok) return setError(res.error);
-      setNote('');
-      showFlash('Follow-up reminder scheduled');
+      setDraft(newFollowupDraft());
+      showFlash('Follow-up scheduled');
       router.refresh();
-      onScheduled?.();
     });
   }
 
   return (
-    <form onSubmit={submit} className={cn('flex flex-col gap-3', !compact && 'rounded-panel border border-line bg-paper p-3.5')}>
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Follow-up when">
-        {(
-          [
-            { key: '1', label: 'Tomorrow' },
-            { key: '3', label: 'In 3 days' },
-            { key: '7', label: 'In 7 days' },
-            { key: 'custom', label: 'Custom date' },
-          ] as const
-        ).map((o) => (
-          <button
-            key={o.key}
-            type="button"
-            role="radio"
-            aria-checked={preset === o.key}
-            onClick={() => pickPreset(o.key)}
-            className={cn(
-              'press-sm hit-44 inline-flex h-10 items-center rounded-full border px-3.5 text-xs font-semibold transition-colors',
-              preset === o.key
-                ? 'border-primary bg-primary text-on-primary'
-                : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
-            )}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-
-      {preset === 'custom' ? (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`followup-date-${customerId}`} className="micro text-muted">
-            Due date
-          </label>
-          <Input
-            id={`followup-date-${customerId}`}
-            type="date"
-            value={customDate}
-            min={todayIstDate()}
-            onChange={(e) => setCustomDate(e.target.value)}
-            required
-          />
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          type="text"
-          value={note}
-          maxLength={500}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Note (optional)"
-          aria-label="Follow-up note"
-          className="flex-1"
-        />
-        <Button type="submit" disabled={pending} className="shrink-0">
-          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-          Schedule follow-up
-        </Button>
-      </div>
-
+    <form onSubmit={submit} className="flex flex-col gap-4 border-t border-line pt-4">
+      <FollowupFields draft={draft} patch={patch} />
       {error ? <Alert tone="error">{error}</Alert> : null}
+      <Button type="submit" disabled={pending} className="sm:self-start">
+        {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
+        Schedule follow-up
+      </Button>
     </form>
   );
 }
@@ -151,7 +74,7 @@ export function CustomerFollowupsPanel({
     <section id="followups" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
       <div>
         <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink">Follow-ups</h2>
-        <p className="mt-1 text-xs text-muted">Reminders appear on Home on the due date.</p>
+        <p className="mt-1 text-sm text-muted">Due follow-ups are counted on Home.</p>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -162,12 +85,12 @@ export function CustomerFollowupsPanel({
             const badge = formatDueBadge(item.dueDate, today);
             const open = item.status === 'OPEN';
             return (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <div className="min-w-0 flex-1">
+              <li key={item.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 sm:flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={cn(
-                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums',
                         !open
                           ? 'bg-tint text-muted line-through'
                           : badge.overdue
@@ -180,18 +103,17 @@ export function CustomerFollowupsPanel({
                       {open ? badge.label : item.status === 'DONE' ? 'Completed' : 'Dismissed'}
                     </span>
                     {item.assignedToName && item.assignedToId !== viewerId ? (
-                      <span className="text-xs text-muted">For {item.assignedToName}</span>
+                      <span className="text-[13px] text-muted">For {item.assignedToName}</span>
                     ) : null}
                   </div>
-                  {item.note ? <p className={cn('mt-1 text-sm', open ? 'text-ink' : 'text-muted')}>{item.note}</p> : null}
+                  {item.note ? <p className={cn('mt-1 text-[15px] break-words', open ? 'text-ink' : 'text-muted')}>{item.note}</p> : null}
                 </div>
                 {open ? (
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Button
                       type="button"
-                      size="sm"
-                      className="hit-44"
                       variant="outline"
+                      className="max-sm:flex-1"
                       disabled={pending && busyId === item.id}
                       onClick={() => act(item.id, 'DONE')}
                     >

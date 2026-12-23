@@ -9,6 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/notice';
 import { fetchJson } from '@/lib/net';
 import { useBusyLabel } from '@/lib/use-slow-status';
+import { cn } from '@/lib/utils';
 
 /** The open quote of the customer in session, for this product. Ids only: no price ever travels with it. */
 export type QuoteTarget = { productId: string; draftId: string | null; inDraft: string[] };
@@ -51,14 +52,14 @@ export function AddToQuote({ target, variantId }: { target: QuoteTarget; variant
 
   if (orderId) {
     return (
-      <Link href={`/orders/${orderId}`} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+      <Link href={`/orders/${orderId}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-w-0 max-md:flex-1 max-md:px-3')}>
         <Check aria-hidden /> Added · View draft
       </Link>
     );
   }
   return (
     <>
-      <Button ref={ref} type="button" variant="outline" size="lg" onClick={() => void add()} disabled={busy}>
+      <Button ref={ref} type="button" size="lg" onClick={() => void add()} disabled={busy} className="min-w-0 max-md:flex-1 max-md:px-3">
         <ShoppingBag aria-hidden /> {label}
       </Button>
       {error ? (

@@ -28,7 +28,7 @@ function LooseNote({ qty, packQty, charge, className }: { qty: number; packQty: 
   const split = cartonLabel(qty, packQty);
   if (!split) return null;
   return (
-    <p className={cn('text-xs text-pretty text-ink-2 tabular-nums', className)}>
+    <p className={cn('text-[13px] text-pretty text-ink-2 tabular-nums', className)}>
       {split}
       {charge > 0 ? (
         <>
@@ -46,7 +46,7 @@ export function EditableLines({ orderId, items, gstInclusive }: { orderId: strin
     return (
       <div className="rounded-panel border border-line bg-surface px-6 py-12 text-center">
         <p className="font-display text-[24px] leading-[1.1]">No products added</p>
-        <p className="mt-2 text-sm text-muted">Select Add to quotation on any product.</p>
+        <p className="mt-2 text-[15px] text-muted">Select Add to quotation on any product.</p>
       </div>
     );
   }
@@ -143,6 +143,8 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
     router.refresh();
   }
 
+  const saveNote = problem || error ? null : state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : null;
+
   return (
     <div className={cn('rounded-card border bg-surface p-4 sm:p-5', line.unavailable ? 'border-danger/40' : 'border-line')}>
       {line.unavailable ? (
@@ -159,7 +161,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
         <div className="min-w-0 flex-1">
           <p className="leading-snug font-semibold text-ink">{line.name}</p>
           <p className="mt-0.5 text-sm text-muted">
-            {line.color ? `${line.color}, ` : ''}
+            {line.color ? `${line.color} · ` : ''}
             <span className="tracking-[0.04em] tabular-nums">{line.sku}</span>
           </p>
           <p className="mt-1 text-sm text-muted tabular-nums">
@@ -179,8 +181,13 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3.5">
-        <div className="inline-flex items-center rounded-full border border-field bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
+      <div className="mt-4 grid gap-3 border-t border-line pt-3.5 sm:flex sm:flex-wrap sm:items-center">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-ink-2 sm:hidden" aria-hidden>
+            Quantity
+            {saveNote ? <span className="ml-2 text-[13px] font-normal text-muted">{saveNote}</span> : null}
+          </span>
+          <div className="inline-flex items-center rounded-full border border-field bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
           <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Minus className="size-4" />
           </button>
@@ -195,18 +202,19 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
               const n = Math.floor(Number(e.target.value.replace(/\D/g, '')));
               setQty(Number.isFinite(n) && n > 0 ? Math.min(9999, n) : 1);
             }}
-            className="w-12 bg-transparent text-center font-semibold tabular-nums"
+            className="h-11 w-12 bg-transparent text-center text-base font-semibold tabular-nums"
           />
           <button type="button" aria-label="One more" disabled={line.unavailable} onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Plus className="size-4" />
           </button>
         </div>
+        </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-ink-2" aria-hidden>
+          <span className="mr-auto text-sm font-medium text-ink-2 sm:mr-0" aria-hidden>
             Discount
           </span>
-          <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong bg-surface p-0.5">
+          <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong bg-surface">
             {(['PERCENT', 'FIXED'] as const).map((t) => (
               <button
                 key={t}
@@ -214,7 +222,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
                 aria-pressed={type === t}
                 aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'}
                 onClick={() => setType(t)}
-                className={cn('h-10 w-10 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
+                className={cn('size-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
               >
                 {t === 'PERCENT' ? '%' : '₹'}
               </button>
@@ -237,9 +245,10 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
           />
         </div>
 
-        <div className="ml-auto min-w-0 text-right">
-          <p className="text-xs text-muted tabular-nums">
-            {formatRupees(fig.netUnit)} each{fig.discountPerUnit > 0 ? `, ${formatRupees(fig.discountPerUnit)} off` : ''}
+        <div className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-right sm:ml-auto sm:block sm:border-0 sm:pt-0">
+          <p className="text-[13px] text-muted tabular-nums">
+            {saveNote ? <span className="hidden sm:inline">{saveNote} · </span> : null}
+            {formatRupees(fig.netUnit)} each{fig.discountPerUnit > 0 ? ` · ${formatRupees(fig.discountPerUnit)} off` : ''}
           </p>
           <p key={fig.netTotal} className="tick-in text-lg font-semibold text-ink tabular-nums">{formatRupees(fig.netTotal)}</p>
         </div>
@@ -247,8 +256,9 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
 
       <LooseNote qty={problem ? line.requestedQty : qty} packQty={line.packQty} charge={loose.looseSurcharge} className="mt-2.5" />
 
-      <p className="mt-1.5 min-h-4 text-xs" role="status" aria-live="polite">
-        {problem ? <span className="text-danger">{problem}</span> : error ? <span className="text-danger">{error}</span> : state === 'saving' ? <span className="text-muted">Saving…</span> : state === 'saved' ? <span className="text-muted">Saved</span> : null}
+      {/* Saving and Saved show beside the quantity or the amount, so a line holds no blank row for them. */}
+      <p className={cn('text-[13px]', problem || error ? 'mt-1.5' : 'sr-only')} role="status" aria-live="polite">
+        {problem || error ? <span className="text-danger">{problem || error}</span> : saveNote ? <span className="text-muted">{saveNote}</span> : null}
       </p>
     </div>
   );
@@ -264,27 +274,31 @@ export function ReadOnlyLines({ items, showRequested, gstInclusive }: { items: O
           <li key={l.id} className="flex items-start gap-3.5 p-4 sm:p-5">
             <Thumb url={l.imageUrl} name={l.name} />
             <div className="min-w-0 flex-1">
-              <p className="leading-snug font-semibold text-ink">{l.name}</p>
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 leading-snug font-semibold break-words text-ink">{l.name}</p>
+                <p className={cn('shrink-0 text-[15px] leading-snug font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>
+                  {formatRupees(gstInclusive ? lineFigures({ base: l.base, qty: l.qty, discountType: l.discountType, discountValue: l.discountValue, gstRate: l.gstRate }).netTotal : l.lineTotal)}
+                </p>
+              </div>
               <p className="mt-0.5 text-sm text-muted">
-                {l.color ? `${l.color}, ` : ''}
-                <span className="tracking-[0.04em] tabular-nums">{l.sku}</span>
+                {l.color ? `${l.color} · ` : ''}
+                <span className="whitespace-nowrap tabular-nums">{l.sku}</span>
               </p>
-              <p className="mt-1.5 text-sm text-muted tabular-nums">
-                {l.qty} × {formatRupees(l.netUnit)}
-                {l.discountValue > 0 ? `, ${discountLabel(l)}` : ''}
-              </p>
+              <div className="mt-1.5 flex items-baseline justify-between gap-3 text-muted">
+                <p className="text-sm tabular-nums">
+                  <span className="whitespace-nowrap">
+                    {l.qty} × {formatRupees(l.netUnit)}
+                  </span>
+                  {l.discountValue > 0 ? <span className="whitespace-nowrap">{` · ${discountLabel(l)}`}</span> : null}
+                </p>
+                <p className="shrink-0 text-[13px]">{gstBasisLabel(gstInclusive, l.gstRate)}</p>
+              </div>
               <LooseNote qty={l.qty} packQty={l.packQty} charge={l.looseSurcharge} className="mt-1" />
               {short ? (
-                <p className="mt-1 text-xs font-semibold text-accent-strong tabular-nums">
+                <p className="mt-1 text-[13px] font-semibold text-accent-strong tabular-nums">
                   Only {l.verifiedQty} of {l.requestedQty} in stock
                 </p>
               ) : null}
-            </div>
-            <div className="shrink-0 text-right">
-              <p className={cn('text-[15px] font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>
-                {formatRupees(gstInclusive ? lineFigures({ base: l.base, qty: l.qty, discountType: l.discountType, discountValue: l.discountValue, gstRate: l.gstRate }).netTotal : l.lineTotal)}
-              </p>
-              <p className="text-[11px] text-muted">{gstBasisLabel(gstInclusive, l.gstRate)}</p>
             </div>
           </li>
         );

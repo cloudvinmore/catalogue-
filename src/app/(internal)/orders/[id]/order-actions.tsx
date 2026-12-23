@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FilePlus2, Undo2 } from 'lucide-react';
+import { ChevronDown, FilePlus2, Undo2 } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form';
 import { patchOrder } from '@/lib/orders-client';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
-import { B2B_QUOTE_REMINDER } from '@/lib/orders-shared';
+import { QuotationPreview } from '@/components/orders/quotation-preview';
 import type { GstType } from '@/lib/money';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 import { setPendingSave, useHasPendingSaves } from '@/lib/pending-saves';
@@ -17,14 +17,12 @@ import { cn } from '@/lib/utils';
 
 /** What each finished step confirms, with the next thing to do. The page re-renders with the new status underneath. */
 const DONE: Record<string, string> = {
-  quote: 'Quotation created. The PDF is ready to share.',
   cancel: 'Quotation cancelled.',
   reopen: 'Back to draft. Change the items, then create the quotation.',
 };
 
 /** What a failed step was, in words, for the error heading. */
 const FAILED: Record<string, string> = {
-  quote: 'Quotation was not created',
   cancel: 'Not cancelled',
   revise: 'Revision was not created',
   reopen: 'Not reopened',
@@ -67,16 +65,16 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
   if (!editable) {
     const o = options.find((x) => x[0] === gstType)!;
     return (
-      <p className="text-sm text-muted">
-        {o[1]}: {o[2]}
+      <p className="text-[15px] text-ink-2">
+        Delivery {o[0] === 'INTRA_STATE' ? 'within Kerala' : 'to another state'} · {o[2]}
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-2.5">
-      <p id="gst-label" className="text-[13px] font-semibold text-ink-2">
-        GST
-      </p>
+      <h2 id="gst-label" className="text-lg leading-tight font-semibold text-ink">
+        Delivery state
+      </h2>
       <div role="group" aria-labelledby="gst-label" className="grid grid-cols-2 gap-2">
         {options.map(([k, label, sub]) => (
           <button
@@ -90,12 +88,12 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
               gstType === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
             )}
           >
-            <span className="block text-sm font-semibold">{label}</span>
-            <span className={cn('mt-0.5 block text-xs', gstType === k ? 'text-on-primary/80' : 'text-muted')}>{sub}</span>
+            <span className="block text-[15px] font-semibold">{label}</span>
+            <span className={cn('mt-0.5 block text-[13px]', gstType === k ? 'text-on-primary/80' : 'text-muted')}>{sub}</span>
           </button>
         ))}
       </div>
-      <p className="text-xs leading-relaxed text-muted tabular-nums">
+      <p className="text-[13px] leading-relaxed text-muted tabular-nums">
         {gstin
           ? `Based on the GSTIN (${gstin.slice(0, 2)}). Change if delivery is to another state.`
           : gstType === 'INTER_STATE'
@@ -120,15 +118,21 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
     return () => setPendingSave('notes', false);
   }, [dirty]);
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor="order-notes" className="text-[13px] font-semibold text-ink-2">
-        Notes on the document
+    <details open={notes ? true : undefined} className="group">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-field text-lg font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        Notes
+        <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="flex flex-col gap-1.5 pt-1">
+      <label htmlFor="order-notes" className="text-[13px] text-muted">
+        Printed on the quotation
       </label>
       <Textarea
         id="order-notes"
         name="order-notes"
         autoComplete="off"
         rows={3}
+        className="text-base"
         maxLength={1000}
         value={value}
         placeholder="Delivery floor, packing or agreed terms"
@@ -140,64 +144,57 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
           if (value.trim() !== (notes ?? '').trim()) run('notes', { op: 'set_notes', notes: value.trim() }, () => setSaved(true));
         }}
       />
-      <p className="min-h-4 text-xs text-muted" role="status" aria-live="polite">
+      <p className="min-h-5 text-[13px] text-muted" role="status" aria-live="polite">
         {busy ? 'Saving…' : saved ? 'Saved' : ''}
       </p>
       <ErrorLine error={error} op={failedOp} />
-    </div>
+      </div>
+    </details>
   );
 }
 
 /* ---------------------------------------------------------------- draft */
 
-export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOfStockLines = 0 }: { orderId: string; hasItems: boolean; isB2B: boolean; blockedLines?: number; outOfStockLines?: number }) {
+/** A draft's way out: asks first, then it moves to Cancelled documents. */
+export function CancelDraft({ orderId }: { orderId: string }) {
   const { run, busy, error, failedOp } = useOp(orderId);
-  const [remind, setRemind] = useState(false);
-  const saving = useHasPendingSaves();
-  const held = saving || blockedLines > 0 || outOfStockLines > 0;
   return (
-    <div className="flex flex-col gap-3.5">
-      <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="quote-title">
-        <div>
-          <h2 id="quote-title" className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">Quotation</h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted">Prepare the final document for the customer.</p>
-        </div>
-        {remind ? (
-          <div className="flex flex-col gap-3">
-            <p role="status" className="rounded-panel border border-line bg-tint/50 p-3.5 text-sm leading-relaxed text-ink-2">
-              {B2B_QUOTE_REMINDER}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => run('quote', { op: 'quote' })} disabled={busy !== null || held}>
-                <FilePlus2 /> Create quotation
-              </Button>
-              <Button variant="ghost" onClick={() => setRemind(false)}>
-                Back
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button className="self-start" disabled={!hasItems || busy !== null || held} onClick={() => (isB2B ? setRemind(true) : run('quote', { op: 'quote' }))}>
-            <FilePlus2 /> Create quotation
-          </Button>
-        )}
-        {blockedLines > 0 ? (
-          <p className="text-sm text-danger">Remove unavailable {blockedLines === 1 ? 'product' : 'products'} to continue.</p>
-        ) : outOfStockLines > 0 ? (
-          <p className="text-sm text-danger">Remove out-of-stock {outOfStockLines === 1 ? 'product' : 'products'} to continue.</p>
-        ) : saving ? (
-          <p className="text-sm text-muted" role="status">
-            Saving your changes…
-          </p>
-        ) : null}
-      </section>
-      {!hasItems ? <p className="text-sm text-muted">Add a product to continue.</p> : null}
+    <div className="flex flex-col gap-2.5">
+      <ConfirmButton variant="ghost" className="self-start" confirmLabel="Confirm cancellation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
+        Cancel draft
+      </ConfirmButton>
       <ErrorLine error={error} op={failedOp} />
-      <div>
-        <ConfirmButton variant="ghost" size="sm" confirmLabel="Confirm cancellation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
-          Cancel draft
-        </ConfirmButton>
+    </div>
+  );
+}
+
+/**
+ * Pinned above the dock while a draft is open: the total and Preview quotation, which holds Create quotation. It waits for edits
+ * that are still being saved, and for lines that must be removed first.
+ */
+export function DraftBar({ orderId, total, hasItems, blockedLines = 0, outOfStockLines = 0 }: { orderId: string; total: string; hasItems: boolean; blockedLines?: number; outOfStockLines?: number }) {
+  const [open, setOpen] = useState(false);
+  const saving = useHasPendingSaves();
+  const reason = blockedLines
+    ? `Remove unavailable ${blockedLines === 1 ? 'product' : 'products'} to continue.`
+    : outOfStockLines
+      ? `Remove out-of-stock ${outOfStockLines === 1 ? 'product' : 'products'} to continue.`
+      : !hasItems
+        ? 'Add a product to continue.'
+        : null;
+  return (
+    <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line bg-surface p-3 shadow-float lg:bottom-28">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 pl-1">
+          <span className="block text-[13px] text-muted">Grand total</span>
+          <span className="block truncate text-lg leading-tight font-bold text-ink tabular-nums">{total}</span>
+        </p>
+        <Button size="lg" className="shrink-0 px-5" disabled={saving || reason !== null} onClick={() => setOpen(true)} aria-haspopup="dialog">
+          {saving ? 'Saving…' : 'Preview quotation'}
+        </Button>
       </div>
+      {reason ? <p className={cn('mt-2 pl-1 text-[13px]', blockedLines || outOfStockLines ? 'text-danger' : 'text-muted')}>{reason}</p> : null}
+      <QuotationPreview orderId={orderId} open={open} onClose={() => setOpen(false)} />
     </div>
   );
 }
@@ -228,7 +225,7 @@ export function DocActions({ orderId, canRevise, canCancel }: { orderId: string;
   const { run, busy, error, router, failedOp } = useOp(orderId);
   return (
     <div className="flex flex-col gap-2.5 border-t border-line pt-4">
-      <div className="flex flex-wrap gap-2.5">
+      <div className="grid gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
         {canRevise ? (
           <Button
             variant="outline"
@@ -249,7 +246,7 @@ export function DocActions({ orderId, canRevise, canCancel }: { orderId: string;
           </ConfirmButton>
         ) : null}
       </div>
-      {canRevise ? <p className="text-xs leading-relaxed text-muted">A revision copies the items into a new draft.</p> : null}
+      {canRevise ? <p className="text-[13px] leading-relaxed text-muted">A revision copies the items into a new draft.</p> : null}
       <ErrorLine error={error} op={failedOp} />
     </div>
   );

@@ -1437,3 +1437,15 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Verified via `npm run typecheck`, `npm run lint`, `npm run build`, a throwaway browser stand-in (recovers once, a missing file does not loop, offline does nothing, no re-save on later tabs) and the script against a fake storage service.
 - [ ] Not verified on Cloud: an actually expired link, a real paired tablet, and the script's dry run on the real bucket.
 - [ ] Owner: run `npx tsx scripts/clean-orphan-photos.ts` (dry run), check the list, then `--yes` if wanted; add photos for GN-CAF-CARNIVAL and GN-CAF-NIA; switch on leaked-password protection.
+
+## Mobile-first screen elevation and outside QA pass (2026-12-23, zero SQL, zero new deps)
+- [x] **Customers**: Customers / Follow-ups tabs, four-figure strip, Added chips, Filters dialog (type, GST registration, profile, town, date range), sort, new customer cards. Follow-ups: Overdue / Due today / Upcoming, the next one in full, Reschedule, Recently contacted with details in place.
+- [x] **Quotations**: New quotation, search on its own row, four-figure strip, status pills, Filters (Cancelled documents, Expiring soon, date range), month groups, cards with their actions, on-screen Preview for a draft.
+- [x] **Home**: New customer / New quotation / Start visit, brand tabs, a 16:9 phone banner so New arrivals shows on the first screen, Pause / Play on every auto-moving banner.
+- [x] **Flows**: Add customer type cards + GST registration, shortlist drawer (colour, quantity, live subtotal) and Customer / Review steps, draft page with a pinned Preview quotation, Close visit with outcome and planned follow-up, product page with one pinned action bar.
+- [x] **Reading size**: form fields 16px on phones, body and controls 14 to 16px, captions 12px or more except `micro` and photo marks; 44px targets.
+- [x] Screens checked by eye at 375 x 812, 390 x 844, 768 x 1024 and 1280 x 800 against a throwaway stand-in with made-up data (deleted afterwards; Cloud never touched).
+- [x] `npm run typecheck`, `npm run lint`, `npm run build`, `check-qa-fixes`, `check-loose-pieces`, `check-customer-paste`, `check-catalogue-access`.
+- [ ] **Left out, needs a decision or SQL**: Institution customer type; Convert to PI (retired in 028); an approval status (Expiring soon stands in its place); a banner link to one product or offer; a call / WhatsApp log; town, follow-up method and time as real columns.
+- [ ] Known, older than this change: under heavy load some pages log a React hydration mismatch (#418) and redraw. Seen on the committed code too (10 of 36 loads, 6 of 36 with this change).
+- [ ] Not verified on Cloud or physical devices: real sessions, sharing a PDF into WhatsApp, date and time pickers and the keyboard on iPhone and Android.

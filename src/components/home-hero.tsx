@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
@@ -150,6 +150,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  const [userPaused, setUserPaused] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => setReducedMotion(mq.matches);
@@ -179,9 +180,9 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
     return () => io.disconnect();
   }, []);
 
-  const canPlay = inView && !hiddenTab && !reducedMotion;
+  const canPlay = inView && !hiddenTab && !reducedMotion && !userPaused;
   const interacting = hovered || touching;
-  const paused = interacting || hiddenTab || reducedMotion || !inView || total <= 1;
+  const paused = interacting || userPaused || hiddenTab || reducedMotion || !inView || total <= 1;
 
   const markBroken = useCallback((i: number) => setBrokenVideos((s) => new Set(s).add(i)), []);
 
@@ -359,9 +360,21 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
 
         <HeroLink href={ctaHref ?? exploreHref(view)} label={ctaLabel ?? `Open the ${name} catalogue`} />
 
+        {total > 1 && !reducedMotion ? (
+          <button
+            type="button"
+            aria-label={userPaused ? 'Resume slideshow' : 'Pause slideshow'}
+            onClick={() => setUserPaused((v) => !v)}
+            className="glass-scrim press-sm absolute right-3 bottom-3 z-10 flex size-11 items-center justify-center rounded-full text-on-scrim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
+          >
+            {userPaused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+          </button>
+        ) : null}
+
         {total > 1 ? (
           <div className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-3', !header && 'md:hidden')}>
-            <div className="glass-scrim pointer-events-auto relative flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
+            <div className="pointer-events-auto relative flex items-center px-1" role="group" aria-label="Banner slides">
+              <span aria-hidden className="glass-scrim absolute inset-x-0 inset-y-3 rounded-full" />
               <span aria-hidden className="pointer-events-none absolute top-1/2 left-2 -mt-[3px] h-1.5 w-4 rounded-full bg-on-scrim transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 24}px)` }} />
               {slides.map((_, i) => (
                 <button
@@ -370,7 +383,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
                   aria-label={`Show slide ${i + 1} of ${total}`}
                   aria-current={i === current ? 'true' : undefined}
                   onClick={() => goTo(i)}
-                  className="flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
+                  className="relative flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
                 >
                   <span className={cn('block size-1.5 rounded-full bg-on-scrim/75 transition-opacity duration-[280ms]', i === current && 'opacity-0')} />
                 </button>

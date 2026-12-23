@@ -11,11 +11,13 @@ export const SHORTLIST_CLEARED_EVENT = 'indfurn:shortlist-cleared';
 export const SHORTLIST_OWNER_KEY = 'indfurn_shortlist_owner';
 export const MAX_SHORTLIST = 12;
 export const MAX_COMPARE = 3;
+const MAX_QTY = 999;
 
 /** Only the known fields come back out of storage, so nothing else can ride along. */
 export function toShortlistItem(x: ShortlistItem): ShortlistItem {
   const item: ShortlistItem = { id: x.id, sku_code: x.sku_code, name: x.name, brand: x.brand, heroUrl: typeof x.heroUrl === 'string' ? x.heroUrl : null };
   if (typeof x.variantId === 'string') item.variantId = x.variantId;
+  if (Number.isInteger(x.qty) && x.qty! >= 1 && x.qty! <= MAX_QTY) item.qty = x.qty;
   return item;
 }
 

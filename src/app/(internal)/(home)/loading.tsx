@@ -21,12 +21,12 @@ export default function HomeLoading() {
           </div>
         </div>
       </div>
-      <div className="flex gap-2.5">
-        <Skeleton className="h-12 w-40 rounded-full" />
-        <Skeleton className="h-12 w-40 rounded-full" />
-        <Skeleton className="h-12 w-28 rounded-full" />
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <Skeleton className="h-[72px] rounded-card sm:h-14" />
+        <Skeleton className="h-[72px] rounded-card sm:h-14" />
+        <Skeleton className="h-[72px] rounded-card sm:h-14" />
       </div>
-      <Skeleton className="aspect-square w-full rounded-gallery md:aspect-[5/2] md:max-h-[510px]" />
+      <Skeleton className="h-[calc(3rem+56.25vw)] w-full rounded-gallery md:aspect-[5/2] md:h-auto md:max-h-[510px]" />
       <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className={i === 3 ? 'hidden flex-col gap-3 xl:flex' : i === 2 ? 'hidden flex-col gap-3 sm:flex' : 'flex flex-col gap-3'}>

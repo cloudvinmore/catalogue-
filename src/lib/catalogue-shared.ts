@@ -372,9 +372,20 @@ export type ShortlistItem = {
   name: string;
   brand: Brand;
   heroUrl: string | null;
-  /** The colour that was on screen when it was picked (product page only). */
+  /** The colour that was on screen when it was picked, or chosen on the shortlist. */
   variantId?: string;
+  /** Set once someone changes it; before that the quotation starts at the product's usual quantity. */
+  qty?: number;
 };
+
+/** What the open shortlist shows for a piece, read for this viewer when it opens and never stored. `price` is absent without price rights. */
+export type ShortlistDetail = {
+  id: string;
+  /** Where the quantity starts: the minimum order, else one carton, else one (B2B view); one otherwise. */
+  startQty: number;
+  colours: { id: string; name: string; hex: string | null; image: string | null; unavailable: boolean; price?: number }[];
+};
+export type ShortlistDetails = { basis: 'B2B' | 'MRP' | null; items: ShortlistDetail[] };
 
 /** Full side-by-side product row returned by server getCompareProducts (strictly permission-projected). */
 export type CompareProduct = {

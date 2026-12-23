@@ -22,13 +22,14 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
 import { dbMessage } from '@/lib/db-messages';
+import { VISIT_OUTCOMES } from '@/lib/followups-shared';
 
 const uuid = z.string().uuid();
 const CLOSE_FAILED = 'Unable to close the visit. Please try again.';
 
 const searchTerm = z.string().trim().max(60).catch('');
 /** The filters the Customers search box carries along (never the date: a search looks across all customers). None is personal. */
-const CUSTOMER_FILTERS = ['segment', 'find', 'next'] as const;
+const CUSTOMER_FILTERS = ['find', 'next'] as const;
 
 /** The Customers search box. The term (name, mobile, GSTIN) arrives in the POST body and never reaches the URL. */
 export async function searchCustomers(form: FormData): Promise<void> {
@@ -507,6 +508,28 @@ export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 
   return { ok: true };
 }
 
+/** Move an open follow-up to another day (its note, with the method and time, is written again). RLS decides whose. */
+export async function rescheduleFollowup(followupId: string, input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(followupId).success) return { ok: false, error: 'This follow-up could not be found. Refresh the page and try again.' };
+  const parsed = followupInputSchema.pick({ dueDate: true, note: true }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the follow-up date and note.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('customer_followups')
+    .update({ due_date: parsed.data.dueDate, note: parsed.data.note || null })
+    .eq('id', followupId)
+    .eq('status', 'OPEN')
+    .select('customer_id')
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: 'Unable to reschedule the follow-up. Refresh the page and try again.' };
+  revalidatePath('/');
+  revalidatePath('/customers');
+  revalidatePath(`/customers/${data.customer_id as string}`);
+  return { ok: true };
+}
+
 /**
  * The owner's and a team manager's emergency release: someone left without closing. The database decides who may.
  */
@@ -522,10 +545,10 @@ export async function endActiveVisit(visitId: string, customerId: string): Promi
 }
 
 /**
- * End the active visit. The shortlist (if any) is saved to the visit's interest first, then the follow-up (if asked); a
- * failure in either keeps the visit open, so nothing the customer picked is lost.
+ * End the active visit. The shortlist (if any) is saved to the visit's interest first, then how the visit went, then the
+ * follow-up (if asked); a failure in any of them keeps the visit open, so nothing is lost.
  */
-export async function endCustomerSessionWithFollowup(followup?: { dueDate: string; note?: string }, interestedProductIds: string[] = []): Promise<ActionResult> {
+export async function endCustomerSessionWithFollowup(followup?: { dueDate: string; note?: string }, interestedProductIds: string[] = [], outcome?: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   const interest = interestSchema.safeParse(interestedProductIds);
@@ -535,6 +558,23 @@ export async function endCustomerSessionWithFollowup(followup?: { dueDate: strin
   if (!active && followup) return { ok: false, error: 'This visit has already ended, so no follow-up was saved. Add it from the customer page, or close without one.' };
   if (active && (await recordVisitProducts(active.visitId, interest.data)) === null) {
     return { ok: false, error: 'Unable to save the shortlist to this visit. The visit is still active.' };
+  }
+  if (outcome && active) {
+    const picked = z.enum(VISIT_OUTCOMES).safeParse(outcome);
+    if (!picked.success) return { ok: false, error: 'Choose how the visit went from the list.' };
+    const supabase = await createClient();
+    const { data: visit, error: readError } = await supabase.from('customer_visits').select('visit_notes').eq('id', active.visitId).maybeSingle();
+    if (readError) return { ok: false, error: 'Unable to save the outcome. The visit is still active.' };
+    // Written once however often Close is tried, and after any note the visit already carries.
+    const line = `Outcome: ${picked.data}`;
+    const kept = ((visit?.visit_notes as string | null) ?? '').split('\n').filter((l) => l.trim() && !l.startsWith('Outcome: '));
+    const { data: saved, error } = await supabase
+      .from('customer_visits')
+      .update({ visit_notes: [...kept, line].join('\n') })
+      .eq('id', active.visitId)
+      .select('id')
+      .maybeSingle();
+    if (error || !saved) return { ok: false, error: 'Unable to save the outcome. The visit is still active.' };
   }
   if (followup && active) {
     const parsed = followupInputSchema.safeParse({

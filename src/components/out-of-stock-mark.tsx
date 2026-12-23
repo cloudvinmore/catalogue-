@@ -1,7 +1,7 @@
-import { OutOfStockCenterBadge, OutOfStockPill, OutOfStockTag } from '@/components/ui/out-of-stock-tag';
+import { OutOfStockCenterBadge, OutOfStockTag } from '@/components/ui/out-of-stock-tag';
 import { OUT_OF_STOCK } from '@/lib/specs';
 
-export { OutOfStockPill, OutOfStockTag };
+export { OutOfStockTag };
 
 /**
  * Veil and centred monochrome alabaster pill for a catalogue tile whose whole product is out of stock. Keeps furniture silhouettes

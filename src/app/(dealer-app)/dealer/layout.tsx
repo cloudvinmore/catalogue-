@@ -80,7 +80,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             )}
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
+        <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] max-md:has-[[data-product-bar]]:pb-[calc(12rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
           {context ? (
             <WishlistProvider initial={saved}>{children}</WishlistProvider>
           ) : (

@@ -3,12 +3,12 @@ import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 /** Product: gallery + thumbnails, then name, colour swatches, the price / action card and specs. */
 export default function ProductLoading() {
   return (
-    <LoadingRegion label="Loading product" className="mx-auto grid max-w-5xl gap-7 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10">
+    <LoadingRegion label="Loading product" className="mx-auto grid max-w-5xl gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10">
       <div className="flex flex-col gap-3">
-        <Skeleton className="aspect-[4/5] rounded-gallery sm:aspect-square" />
+        <Skeleton className="aspect-square max-h-[max(36svh,15rem)] w-full rounded-gallery md:max-h-none" />
         <div className="flex gap-2">
           {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="size-16 rounded-card" />
+            <Skeleton key={i} className="size-12 rounded-card md:size-16" />
           ))}
         </div>
       </div>
@@ -17,7 +17,7 @@ export default function ProductLoading() {
         <Skeleton className="h-10 w-3/4 rounded-panel" />
         <div className="mt-1 flex gap-3">
           {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="size-11 rounded-full" />
+            <Skeleton key={i} className="size-11 rounded-field" />
           ))}
         </div>
         <div className="mt-2 flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">

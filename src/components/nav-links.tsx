@@ -86,7 +86,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 }}
                 aria-current={current ? 'page' : undefined}
                 className={cn(
-                  'press-sm group relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-1 text-[11px] transition-colors lg:text-xs',
+                  'press-sm group relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-0.5 text-xs transition-colors',
                   active ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink',
                 )}
               >

@@ -1,78 +1,55 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, IdCard, Loader2, MessageCircle } from 'lucide-react';
-import { endCustomerSessionWithFollowup, getActiveWhatsapp, getMyCardLink } from '@/app/(internal)/customers/actions';
+import { Loader2 } from 'lucide-react';
+import { endCustomerSessionWithFollowup } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { choiceChip, FollowupFields, followupPayload, newFollowupDraft, useFollowupDraft } from '@/components/followup-fields';
+import { SendLookbook } from '@/components/send-lookbook';
 import { useShortlist } from '@/components/shortlist';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
-import { Input } from '@/components/ui/form';
-import { OFFLINE_ERROR, runSafeAction } from '@/lib/net-action';
-import { addDaysIst, todayIstDate } from '@/lib/followups-shared';
-import { canShareFile, fetchLookbookPdf, type LookbookPdf } from '@/lib/lookbook-client';
-import { lookbookMessage, whatsappLookbookHref } from '@/lib/lookbook-shared';
-import { downloadBlob } from '@/lib/qr/stickers';
-import { cn } from '@/lib/utils';
-
-type Preset = '1' | '2' | '3' | '7' | 'custom';
+import { Switch } from '@/components/ui/switch';
+import { runSafeAction } from '@/lib/net-action';
+import { VISIT_OUTCOMES, type VisitOutcome } from '@/lib/followups-shared';
 
 /**
- * Confirmation sheet shown when ending a customer visit: schedule a 1-tap follow-up right as the customer leaves,
- * or close without a reminder in one tap. With pieces on the shortlist, closing also saves them to the visit's interest,
- * the follow-up starts at 2 days, and their lookbook can be sent on WhatsApp first.
+ * Closing a customer visit: the shortlist that will be saved (and sent as a lookbook), how the visit went, and the follow-up. The
+ * follow-up is on to begin with, at 2 days when there is a shortlist to follow up on, else tomorrow. One tap closes without it.
  */
-export function EndVisitSheet({
-  open,
-  onClose,
-  customerName,
-}: {
-  open: boolean;
-  onClose: () => void;
-  customerName?: string | null;
-}) {
+export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; onClose: () => void; customerName?: string | null }) {
   const router = useRouter();
   const shortlist = useShortlist();
-  const productIds = shortlist?.items.map((i) => i.id) ?? [];
-  const count = productIds.length;
-  const [preset, setPreset] = useState<Preset>('1');
-  const [customDate, setCustomDate] = useState(() => addDaysIst(1));
-  const [note, setNote] = useState('');
+  const items = shortlist?.items ?? [];
+  const productIds = items.map((i) => i.id);
+  const count = items.length;
+  const [outcome, setOutcome] = useState<VisitOutcome | null>(null);
+  const [scheduling, setScheduling] = useState(true);
+  const { draft, setDraft, patch } = useFollowupDraft(newFollowupDraft);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const formId = useId();
+  const switchId = useId();
 
-  // Each time the sheet opens: the default date follows whether there is anything to follow up on.
+  // Only on opening, never over a choice made in the dialog.
   useEffect(() => {
-    if (open) setPreset(count > 0 ? '2' : '1');
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- only on opening, never over a choice made in the sheet
+    if (!open) return;
+    setDraft(newFollowupDraft(count > 0 ? 2 : 1));
+    setScheduling(true);
+    setOutcome(null);
+    setError(null);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dueDate = preset === 'custom' ? customDate : addDaysIst(Number(preset));
-
-  function endWithFollowup(e: React.FormEvent) {
-    e.preventDefault();
+  function finish(withFollowup: boolean) {
     setError(null);
     start(async () => {
-      const res = await runSafeAction(() => endCustomerSessionWithFollowup({ dueDate, note }, productIds));
+      const res = await runSafeAction(() => endCustomerSessionWithFollowup(withFollowup ? followupPayload(draft) : undefined, productIds, outcome ?? undefined));
       if (!res.ok) return setError(res.error);
       shortlist?.clear();
-      setNote('');
       onClose();
-      showFlash('Visit closed. Follow-up scheduled.');
-      router.refresh();
-    });
-  }
-
-  function endOnly() {
-    setError(null);
-    start(async () => {
-      const res = await runSafeAction(() => endCustomerSessionWithFollowup(undefined, productIds));
-      if (!res.ok) return setError(res.error);
-      shortlist?.clear();
-      setNote('');
-      onClose();
+      showFlash(withFollowup ? 'Visit closed. Follow-up scheduled.' : 'Visit closed.');
       router.refresh();
     });
   }
@@ -83,174 +60,76 @@ export function EndVisitSheet({
       onClose={onClose}
       focusSelector={null}
       busy={pending}
+      mobileFullScreen
       title="Close visit"
-      note={
-        count > 0
-          ? `${count} shortlisted ${count === 1 ? 'piece' : 'pieces'} will be saved to ${customerName || 'this visit'}.`
-          : customerName
-            ? `You may schedule a follow-up for ${customerName} before closing.`
-            : 'You may schedule a follow-up before closing.'
-      }
+      note={customerName ?? undefined}
       footer={
         <div className="flex flex-col gap-2">
           {error ? <Alert tone="error">{error}</Alert> : null}
           <DialogActions className="sm:flex-col-reverse sm:[&>*]:w-full">
-            <Button type="button" variant="outline" onClick={endOnly} disabled={pending} className="hover:border-danger hover:text-danger">
-              Close without follow-up
-            </Button>
+            {scheduling ? (
+              <Button type="button" variant="ghost" onClick={() => finish(false)} disabled={pending}>
+                Close without follow-up
+              </Button>
+            ) : null}
             <Button type="submit" form={formId} disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-              Schedule and close
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              {scheduling ? 'Schedule & finish' : 'Close visit'}
             </Button>
           </DialogActions>
         </div>
       }
     >
-      {open && count > 0 ? <SendLookbook productIds={productIds} customerName={customerName ?? null} /> : null}
-      <form id={formId} onSubmit={endWithFollowup} className="flex flex-col gap-3.5">
-        <div>
-          <p className="micro mb-2 text-muted">Follow-up date</p>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Follow-up date">
-            {(
-              [
-                { key: '1', label: 'Tomorrow' },
-                ...(count > 0 ? [{ key: '2', label: 'In 2 days' } as const] : []),
-                { key: '3', label: 'In 3 days' },
-                { key: '7', label: 'In 7 days' },
-                { key: 'custom', label: 'Custom date' },
-              ] as const
-            ).map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                role="radio"
-                aria-checked={preset === o.key}
-                onClick={() => {
-                  setPreset(o.key);
-                  setError(null);
-                }}
-                className={cn(
-                  'press-sm inline-flex h-10 items-center rounded-full border px-3.5 text-xs font-semibold transition-colors',
-                  preset === o.key
-                    ? 'border-primary bg-primary text-on-primary'
-                    : 'border-line bg-paper text-ink-2 hover:border-line-strong hover:text-ink',
-                )}
-              >
-                {o.label}
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          finish(scheduling);
+        }}
+        className="flex flex-col gap-6"
+      >
+        {open && count > 0 ? (
+          <section aria-label="Shortlisted products" className="flex flex-col gap-3 rounded-card border border-line p-3">
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="flex shrink-0 -space-x-2">
+                {items.slice(0, 3).map((it) => (
+                  <span key={it.id} className="size-11 overflow-hidden rounded-tag border-2 border-surface bg-tint">
+                    {it.heroUrl ? <img src={it.heroUrl} alt="" className="size-full object-cover object-[50%_80%]" /> : null}
+                  </span>
+                ))}
+              </span>
+              <p className="min-w-0 text-sm leading-snug text-ink-2">
+                <span className="block font-semibold text-ink tabular-nums">
+                  {count} shortlisted {count === 1 ? 'product' : 'products'}
+                </span>
+                Saved to this visit when you close it.
+              </p>
+            </div>
+            <SendLookbook productIds={productIds} customerName={customerName ?? null} label="Share lookbook on WhatsApp" auto />
+          </section>
+        ) : null}
+
+        <fieldset>
+          <legend className="mb-2.5 text-sm font-semibold text-ink">Outcome (optional)</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {VISIT_OUTCOMES.map((o) => (
+              <button key={o} type="button" aria-pressed={outcome === o} onClick={() => setOutcome(outcome === o ? null : o)} className={choiceChip(outcome === o)}>
+                {o}
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
 
-        {preset === 'custom' ? (
-          <div className="flex flex-col gap-1">
-            <label htmlFor="end-visit-followup-date" className="micro text-muted">
-              Due date
+        <div className="flex flex-col gap-4 border-t border-line pt-4">
+          <div className="flex min-h-11 items-center justify-between gap-4">
+            <label htmlFor={switchId} className="flex-1 text-sm font-semibold text-ink">
+              Schedule follow-up
             </label>
-            <Input
-              id="end-visit-followup-date"
-              type="date"
-              value={customDate}
-              min={todayIstDate()}
-              onChange={(e) => setCustomDate(e.target.value)}
-              required
-            />
+            <Switch id={switchId} checked={scheduling} onCheckedChange={setScheduling} />
           </div>
-        ) : null}
-
-        <Input
-          type="text"
-          value={note}
-          maxLength={500}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Note (optional)"
-          aria-label="Follow-up note"
-        />
+          {scheduling ? <FollowupFields draft={draft} patch={patch} /> : null}
+        </div>
       </form>
     </FloatingDialog>
-  );
-}
-
-/**
- * The shortlist as a lookbook on WhatsApp, in one tap. The PDF is built as the sheet opens, because a phone only opens its
- * share sheet straight from a tap. The message (with the salesperson's "Save my contact" card link) goes along as the
- * caption; iOS drops text shared with a file, so after a share "Send my card" opens the customer's chat with it.
- * Where files cannot be shared (desktop), the PDF downloads and the customer's chat opens with the message.
- */
-function SendLookbook({ productIds, customerName }: { productIds: string[]; customerName: string | null }) {
-  const [pdf, setPdf] = useState<LookbookPdf | null>(null);
-  const [phone, setPhone] = useState<string | null>(null);
-  const [cardUrl, setCardUrl] = useState<string | null>(null);
-  const [shared, setShared] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const ids = productIds.join(',');
-  const count = productIds.length;
-
-  const build = useCallback(() => {
-    setFailed(null);
-    setPdf(null);
-    setShared(false);
-    fetchLookbookPdf({ productIds: ids.split(','), customerName: customerName?.slice(0, 100) || undefined })
-      .then(setPdf)
-      .catch((e: unknown) => setFailed(e instanceof Error && navigator.onLine ? e.message : OFFLINE_ERROR));
-  }, [ids, customerName]);
-
-  useEffect(() => {
-    build();
-    void getActiveWhatsapp().then((res) => {
-      if (res.ok) setPhone(res.data.phone);
-    });
-    // The owner, and anyone else without a public card, simply gets no card line.
-    void getMyCardLink()
-      .then((res) => setCardUrl(res.ok ? res.data.url : null))
-      .catch(() => setCardUrl(null));
-  }, [build]);
-
-  const chatHref = () => whatsappLookbookHref({ phone, customerName, count, cardUrl });
-
-  async function send() {
-    if (!pdf) return;
-    if (canShareFile(pdf.file)) {
-      try {
-        await navigator.share({ files: [pdf.file], title: 'INDFURN Lookbook', text: lookbookMessage({ customerName, count, cardUrl }) });
-        setShared(true);
-        return;
-      } catch (e) {
-        if (e instanceof Error && e.name === 'AbortError') return;
-      }
-    }
-    window.open(chatHref(), '_blank', 'noopener,noreferrer');
-    downloadBlob(pdf.blob, pdf.filename);
-    showFlash('Lookbook downloaded. Attach it in the WhatsApp chat.');
-  }
-
-  if (failed) {
-    return (
-      <div className="flex flex-col gap-2">
-        <Alert tone="error">{failed}</Alert>
-        <Button type="button" variant="outline" onClick={build}>
-          Try the lookbook again
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Button type="button" variant="outline" onClick={() => void send()} disabled={!pdf}>
-        {pdf ? <MessageCircle className="text-ok" aria-hidden /> : <Loader2 className="animate-spin" aria-hidden />}
-        {pdf ? 'WhatsApp lookbook' : 'Preparing lookbook…'}
-      </Button>
-      {shared && cardUrl ? (
-        <a
-          href={chatHref()}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="fade-in press-sm mx-auto inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-2 transition-colors hover:bg-tint/60 hover:text-ink"
-        >
-          <IdCard className="size-4 text-muted" aria-hidden />
-          Send my card
-        </a>
-      ) : null}
-    </div>
   );
 }

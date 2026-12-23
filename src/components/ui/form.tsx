@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 /** Inputs read as inset (a faint inner shadow), hairline edge; on focus the edge turns primary with a soft halo. */
 const control =
-  'w-full rounded-panel border border-field bg-surface px-4 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger';
+  'w-full rounded-panel border border-field bg-surface px-4 text-base text-ink md:text-[15px] shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger';
 
 export function Input({ className, ...props }: React.ComponentProps<'input'>) {
   return <input className={cn(control, 'h-11', className)} {...props} />;
@@ -75,13 +75,13 @@ export function Field({
       <Label htmlFor={id}>{label}</Label>
       {control}
       {error ? (
-        <p id={messageId} className="text-xs font-medium text-danger">
+        <p id={messageId} className="text-[13px] font-medium text-danger">
           {error}
         </p>
       ) : ok ? (
         <FieldCheck id={messageId} ok={ok} />
       ) : hint ? (
-        <p id={messageId} className="text-xs text-muted">
+        <p id={messageId} className="text-[13px] text-muted">
           {hint}
         </p>
       ) : null}

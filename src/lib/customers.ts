@@ -7,6 +7,7 @@ import { getVisitLocks } from '@/lib/visit-lock';
 import { sanitizeSearch, signPrivatePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
 import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
+import { townOf } from '@/lib/town';
 import { GSTIN_RE } from '@/lib/gst/types';
 import type { BrandView } from '@/lib/catalogue-shared';
 import type { CallerOrder, CallerSummary, CustomerMatch, HealthStatus, Segment, VisitChannel } from '@/lib/customer-shared';
@@ -210,7 +211,10 @@ export type CustomerListItem = {
   last_visited_at: string;
 };
 
-export type CustomerFilters = { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean };
+export type CustomerFilters = { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean; /** Added on or after (ISO instant). */ addedSince?: string; complete?: boolean; gst?: string; /** Looked for in the billing address. */ town?: string; sort?: CustomerSort };
+
+export const CUSTOMER_SORTS = { newest: 'Newest first', added: 'Recently added', name: 'Contact name A to Z' } as const;
+export type CustomerSort = keyof typeof CUSTOMER_SORTS;
 
 /**
  * A salesperson's dates are their own (048): `last_visited_at` moves when a colleague attends the customer, so a dated view
@@ -259,6 +263,12 @@ function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilter
     if (opts.until) query = query.lt('last_visited_at', opts.until);
   }
   if (opts.incomplete) query = query.eq('profile_complete', false);
+  else if (opts.complete) query = query.eq('profile_complete', true);
+  if (opts.addedSince) query = query.gte('created_at', opts.addedSince);
+  if (opts.gst === 'registered') query = query.or('gstin.not.is.null,segment.eq.B2B_REGISTERED');
+  else if (opts.gst === 'unregistered') query = query.is('gstin', null).neq('segment', 'B2B_REGISTERED');
+  const town = sanitizeSearch(opts.town);
+  if (town) query = query.ilike('billing_address', `%${town}%`);
   return query;
 }
 
@@ -278,6 +288,8 @@ export type CustomerRow = {
   business_name: string | null;
   mobile_number: string;
   whatsapp_number: string | null;
+  /** Read from the end of the billing address, which itself stays on the server. */
+  town: string | null;
   segment: Segment;
   profile_complete: boolean;
   visit_count: number;
@@ -289,14 +301,15 @@ export type CustomerRow = {
 /** The Customers page rows: newest activity first, each with its latest visit. No GSTIN and no GST health: neither is shown there. */
 export async function listCustomerRows(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   const supabase = await createClient();
-  const columns = 'id, full_name, business_name, mobile_number, whatsapp_number, segment, profile_complete, visit_count, last_visited_at, visits:customer_visits(visited_at, channel, brand_presented)';
-  const { data, error } = await customerQuery(supabase, columns, opts, await ownIdsInWindow(supabase, opts))
-    .order('last_visited_at', { ascending: false })
+  const columns = 'id, full_name, business_name, mobile_number, whatsapp_number, billing_address, segment, profile_complete, visit_count, last_visited_at, visits:customer_visits(visited_at, channel, brand_presented)';
+  const base = customerQuery(supabase, columns, opts, await ownIdsInWindow(supabase, opts));
+  const sorted = opts.sort === 'name' ? base.order('full_name', { ascending: true }) : base.order(opts.sort === 'added' ? 'created_at' : 'last_visited_at', { ascending: false });
+  const { data, error } = await sorted
     .order('visited_at', { referencedTable: 'visits', ascending: false })
     .limit(1, { referencedTable: 'visits' })
     .limit(opts.limit + 1);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as CustomerRow[];
+  const rows = ((data ?? []) as unknown as (Omit<CustomerRow, 'town'> & { billing_address: string | null })[]).map(({ billing_address, ...r }) => ({ ...r, town: townOf(billing_address) }));
   return { rows: rows.slice(0, opts.limit), hasMore: rows.length > opts.limit };
 }
 
@@ -309,6 +322,7 @@ export async function countCustomers(opts: CustomerFilters): Promise<number> {
 
 export type VisitRow = {
   id: string;
+  notes: string | null;
   visited_at: string;
   event_tag: string;
   brand_presented: BrandView | null;
@@ -336,7 +350,7 @@ export async function getCustomerDetail(id: string) {
 
   // RLS already scopes both; a salesperson's reads say so as well (048).
   const scope = ownSalesScope(await getSessionProfile());
-  let visitQuery = supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id);
+  let visitQuery = supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, visit_notes, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id);
   let orderQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at').eq('customer_id', id);
   if (scope) {
     visitQuery = visitQuery.eq('handled_by', scope);
@@ -356,6 +370,7 @@ export async function getCustomerDetail(id: string) {
 
   const visitRows: VisitRow[] = (visits ?? []).map((v) => ({
     id: v.id,
+    notes: (v.visit_notes as string | null)?.trim() || null,
     visited_at: v.visited_at,
     event_tag: v.event_tag,
     brand_presented: v.brand_presented as BrandView | null,

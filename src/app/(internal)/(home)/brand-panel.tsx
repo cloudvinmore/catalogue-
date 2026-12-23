@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 import type { HeroSlide } from '@/lib/catalogue';
@@ -12,32 +12,9 @@ import { cn } from '@/lib/utils';
 type Portal = 'BOTH' | 'WESTLA' | 'WONDERWOOD';
 const PORTALS: Portal[] = ['BOTH', 'WESTLA', 'WONDERWOOD'];
 
-const STEP_BTN =
-  'press-sm flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
-
-function CollectionIdentity({ view, size }: { view: BrandView; size: 'compact' | 'editorial' }) {
+function CollectionIdentity({ view }: { view: BrandView }) {
   const copy = BRAND_VIEW_HERO[view];
   const label = view === 'BOTH' ? 'INDFURN Collection' : BRAND_VIEW_LABEL[view];
-
-  if (size === 'compact') {
-    return (
-      <div className="flex min-w-0 items-center" aria-hidden="true">
-        {hasWordmark(view) ? (
-          <BrandWordmark brand={view} className={view === 'WESTLA' ? 'text-ink [--wm-h:14px]' : 'text-ink [--wm-h:17px]'} decorative />
-        ) : (
-          <span
-            translate="no"
-            className={cn(
-              'truncate leading-none text-ink',
-              view === 'GENERAL' ? 'face-general text-[20px] font-bold' : 'text-[22px] font-semibold tracking-[-0.01em]',
-            )}
-          >
-            {label}
-          </span>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div key={view} className="fade-in flex min-w-0 flex-col items-start gap-3">
@@ -76,11 +53,11 @@ function CollectionIdentity({ view, size }: { view: BrandView; size: 'compact' |
 /**
  * Single-focus Home Brand Showcase: shows ONE active brand/collection identity at a time (never three competing brand titles
  * stacked together) beside a crisp, full-bleed `object-cover` banner stage with zero blurred side wings.
- * - Unlocked: swipe horizontally, press Left/Right arrows, or step with the quiet prev/next arrows or 3-segment indicator to
- *   switch between All brands, VESLA, and Wonderwud; each view renders ONLY its own slides in its own scoped brand palette.
- * - Locked customer visit: holds its single locked brand with `BrandLockBadge` and no collection switcher.
- * - Media: lazily renders only the active collection's slides, plays at most one `<video>` at a time, offers a Pause/Play control
- *   for multi-slide auto-advance, and respects `prefers-reduced-motion` and data-saver connections.
+ * - Unlocked: three brand tabs, a horizontal swipe or the Left/Right arrow keys switch between All brands, VESLA and Wonderwud;
+ *   each view renders ONLY its own slides in its own scoped brand palette.
+ * - Locked customer visit: holds its single locked brand with `BrandLockBadge` and no tabs.
+ * - Media: lazily renders only the active collection's slides, plays at most one `<video>` at a time, shows a Pause/Play control on the
+ *   picture while slides change by themselves (they also wait under a finger or the mouse), and respects `prefers-reduced-motion` and data-saver connections.
  */
 export function BrandPanel({
   initialView = 'BOTH',
@@ -214,7 +191,9 @@ export function BrandPanel({
     [total],
   );
 
+  // A finger on the picture holds the slide, as the mouse does.
   const onTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    setHovered(true);
     if (locked || e.touches.length !== 1) return;
     startXRef.current = e.touches[0].clientX;
     startYRef.current = e.touches[0].clientY;
@@ -232,6 +211,7 @@ export function BrandPanel({
   };
 
   const onTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    setHovered(false);
     if (locked || axisRef.current !== 'x') {
       axisRef.current = null;
       return;
@@ -247,8 +227,8 @@ export function BrandPanel({
   const exploreLabel = `Open the ${activeView === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[activeView]} catalogue`;
   const slideAlt = (i: number) => `${collectionName} showcase slide ${i + 1}`;
 
-  const collectionDots = (
-    <div role="group" aria-label="Collections" className="flex items-center">
+  const brandTabs = (
+    <div role="group" aria-label="Brand" className="flex min-w-0 flex-1 md:-ml-2.5 md:flex-none lg:-ml-3">
       {PORTALS.map((portal) => {
         const active = portal === selectedPortal;
         const label = portal === 'BOTH' ? 'All brands' : BRAND_VIEW_LABEL[portal];
@@ -259,14 +239,15 @@ export function BrandPanel({
             aria-pressed={active}
             aria-label={label}
             onClick={() => selectPortal(portal)}
-            className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
+            className={cn(
+              'relative flex h-12 min-w-0 flex-1 items-center justify-center px-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary md:flex-none md:px-2.5 lg:px-3',
+              active ? 'text-ink' : 'text-muted hover:text-ink',
+            )}
           >
+            {hasWordmark(portal) ? <BrandWordmark brand={portal} className={portal === 'WESTLA' ? '[--wm-h:12px]' : '[--wm-h:15px]'} decorative /> : label}
             <span
               aria-hidden
-              className={cn(
-                'block h-[2px] rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
-                active ? 'w-8 bg-primary' : 'w-4 bg-line-strong hover:bg-muted',
-              )}
+              className={cn('absolute inset-x-3 md:inset-x-2.5 lg:inset-x-3 bottom-0 h-0.5 rounded-full bg-primary transition-opacity duration-300 motion-reduce:transition-none', active ? 'opacity-100' : 'opacity-0')}
             />
           </button>
         );
@@ -279,9 +260,8 @@ export function BrandPanel({
       <button
         type="button"
         aria-label={userPaused ? 'Resume slideshow' : 'Pause slideshow'}
-        aria-pressed={userPaused}
         onClick={() => setUserPaused((v) => !v)}
-        className="press-sm flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink-2 transition-colors hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="glass-scrim press-sm pointer-events-auto absolute right-3 bottom-3 z-10 flex size-11 items-center justify-center rounded-full text-on-scrim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
       >
         {userPaused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
       </button>
@@ -293,11 +273,12 @@ export function BrandPanel({
       data-brand-theme={themeForView(activeView)}
       aria-labelledby="hero-h"
       aria-roledescription="carousel"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && setHovered(false)}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
+      onTouchCancel={() => setHovered(false)}
       onKeyDown={(e) => {
         if (locked) return;
         if (e.key === 'ArrowLeft') stepPortal(-1);
@@ -308,50 +289,18 @@ export function BrandPanel({
       <h2 id="hero-h" className="sr-only">
         {activeView === 'BOTH' ? 'INDFURN Collection' : BRAND_VIEW_LABEL[activeView]}
       </h2>
-      {/* Phone header (< md): ONE active collection identity at a time + compact collection stepping */}
-      <div className="flex min-h-14 items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2 md:hidden">
-        {lockedTo ? (
-          <BrandLockBadge brand={activeView} customerName={lockedTo} />
-        ) : (
-          <>
-            <CollectionIdentity view={activeView} size="compact" />
-            <div className="flex shrink-0 items-center gap-1">
-              <button type="button" aria-label="Previous collection" onClick={() => stepPortal(-1)} className={STEP_BTN}>
-                <ChevronLeft className="size-4" aria-hidden />
-              </button>
-              <button type="button" aria-label="Next collection" onClick={() => stepPortal(1)} className={STEP_BTN}>
-                <ChevronRight className="size-4" aria-hidden />
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      {/* Phones: one slim row of brand tabs, then the picture. */}
+      <div className={cn('flex items-center bg-surface md:hidden', lockedTo ? 'min-h-14 border-b border-line px-4 py-2' : 'px-1')}>{lockedTo ? <BrandLockBadge brand={activeView} /> : brandTabs}</div>
 
       {/* Tablet & Desktop editorial identity plinth (md+) */}
       <div className="hidden bg-surface md:flex md:flex-col md:justify-between md:gap-8 md:p-8 lg:p-10 xl:p-12">
-        <div className="flex min-h-11 items-center justify-between gap-3">
-          {lockedTo ? <BrandLockBadge brand={activeView} customerName={lockedTo} /> : collectionDots}
-          {pauseControl}
-        </div>
+        <div className={cn('flex min-h-11 items-center', !lockedTo && 'border-b border-line')}>{lockedTo ? <BrandLockBadge brand={activeView} /> : brandTabs}</div>
 
-        <CollectionIdentity view={activeView} size="editorial" />
-
-        {locked ? (
-          <div className="h-11" aria-hidden />
-        ) : (
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="Previous collection" onClick={() => stepPortal(-1)} className={STEP_BTN}>
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
-            <button type="button" aria-label="Next collection" onClick={() => stepPortal(1)} className={STEP_BTN}>
-              <ChevronRight className="size-4" aria-hidden />
-            </button>
-          </div>
-        )}
+        <CollectionIdentity view={activeView} />
       </div>
 
       {/* Crisp full-bleed banner stage: ZERO blurred sidebars on phone, tablet, or desktop */}
-      <div className="relative aspect-square max-h-[52svh] w-full touch-pan-y overflow-hidden bg-tint select-none md:aspect-[5/4] md:h-full md:max-h-[540px] lg:max-h-[560px]">
+      <div className="relative aspect-[16/9] w-full touch-pan-y overflow-hidden bg-tint select-none md:aspect-[5/4] md:h-full md:max-h-[540px] lg:max-h-[560px]">
         {total > 0 && activeSlide ? (
           <>
             {slides.map((slide, i) => {
@@ -425,9 +374,12 @@ export function BrandPanel({
               className="absolute inset-0 z-[5] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
             />
 
+            {pauseControl}
+
             {total > 1 ? (
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-3">
-                <div role="group" aria-label={`${collectionName} slides`} className="glass-scrim pointer-events-auto flex items-center rounded-full px-1">
+                <div role="group" aria-label={`${collectionName} slides`} className="pointer-events-auto relative flex items-center">
+                  <span aria-hidden className="glass-scrim absolute inset-x-1.5 inset-y-3 rounded-full" />
                   {slides.map((_, i) => (
                     <button
                       key={i}
@@ -435,7 +387,7 @@ export function BrandPanel({
                       aria-label={`Show slide ${i + 1} of ${total}`}
                       aria-current={i === currentSlide ? 'true' : undefined}
                       onClick={() => goToSlide(i)}
-                      className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
+                      className="relative flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
                     >
                       <span
                         className={cn(
@@ -491,22 +443,6 @@ export function BrandPanel({
         )}
       </div>
 
-      {/* Phone footer (< md): minimal 3-dash collection indicator (or Explore link when locked) + pause toggle when needed */}
-      {!locked || pauseControl ? (
-        <div className="flex min-h-12 items-center justify-between gap-2 border-t border-line bg-surface px-3 py-1 md:hidden">
-          {locked ? (
-            <Link
-              href={`/catalogue?brand=${activeView}`}
-              className="group/explore inline-flex min-h-11 items-center px-1 text-sm font-medium text-ink transition-colors hover:text-primary focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <span className="border-b border-ink/35 pb-0.5 transition-colors group-hover/explore:border-primary">Explore collection</span>
-            </Link>
-          ) : (
-            collectionDots
-          )}
-          {pauseControl}
-        </div>
-      ) : null}
     </section>
   );
 }

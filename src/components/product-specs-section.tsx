@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ChevronDown } from 'lucide-react';
 import { categoryHref } from '@/lib/catalogue-shared';
 import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updating-card';
 import { packLabel, type ProductExtras } from '@/lib/product-extras-shared';
@@ -47,15 +48,18 @@ export function ProductSpecsSection({
 
   return (
     <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
-      <div>
-        <h2 id="specs-h" className={panelTitle}>
-          Specifications
-        </h2>
+      <details open className="group">
+        <summary className="mb-1 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-field [&::-webkit-details-marker]:hidden">
+          <h2 id="specs-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
+            Specifications
+          </h2>
+          <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+        </summary>
         {facts ? (
-          <table aria-labelledby="specs-h" className="w-full text-sm">
+          <table aria-labelledby="specs-h" className="w-full text-[15px]">
             <tbody className="divide-y divide-line border-t border-line">
               {skuCode ? (
-                <SpecRow label="Product code">
+                <SpecRow label="Code">
                   <span className="tracking-[0.04em] tabular-nums">{skuCode}</span>
                 </SpecRow>
               ) : null}
@@ -76,13 +80,13 @@ export function ProductSpecsSection({
         {categories?.length ? (
           <div className="mt-5 flex flex-wrap gap-2">
             {categories.map((c) => (
-              <Link key={c} href={categoryHref(c)} className="press hit-44 rounded-full bg-tint px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-soft">
+              <Link key={c} href={categoryHref(c)} className="press hit-44 rounded-full bg-tint px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-soft">
                 {c}
               </Link>
             ))}
           </div>
         ) : null}
-      </div>
+      </details>
 
       {description || manufacturerInfo ? (
         <div className="flex flex-col gap-6">
@@ -108,7 +112,7 @@ export function ProductSpecsSection({
 function SpecRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <tr>
-      <th scope="row" className="w-[44%] py-3 pr-4 text-left align-top text-xs font-medium text-muted">
+      <th scope="row" className="w-[44%] py-3 pr-4 text-left align-top text-sm font-medium text-muted">
         {label}
       </th>
       <td className="py-3 align-top break-words text-ink">{children}</td>

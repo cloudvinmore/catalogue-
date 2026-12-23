@@ -22,11 +22,13 @@ export default async function NewCustomerPage({ searchParams }: { searchParams: 
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pb-24 lg:pb-10">
       <div>
         <PageBackLink href="/customers" label="Customers" />
-        <h1 className="page-title">{quick ? 'Quick entry' : 'Add customer'}</h1>
-        <p className="mt-1.5 text-sm text-muted sm:text-[15px]">{quick ? 'Name, mobile and type. Complete the profile later.' : 'Complete the details to start a visit.'}</p>
-        <Link href={quick ? (next ? `/customers/new?next=${encodeURIComponent(next)}` : '/customers/new') : quickHref} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4">
-          {quick ? 'Full form' : 'Quick entry'}
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="page-title">{quick ? 'Quick entry' : 'Add customer'}</h1>
+          <Link href={quick ? (next ? `/customers/new?next=${encodeURIComponent(next)}` : '/customers/new') : quickHref} className="-mr-2 inline-flex min-h-11 shrink-0 items-center rounded-full px-2 text-sm font-semibold text-ink underline underline-offset-4">
+            {quick ? 'Full form' : 'Quick entry'}
+          </Link>
+        </div>
+        {quick ? <p className="mt-1.5 text-[15px] text-muted">Name, mobile and type. Complete the profile later.</p> : null}
       </div>
       <OnboardingForm key={quick ? `quick-${channel}` : 'full'} quick={quick} channel={channel} userId={profile.id} executives={executives} mockMode={isGstMockMode() && !isGstLookupOff()} gstOff={isGstLookupOff()} next={next || undefined} />
     </div>

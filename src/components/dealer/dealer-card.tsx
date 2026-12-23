@@ -56,7 +56,7 @@ export function DealerProductCard({
         {card.price ? (
           <DealerPriceLine price={card.price} traceRef={card.ref} />
         ) : (
-          <span className="text-[11px] text-muted tabular-nums" translate="no">
+          <span className="text-xs text-muted tabular-nums" translate="no">
             Ref · {card.ref}
           </span>
         )}

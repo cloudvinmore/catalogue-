@@ -82,7 +82,7 @@ export function ProductCard({
             {/* Everyone but the owner: keep watermark and RefTag crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
             {!soldOut && showRecency && card.recency ? (
-              <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
+              <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-xs font-semibold text-ink">{card.recency}</span>
             ) : null}
             {/* Hidden on narrow tiles (two-up phones), where it would meet the badge at the bottom left: the line under the name carries it there. */}
             {card.ref ? <RefTag code={card.ref} className="absolute right-2.5 bottom-2.5 z-20 hidden @min-[16rem]:block" /> : null}
@@ -99,18 +99,18 @@ export function ProductCard({
         {price ? (
           <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
             <span className="text-sm font-bold text-ink">{formatINR(price.dp ?? price.mrp, { whole: true })}</span>
-            <span className="text-[11px] text-muted">{price.dp != null ? '+ GST' : 'GST included'}</span>
-            {price.dp != null ? <span className="text-[11px] text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
+            <span className="text-xs text-muted">{price.dp != null ? '+ GST' : 'GST included'}</span>
+            {price.dp != null ? <span className="text-xs text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
             {/* Beside the figure, so a photo of the price alone carries it. */}
             {card.ref ? (
-              <span className="text-[11px] font-medium text-muted" translate="no">
+              <span className="text-xs font-medium text-muted" translate="no">
                 Ref · {card.ref}
               </span>
             ) : null}
           </span>
         ) : card.ref ? (
           // Price-free logins: right under the name.
-          <span className="text-[11px] font-medium text-muted tabular-nums" translate="no">
+          <span className="text-xs font-medium text-muted tabular-nums" translate="no">
             Ref · {card.ref}
           </span>
         ) : null}

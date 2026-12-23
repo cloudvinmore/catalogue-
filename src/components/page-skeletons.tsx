@@ -60,3 +60,23 @@ export function GridPageSkeleton({ label, tiles = 8 }: { label: string; tiles?: 
     </LoadingRegion>
   );
 }
+
+/** Customers and Quotations: title and action, search, the metric strip, filters, then cards. No figures, so nothing to leak. */
+export function CardListSkeleton({ label }: { label: string }) {
+  return (
+    <LoadingRegion label={label} className="flex flex-col gap-5 pb-24 lg:pb-10">
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-8 w-40 rounded-field" />
+        <Skeleton className="h-11 w-36 rounded-full" />
+      </div>
+      <Skeleton className="h-12 w-full rounded-full" />
+      <Skeleton className="h-[78px] w-full rounded-panel" />
+      <SkeletonChips count={4} />
+      <div className="grid gap-3 xl:grid-cols-2">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-60 w-full rounded-panel sm:h-48" />
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}

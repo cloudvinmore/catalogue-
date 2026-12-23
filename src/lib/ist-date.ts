@@ -17,8 +17,13 @@ export const istDayEnd = (day: string): string => new Date(Date.parse(`${day}T00
 /** The Monday of that day's week. */
 export const weekStart = (day: string): string => new Date(utc(day).getTime() - ((utc(day).getUTCDay() + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
 
+/** The first of that day's month. */
+export const monthStart = (day: string): string => `${day.slice(0, 7)}-01`;
+
 /** "14 Dec 2026" */
 export const formatDay = (day: string): string => FULL.format(utc(day));
+/** "14 Dec" */
+export const formatDayShort = (day: string): string => SHORT.format(utc(day));
 /** "Monday, 14 Dec 2026" */
 export const formatDayLong = (day: string): string => `${WEEKDAY.format(utc(day))}, ${formatDay(day)}`;
 
@@ -28,4 +33,14 @@ export function formatDayRange(from: string, to: string): string {
   if (!to) return `From ${formatDay(from)}`;
   if (from === to) return formatDay(to);
   return `${from.slice(0, 4) === to.slice(0, 4) ? SHORT.format(utc(from)) : formatDay(from)} – ${formatDay(to)}`;
+}
+
+const CLOCK = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+/** "21 Dec · 7:51 PM" for an instant, in India. */
+export const formatMoment = (iso: string): string => `${formatDayShort(istDay(new Date(iso)))} · ${CLOCK.format(new Date(iso))}`;
+/** "Today", "Yesterday" or "21 Dec" for an instant, in India. */
+export function formatRecentDay(iso: string, today = istDay()): string {
+  const day = istDay(new Date(iso));
+  if (day === today) return 'Today';
+  return day === new Date(utc(today).getTime() - DAY_MS).toISOString().slice(0, 10) ? 'Yesterday' : formatDayShort(day);
 }

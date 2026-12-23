@@ -36,7 +36,8 @@ export function ActiveCustomerPill({
     <>
       <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
       <span className="truncate font-semibold">
-        {customer.business_name || customer.full_name} · {SEGMENT_SHORT[customer.segment]}
+        {customer.business_name || customer.full_name}
+        <span className="max-md:sr-only"> · {SEGMENT_SHORT[customer.segment]}</span>
       </span>
       <CartCount count={draftCount} />
     </>
@@ -46,7 +47,7 @@ export function ActiveCustomerPill({
 
   return (
     <div className="border-b border-line bg-tint">
-      <div className="mx-auto flex h-11 w-full max-w-[1440px] items-center justify-between gap-3 px-4 text-xs md:px-8 lg:px-12">
+      <div className="mx-auto flex h-11 w-full max-w-[1440px] items-center justify-between gap-3 px-4 text-[13px] md:px-8 lg:px-12">
         {canOpenCustomers ? (
           <Link href={`/customers/${customer.customerId}`} className="flex h-full min-w-0 flex-1 items-center gap-2 text-ink hover:underline" title="Open customer profile">
             {who}
@@ -55,7 +56,7 @@ export function ActiveCustomerPill({
           <span className="flex h-full min-w-0 flex-1 items-center gap-2 text-ink">{who}</span>
         )}
 
-        <div className="flex h-full shrink-0 items-center gap-1 text-xs font-medium">
+        <div className="flex h-full shrink-0 items-center gap-0.5 text-[13px] font-medium">
           {showOrders ? (
             <Link href="/orders" className="flex h-full items-center px-2 text-ink-2 transition-colors hover:text-ink">
               Quotations
@@ -67,9 +68,9 @@ export function ActiveCustomerPill({
           <button
             type="button"
             onClick={() => setEndOpen(true)}
-            className="inline-flex h-full items-center gap-1 px-2 text-muted transition-colors hover:text-danger"
+            className="inline-flex h-full items-center gap-1 px-2 text-ink-2 transition-colors hover:text-danger"
           >
-            Close<span className="hidden sm:inline">&nbsp;visit</span>
+            Close visit
           </button>
           <EndVisitSheet open={endOpen} onClose={() => setEndOpen(false)} customerName={customer.business_name || customer.full_name} />
         </div>

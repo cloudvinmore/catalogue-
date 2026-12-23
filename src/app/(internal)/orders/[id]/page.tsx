@@ -11,17 +11,16 @@ import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
-import { isB2B } from '@/lib/customer-shared';
+import { formatMobile } from '@/lib/customer-shared';
 import { formatRupees } from '@/lib/money';
 import { getOrderSettings, loadOrder, loadPriceDrift } from '@/lib/orders';
 import { isLockedStatus, nextSteps, usesVerifiedQty, type OrderView } from '@/lib/orders-shared';
 import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
-import { cn } from '@/lib/utils';
 import { EditableLines, ReadOnlyLines } from './order-lines';
-import { DocActions, DraftActions, GstToggle, NotesField, OldStockCheck } from './order-actions';
+import { CancelDraft, DocActions, DraftBar, GstToggle, NotesField, OldStockCheck } from './order-actions';
 import { PriceDriftBanner } from './price-drift';
 import { ShareButtons } from './share-buttons';
-import { SettleValue } from '@/components/motion/settle-value';
+import { OrderSummary } from '@/components/orders/order-summary';
 
 export const metadata: Metadata = { title: 'Quotation' };
 
@@ -37,7 +36,6 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const missingCompany = settings ? [!settings.company.gstin && 'GSTIN', !settings.company.address && 'address', !settings.bank.accountNumber && 'bank details'].filter(Boolean).join(', ') : '';
   const c = order.customer;
   const kind = order.docType === 'PI' ? 'PI' : 'QUOTATION';
-  const b2b = isB2B(c.segment);
   const title = order.docNumber ?? (order.status === 'CANCELLED' ? 'Cancelled draft' : 'Draft quotation');
 
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : null;
@@ -62,7 +60,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <span className="font-semibold">{c.business || c.name}</span>.
           </p>
           <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            Back to {activeName}&apos;s orders
+            Back to {activeName}&apos;s quotations
           </Link>
         </div>
       ) : null}
@@ -70,12 +68,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <header className="flex flex-col gap-2.5">
         <PageBackLink href="/orders" label="Quotations" className="mb-0" />
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="page-title figures-title">{title}</h1>
+          <h1 className={order.status === 'DRAFT' ? 'page-title' : 'page-title figures-title'}>{title}</h1>
           {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
           {canOpen(profile, '/customers') ? (
-            <Link href={`/customers/${c.id}`} className="font-semibold text-ink underline-offset-4 hover:text-primary hover:underline">
+            <Link href={`/customers/${c.id}`} className="hit-44 font-semibold text-ink underline-offset-4 hover:text-primary hover:underline">
               {c.business || c.name}
             </Link>
           ) : (
@@ -96,13 +94,6 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {order.status === 'DRAFT' ? (
             <>
               <EditableLines orderId={order.id} items={order.items} gstInclusive={order.totals.gstInclusive} />
-              <DraftActions
-                orderId={order.id}
-                hasItems={order.items.length > 0}
-                isB2B={b2b}
-                blockedLines={order.items.filter((l) => l.unavailable).length}
-                outOfStockLines={order.items.filter((l) => !l.unavailable && l.outOfStock).length}
-              />
             </>
           ) : (
             <>
@@ -111,21 +102,21 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               {steps.hasPdf && order.docNumber ? (
                 <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label="Document">
                   <div>
-                    <h2 className="text-[22px] leading-tight font-bold tracking-[-0.02em]">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
+                    <h2 className="text-lg leading-tight font-semibold">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
                     <p className="mt-1 text-sm text-muted tabular-nums">
                       {order.docNumber}
-                      {kind === 'QUOTATION' ? ', subject to stock availability' : ', issued earlier and read-only'}
+                      {kind === 'QUOTATION' ? ' · Subject to stock availability' : ' · Read-only'}
                     </p>
                   </div>
                   {missingCompany ? (
                     <p role="status" className="rounded-panel border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
-                      Company {missingCompany} is missing from the PDF.{' '}
+                      The PDF does not yet show the company {missingCompany}.{' '}
                       {profile.role === 'super_admin' ? (
                         <Link href="/account#company" className="font-semibold underline underline-offset-4">
-                          Add them in Settings
+                          Complete Settings
                         </Link>
                       ) : (
-                        'Contact the owner to add them in Settings.'
+                        'Ask the owner to complete Settings.'
                       )}
                     </p>
                   ) : null}
@@ -133,7 +124,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   {qrItems.length ? (
                     <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
                       <ProductQrPrint items={qrItems} fileStem={order.docNumber} />
-                      <p className="text-xs text-muted">Optional, for boxes and items. The PI PDF stays as it is.</p>
+                      <p className="text-[13px] text-muted">Optional labels for cartons and products.</p>
                     </div>
                   ) : null}
                   {steps.canRevise || steps.canCancel ? <DocActions orderId={order.id} canRevise={steps.canRevise} canCancel={steps.canCancel} /> : null}
@@ -145,95 +136,40 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </div>
 
         <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-5 xl:col-span-4">
-          <Summary order={order} />
-          <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
+          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-6">
             <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} />
             {steps.canEditNotes ? <NotesField orderId={order.id} notes={order.notes} /> : order.notes ? <p className="text-sm whitespace-pre-line break-words text-ink-2">{order.notes}</p> : null}
           </div>
+          <OrderSummary order={order} />
           <CustomerCard order={order} />
+          {order.status === 'DRAFT' ? <CancelDraft orderId={order.id} /> : null}
         </aside>
       </div>
-    </div>
-  );
-}
 
-function Summary({ order }: { order: OrderView }) {
-  const t = order.totals;
-  const one = t.byRate.length === 1 ? t.byRate[0].rate : null;
-  const rows: [string, string, boolean?][] = [
-    [t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal', formatRupees(t.subtotal)],
-    ...(t.itemDiscountTotal > 0 ? ([['Item discounts', `- ${formatRupees(t.itemDiscountTotal)}`]] as [string, string][]) : []),
-    ...(t.looseTotal > 0 ? ([['Loose-piece charge', formatRupees(t.looseTotal)]] as [string, string][]) : []),
-    ['Taxable value', formatRupees(t.taxable)],
-    ...(order.gstType === 'INTRA_STATE'
-      ? ([
-          [one ? `CGST ${one / 2}%` : 'CGST', formatRupees(t.cgst)],
-          [one ? `SGST ${one / 2}%` : 'SGST', formatRupees(t.sgst)],
-        ] as [string, string][])
-      : ([[one ? `IGST ${one}%` : 'IGST', formatRupees(t.igst)]] as [string, string][])),
-  ];
-  const showAdvance = order.advance.paid > 0;
-  return (
-    <section className="rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="summary-title">
-      <h2 id="summary-title" className="text-[22px] leading-tight font-bold tracking-[-0.02em]">
-        Summary
-      </h2>
-      <p className="mt-1 mb-4 text-xs text-muted tabular-nums">
-        {t.gstInclusive ? 'MRP rates, GST included' : one ? `Rates + GST ${one}%` : 'Rates + GST'}
-      </p>
-      <dl className="flex flex-col gap-2.5 text-sm">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted tabular-nums">{k}</dt>
-            <dd className="font-medium text-ink tabular-nums">
-              <SettleValue value={v} />
-            </dd>
-          </div>
-        ))}
-        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base">
-          <dt className="font-semibold text-ink">Grand total</dt>
-          <dd className="font-semibold text-ink tabular-nums">
-            <SettleValue value={formatRupees(t.grandTotal)} />
-          </dd>
-        </div>
-        {showAdvance ? (
-          <>
-            <div className="flex items-baseline justify-between gap-3 pt-1">
-              <dt className="text-muted">Advance paid</dt>
-              <dd className="font-medium text-ink tabular-nums">
-                <SettleValue value={formatRupees(order.advance.paid)} />
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted tabular-nums">Discount earned ({order.advance.rate}%)</dt>
-              <dd className="font-medium text-ok tabular-nums">
-                <SettleValue value={`- ${formatRupees(order.advance.discount)}`} />
-              </dd>
-            </div>
-            <div className={cn('mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base')}>
-              <dt className="font-semibold text-ink">Balance payable</dt>
-              <dd className="font-semibold text-primary tabular-nums">
-                <SettleValue value={formatRupees(order.advance.balance)} />
-              </dd>
-            </div>
-          </>
-        ) : null}
-      </dl>
-    </section>
+      {order.status === 'DRAFT' ? (
+        <DraftBar
+          orderId={order.id}
+          total={formatRupees(order.totals.grandTotal)}
+          hasItems={order.items.length > 0}
+          blockedLines={order.items.filter((l) => l.unavailable).length}
+          outOfStockLines={order.items.filter((l) => !l.unavailable && l.outOfStock).length}
+        />
+      ) : null}
+    </div>
   );
 }
 
 function CustomerCard({ order }: { order: OrderView }) {
   const c = order.customer;
   return (
-    <section className="rounded-card border border-line bg-surface p-5 text-sm sm:p-6" aria-labelledby="cust-title">
-      <h2 id="cust-title" className="mb-3 text-[22px] leading-tight font-bold tracking-[-0.02em]">
+    <section className="rounded-card border border-line bg-surface p-4 text-[15px] sm:p-6" aria-labelledby="cust-title">
+      <h2 id="cust-title" className="mb-3 text-lg leading-tight font-semibold">
         Customer
       </h2>
       <p className="font-semibold text-ink">{c.business || c.name}</p>
       {c.business ? <p className="mt-0.5 text-muted">{c.name}</p> : null}
-      <p className="mt-1 text-muted tabular-nums">{c.mobile}</p>
-      {c.gstin ? <p className="mt-1.5 text-xs tracking-[0.04em] text-muted tabular-nums break-all">{c.gstin}</p> : null}
+      <p className="mt-1 text-muted tabular-nums">{formatMobile(c.mobile)}</p>
+      {c.gstin ? <p className="mt-1.5 text-[13px] tracking-[0.04em] text-muted tabular-nums break-all">{c.gstin}</p> : null}
       {c.billing ? <p className="mt-2.5 leading-relaxed text-ink-2 break-words">{c.billing}</p> : null}
     </section>
   );

@@ -9,11 +9,11 @@ export type DocType = (typeof DOC_TYPES)[number];
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   DRAFT: 'Draft',
-  QUOTATION_SENT: 'Quotation',
+  QUOTATION_SENT: 'Issued',
   // The stock-check, PI and payment stages are no longer used (028); these label what is already on record.
   PENDING_STOCK_CHECK: 'Stock review (archived)',
   STOCK_VERIFIED: 'Stock review (archived)',
-  PI_LOCKED: 'PI locked',
+  PI_LOCKED: 'Proforma issued',
   ADVANCE_PAID: 'Advance paid',
   FULLY_PAID: 'Paid in full',
   CANCELLED: 'Cancelled',
@@ -109,6 +109,28 @@ export type OrderListRow = {
   outdatedPrices?: boolean;
   grandTotal: number;
   updatedAt: string;
+  segment: Segment;
+  mobile: string;
+  whatsapp: string | null;
+  town: string | null;
+  /** The day the quotation or proforma invoice was issued. */
+  issuedAt: string | null;
+  /** Issued quotations: the last day of their validity. */
+  validUntil: string | null;
+};
+
+/** A draft as the customer would receive it, for the on-screen preview. */
+export type OrderPreview = {
+  customerName: string;
+  contact: string | null;
+  isB2B: boolean;
+  canCreate: boolean;
+  items: OrderLine[];
+  totals: OrderTotals;
+  gstType: GstType;
+  notes: string | null;
+  /** Lines that must be removed first: no longer in the catalogue, or out of stock. */
+  blocked: number;
 };
 
 /** What can still happen to an order in this status: Draft → Quotation → Revise / Cancel. An earlier PI is read-only. */
