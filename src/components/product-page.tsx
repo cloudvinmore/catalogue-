@@ -10,8 +10,7 @@ import type { QuoteTarget } from '@/components/add-to-quote';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
-import { ExtrasActions, ProductVideo } from '@/components/product-extras';
-import { PhotoMark } from '@/components/staff/photo-mark';
+import { ExtrasActions } from '@/components/product-extras';
 import { StaffWatermark } from '@/components/staff/watermark';
 import { markPolicy } from '@/lib/staff-marks';
 import { Alert } from '@/components/ui/card';
@@ -76,8 +75,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
       <OpenAtTop key={`top-${detail.id}`} />
-      {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
-      <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
+      {/* Phones: the row sits closer to the top bar and the photo, so the name, price, status and swatches fit above the fold. */}
+      <div className="-mt-3 -mb-5 flex items-center justify-between gap-3 md:m-0">
         <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack throughProducts className="mb-0 self-center" />
         {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
@@ -103,6 +102,16 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
         {...(extras ? { details: <ExtrasActions extras={extras} priced={payloadAccess(viewer) !== 'none'} /> } : {})}
+        {...(extras?.video
+          ? {
+              video: {
+                src: extras.video,
+                poster: hero,
+                protect: marked,
+                ...(marked && viewer.priced ? { marks: <RefTag code={ref} /> } : {}),
+              },
+            }
+          : {})}
         {...(tempMediaButton ? { extraAction: tempMediaButton } : {})}
         {...(marked
           ? {
@@ -123,24 +132,6 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
             }
           : {})}
       />
-
-      {extras?.video ? (
-        <ProductVideo
-          key={`video-${detail.id}`}
-          src={extras.video}
-          poster={hero}
-          name={detail.name}
-          protect={marked}
-          marks={
-            marked ? (
-              <>
-                <PhotoMark />
-                <RefTag code={ref} />
-              </>
-            ) : undefined
-          }
-        />
-      ) : null}
 
       {/* Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z: the same
           table for every role, since specs never hold prices. A product with no details yet shows `SpecsUpdatingCard` instead. */}

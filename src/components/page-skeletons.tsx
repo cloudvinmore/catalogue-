@@ -81,3 +81,33 @@ export function CardListSkeleton({ label }: { label: string }) {
     </LoadingRegion>
   );
 }
+
+/** Product detail screen: back link, square gallery photo, colour dots, title and action buttons. Zero prices or text. */
+export function ProductDetailSkeleton({ label = 'Loading product' }: { label?: string }) {
+  return (
+    <LoadingRegion label={label} className="mx-auto flex max-w-6xl flex-col gap-6 pb-24 lg:pb-10">
+      <Skeleton className="h-6 w-28 rounded-tag" />
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] md:gap-10">
+        <div className="flex flex-col gap-3">
+          <Skeleton className="aspect-square w-full rounded-gallery" />
+          <div className="hidden gap-2 sm:flex">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="size-14 shrink-0 rounded-field" />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-4 w-24 rounded-tag" />
+          <Skeleton className="h-9 w-4/5 rounded-panel" />
+          <Skeleton className="h-6 w-36 rounded-tag" />
+          <SkeletonChips count={4} />
+          <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
+            <Skeleton className="h-11 w-full rounded-full sm:w-44" />
+            <Skeleton className="h-11 w-full rounded-full sm:w-44" />
+          </div>
+          <Skeleton className="mt-4 h-36 w-full rounded-card" />
+        </div>
+      </div>
+    </LoadingRegion>
+  );
+}

@@ -8,7 +8,7 @@ import { OpenAtTop } from '@/components/open-at-top';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { ProductShowcase } from '@/components/product-showcase';
-import { ExtrasActions, ProductVideo } from '@/components/product-extras';
+import { ExtrasActions } from '@/components/product-extras';
 import { ProductSpecsSection } from '@/components/product-specs-section';
 import { RecordRecentView } from '@/components/recently-viewed';
 import { getSessionProfile } from '@/lib/auth/session';
@@ -44,8 +44,8 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       <OpenAtTop key={`top-${product.id}`} />
       <DealerWatermark viewer={viewer} />
       {profile ? <RecordRecentView userId={profile.id} scope="dealer" id={product.id} sku={product.sku_code} name={product.name} brand={product.brand} /> : null}
-      {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
-      <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
+      {/* Phones: the row sits closer to the top bar and the photo, so the name, price, status and swatches fit above the fold. */}
+      <div className="-mt-3 -mb-5 flex items-center justify-between gap-3 md:m-0">
         <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack throughProducts className="mb-0 self-center" />
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </div>
@@ -67,6 +67,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         protectPhotos
         {...(extras ? { details: <ExtrasActions extras={extras} priced={viewer.showPrices} /> } : {})}
+        {...(extras?.video ? { video: { src: extras.video, poster: hero, protect: true } } : {})}
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
         photoTag={<RefTag code={ref} />}
         overlay={
@@ -92,8 +93,6 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
           />
         }
       />
-
-      {extras?.video ? <ProductVideo key={`video-${product.id}`} src={extras.video} poster={hero} name={product.name} protect marks={<RefTag code={ref} />} /> : null}
 
       <ProductSpecsSection
         order={extras}

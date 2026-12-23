@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/app-link';
-import { ImageOff, ListChecks, Pencil } from 'lucide-react';
+import { ImageOff, ListChecks, Pencil, Play } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
+import { ProductVideoSlide } from '@/components/product-extras';
 import { ProductLightbox } from '@/components/product-lightbox';
 import { ProductPhoto } from '@/components/product-photo';
 import { SendLookbook } from '@/components/send-lookbook';
@@ -26,17 +27,27 @@ import { cn } from '@/lib/utils';
 const SWATCH_ROW_MAX = 6;
 
 /**
- * The photo frame is square at the column's full width, and on a phone at most 52% of the visible height (never under 15rem), so
- * the name, price and colours below it stay on the first screen and a square photo fills it edge to edge. `w-full` is what keeps it full width: with `width: auto` the browser
- * carries the height cap over to the width and shrinks the frame instead. The whole photo shows (`object-contain`).
+ * The photo frame is square at the column's full width, and on a phone at most 46% of the visible height (never under 15rem), so
+ * the name, price, stock status and colours stay above the fold without jumping height across products. On standard phones
+ * (e.g. 375×812, 390×844) `aspect-square w-full` stays exact 1:1 with zero blur layer on square photos; `w-full` keeps the frame
+ * full width instead of shrinking horizontally when capped on shorter phones. The whole photo shows (`object-contain`).
  */
-const STAGE_PHONE = 'aspect-square w-full max-h-[max(52svh,15rem)] md:max-h-none';
+const STAGE_PHONE = 'aspect-square w-full max-h-[max(46svh,15rem)] md:max-h-none';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
 type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
 
 /** The product's actions: the one bar on the bottom edge of a phone (the dock steps aside), drawn in the page from 768px. */
 export const PINNED_ACTIONS = `${PINNED_ON_PHONE} flex w-full flex-wrap items-center gap-2 md:gap-2.5`;
+
+/** Uploaded product video (057), rendered as the final slide inside the gallery carousel and never preloaded until Play is tapped. */
+export type ShowcaseVideo = {
+  src: string;
+  poster?: string | null;
+  protect?: boolean;
+  /** Optional mark overlaid at top-centre of the video slide when the gallery does not already render `photoTag`. */
+  marks?: ReactNode;
+};
 
 type Props = {
   product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'gst_rate' | 'pieces_per_set'> & { variants: ShowcaseVariant[] };
@@ -70,6 +81,8 @@ type Props = {
   extraAction?: ReactNode;
   /** Made-to-order colours and the assembly guide (057), under the actions. */
   details?: ReactNode;
+  /** Optional product video (057) shown as the last slide inside the gallery carousel. Never preloaded until Play is tapped. */
+  video?: ShowcaseVideo;
 };
 
 /**
@@ -103,6 +116,7 @@ export function ProductShowcase({
   priceRef,
   extraAction,
   details,
+  video,
 }: Props) {
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
   const isVariantOos = (v: ShowcaseVariant | undefined) => Boolean(v && oosSet.has(v.id.toLowerCase()));
@@ -152,7 +166,7 @@ export function ProductShowcase({
 
   return (
     <div className="flex flex-col gap-7">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] md:gap-8 lg:gap-10 xl:gap-14">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 md:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] md:gap-8 lg:gap-10 xl:gap-14">
         <div ref={galleryRef} className="md:sticky md:top-20 md:self-start">
           {/* popLayout lifts the outgoing colour out of the flow, so the two galleries overlap and crossfade instead of flashing. */}
           <AnimatePresence initial={false} mode="popLayout">
@@ -166,6 +180,7 @@ export function ProductShowcase({
                 key={active?.id ?? 'none'}
                 ringId={`thumb-ring-${active?.id ?? 'none'}`}
                 images={active?.images ?? []}
+                video={video}
                 alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`}
                 overlay={overlay}
                 photoTag={photoTag}
@@ -178,9 +193,9 @@ export function ProductShowcase({
         </div>
 
         {/* One order at every size: name, price, then the colour with whether it can be had. */}
-        <div className="flex flex-col gap-4 md:gap-6 md:pt-1">
-          <div className="flex flex-col gap-1.5 md:gap-2.5">
-            <p className="text-[13px] font-medium text-muted tabular-nums">
+        <div className="flex flex-col gap-2.5 md:gap-6 md:pt-1">
+          <div className="flex flex-col gap-1 md:gap-2.5">
+            <p className="text-[12px] leading-4 font-medium text-muted tabular-nums md:text-[13px] md:leading-normal">
               <span translate="no">{formatBrandLabel(product.brand)}</span>
               {presenting ? null : (
                 <>
@@ -192,15 +207,15 @@ export function ProductShowcase({
                 </>
               )}
             </p>
-            <h1 className="font-display text-[1.75rem] leading-[1.1] text-ink sm:text-4xl sm:leading-[1.1] lg:text-[40px]">{product.name}</h1>
+            <h1 className="font-display text-[1.5rem] leading-[1.12] text-ink sm:text-4xl sm:leading-[1.1] lg:text-[40px]">{product.name}</h1>
           </div>
 
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
           {product.variants.length > 0 ? (
-            <div className="flex flex-col gap-2 md:gap-3">
+            <div className="flex flex-col gap-1.5 md:gap-3">
               {/* The one place that says a colour is unavailable, beside its name. The photo stays clear and the swatches never move. */}
-              <p aria-live="polite" className="flex min-w-0 items-baseline gap-1.5 text-[15px]">
+              <p aria-live="polite" className="flex min-w-0 items-baseline gap-1.5 text-[14px] leading-5 md:text-[15px] md:leading-normal">
                 <span className="sr-only">Colour</span>
                 <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
                   {active?.color_name}
@@ -338,30 +353,30 @@ const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 function PriceBlock({ price, gstRate, note, staffRef, className }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote; staffRef?: string; className?: string }) {
   if ('amount' in price) {
     return (
-      <div className={cn('tick-in border-y border-line py-3 md:py-4', className)}>
+      <div className={cn('tick-in border-y border-line py-2.5 md:py-4', className)}>
         <DealerPriceFigure price={price} note={note} />
       </div>
     );
   }
   return (
-    <div className={cn('tick-in border-y border-line py-3 md:py-4', className)}>
+    <div className={cn('tick-in border-y border-line py-2.5 md:py-4', className)}>
       {price.dp != null ? (
-        <div className="flex flex-col gap-1.5">
-          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px] font-medium text-ink-2">
+        <div className="flex flex-col gap-1 md:gap-1.5">
+          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[13px] leading-snug font-medium text-ink-2">
             <span className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.dp)}</span>
             Dealer price{gstRate != null ? `, GST ${gstRate}% extra` : ''}
           </p>
-          <p className="text-[13px] text-muted tabular-nums">Retail price (MRP) {rupees(price.mrp)}, GST included</p>
+          <p className="text-[13px] leading-snug text-muted tabular-nums">Retail price (MRP) {rupees(price.mrp)}, GST included</p>
         </div>
       ) : (
-        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px] font-medium text-ink-2">
+        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[13px] leading-snug font-medium text-ink-2">
           <span className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.mrp)}</span>
           Retail price (MRP), GST included
         </p>
       )}
       {/* Close under the figure, so a photo of the price carries it. Quiet: it is not the product code. */}
       {staffRef ? (
-        <p className="mt-1.5 text-[11px] leading-none text-muted tabular-nums" translate="no">
+        <p className="mt-1 text-[11px] leading-none text-muted tabular-nums md:mt-1.5" translate="no">
           Ref {staffRef}
         </p>
       ) : null}
@@ -370,11 +385,14 @@ function PriceBlock({ price, gstRate, note, staffRef, className }: { price: Pric
 }
 
 /**
- * Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering
- * zooms to 160% around the pointer. A tap or click opens the same colour's photos full screen (`ProductLightbox`).
+ * Swipeable multi-angle gallery: scroll-snap track, dots (with a Play badge on the video slide), a subtle mobile counter pill,
+ * and tablet/desktop thumbnails. Whole photo is always visible; with a mouse, hovering zooms to 160% around the pointer. A tap or
+ * click on a photo opens the same colour's photos full screen (`ProductLightbox`). An uploaded product video sits as the final
+ * slide and is never mounted or downloaded until Play is tapped.
  */
 function Gallery({
   images,
+  video,
   alt,
   ringId,
   overlay,
@@ -384,6 +402,7 @@ function Gallery({
   resetKey = 0,
 }: {
   images: string[];
+  video?: ShowcaseVideo;
   alt: string;
   /** One per colour, so the ring never glides across two galleries mid-crossfade. */
   ringId: string;
@@ -397,6 +416,14 @@ function Gallery({
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
+  const [videoMounted, setVideoMounted] = useState(false);
+
+  const hasVideo = Boolean(video?.src);
+  const totalSlides = images.length + (hasVideo ? 1 : 0);
+  const videoIndex = hasVideo ? images.length : -1;
+  const videoPoster = video?.poster ?? images[0] ?? null;
+  const onVideoSlide = hasVideo && current === videoIndex;
+  const hideBottomChromeForVideo = onVideoSlide && videoMounted;
 
   useEffect(() => {
     if (resetKey === 0) return;
@@ -404,7 +431,7 @@ function Gallery({
     trackRef.current?.scrollTo({ left: 0, behavior: calm ? 'auto' : 'smooth' });
   }, [resetKey]);
 
-  if (images.length === 0) {
+  if (totalSlides === 0) {
     return (
       <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-gallery after:ring-1 after:ring-black/10 after:ring-inset', STAGE_PHONE)}>
         <span className="flex flex-col items-center gap-2">
@@ -427,7 +454,7 @@ function Gallery({
           ref={trackRef}
           onScroll={(e) => {
             const el = e.currentTarget;
-            const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+            const i = Math.max(0, Math.min(totalSlides - 1, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
             if (i !== current) setCurrent(i);
           }}
           onPointerMove={(e) => {
@@ -438,15 +465,15 @@ function Gallery({
             el.style.setProperty('--zx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
             el.style.setProperty('--zy', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
           }}
-          data-cursor="zoom"
           className={cn('flex snap-x snap-mandatory overflow-x-auto rounded-gallery bg-tint no-scrollbar', STAGE_PHONE)}
-          aria-label="Product photos"
+          aria-label={hasVideo ? 'Product photos and video' : 'Product photos'}
         >
           {images.map((src, i) => (
             // Each slide clips its own zoom, so a scaled photo never widens the scroll track.
             <button
               key={src}
               type="button"
+              data-cursor="zoom"
               onClick={() => setOpen(i)}
               aria-label={`Open photo ${i + 1} full screen`}
               aria-haspopup="dialog"
@@ -457,31 +484,71 @@ function Gallery({
                 alt={`${alt}, photo ${i + 1} of ${images.length}`}
                 draggable={!protectPhotos}
                 loading={i === 0 ? 'eager' : 'lazy'}
+                fetchPriority={i === 0 ? 'high' : undefined}
                 decoding="async"
                 imgClassName="origin-[var(--zx,50%)_var(--zy,50%)] transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]"
               />
             </button>
           ))}
+          {video ? (
+            <div key="product-video-slide" className="relative size-full shrink-0 snap-center overflow-hidden">
+              <ProductVideoSlide
+                src={video.src}
+                poster={videoPoster}
+                name={alt}
+                protect={video.protect ?? protectPhotos}
+                active={onVideoSlide}
+                marks={!photoTag ? video.marks : undefined}
+                onActivate={() => setVideoMounted(true)}
+              />
+            </div>
+          ) : null}
         </div>
         {/* The forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
         {photoMark ? <PhotoMark className="z-20 rounded-gallery" /> : null}
-        {photoTag || images.length > 1 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2">
+        {/* Subtle slide counter on phones (since the thumbnail strip is hidden below `sm`). */}
+        {totalSlides > 1 ? (
+          <span
+            aria-hidden
+            className="glass pointer-events-none absolute top-3 right-3 z-20 rounded-full px-2 py-0.5 text-[11px] leading-tight font-semibold text-ink-2 tabular-nums shadow-sheen sm:hidden"
+          >
+            {current + 1} / {totalSlides}
+          </span>
+        ) : null}
+        {hideBottomChromeForVideo && photoTag ? (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center">{photoTag}</div>
+        ) : null}
+        {!hideBottomChromeForVideo && (photoTag || totalSlides > 1) ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 md:bottom-4 md:gap-2">
             {photoTag}
-            {images.length > 1 ? (
-              <span className="glass relative flex gap-2.5 rounded-full px-2.5 py-1.5 shadow-sheen">
-                <span className="absolute top-1.5 left-[5px] h-1.5 w-4 rounded-full bg-gold transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 16}px)` }} />
+            {totalSlides > 1 ? (
+              <span className="glass relative flex items-center gap-2 rounded-full px-2.5 py-1.5 shadow-sheen">
                 {images.map((src, i) => (
-                  <span key={src} className={cn('size-1.5 rounded-full bg-ink/20 transition-opacity duration-[280ms]', i === current && 'opacity-0')} />
+                  <span
+                    key={src}
+                    className={cn(
+                      'block h-1.5 rounded-full transition-[width,background-color] duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none',
+                      i === current ? 'w-4 bg-gold' : 'w-1.5 bg-ink/25',
+                    )}
+                  />
                 ))}
+                {video ? (
+                  <Play
+                    aria-hidden
+                    className={cn(
+                      'size-2.5 shrink-0 fill-current transition-[color,scale] duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none',
+                      onVideoSlide ? 'scale-110 text-gold' : 'text-ink/50',
+                    )}
+                  />
+                ) : null}
               </span>
             ) : null}
           </div>
         ) : null}
       </div>
-      {images.length > 1 ? (
-        // Phones shorter than 40rem (640px) drop the small strip: the dots and swiping stay, and the colour picker is not pushed under the dock.
-        <div className="-m-1 flex gap-2 overflow-x-auto p-1 no-scrollbar max-md:[@media(max-height:40rem)]:hidden">
+      {totalSlides > 1 ? (
+        // Hidden on phones (`< sm`) so 1-photo and multi-photo products occupy the exact same height; kept on tablet & desktop.
+        <div className="-m-1 hidden gap-2 overflow-x-auto p-1 no-scrollbar sm:flex max-md:[@media(max-height:40rem)]:hidden">
           {images.map((src, i) => (
             <button
               key={src}
@@ -495,6 +562,24 @@ function Gallery({
               {i === current ? <m.span layoutId={ringId} transition={GLIDE} className="pointer-events-none absolute -inset-1 rounded-[calc(var(--radius-card)+4px)] border-2 border-primary" aria-hidden /> : null}
             </button>
           ))}
+          {video ? (
+            <button
+              key="product-video-thumb"
+              type="button"
+              onClick={() => go(videoIndex)}
+              aria-label="Show product video"
+              aria-current={onVideoSlide ? 'true' : undefined}
+              className={cn('press-sm relative size-12 shrink-0 rounded-card bg-tint transition-opacity duration-200 md:size-16', onVideoSlide ? 'opacity-100' : 'opacity-75 hover:opacity-100')}
+            >
+              {videoPoster ? <img src={videoPoster} alt="" draggable={!protectPhotos} loading="lazy" className="size-full rounded-card object-cover" /> : null}
+              <span className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-card bg-scrim/35 text-on-scrim" aria-hidden>
+                <span className="glass-scrim flex size-6 items-center justify-center rounded-full md:size-7">
+                  <Play className="ml-0.5 size-3 fill-current md:size-3.5" />
+                </span>
+              </span>
+              {onVideoSlide ? <m.span layoutId={ringId} transition={GLIDE} className="pointer-events-none absolute -inset-1 rounded-[calc(var(--radius-card)+4px)] border-2 border-primary" aria-hidden /> : null}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {open !== null ? (

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, FileText, Play } from 'lucide-react';
 import { FloatingDialog } from '@/components/floating-dialog';
+import { ProductPhoto } from '@/components/product-photo';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import type { MtoShade, ProductExtras } from '@/lib/product-extras-shared';
 
@@ -68,12 +69,19 @@ function onSlowLine(): boolean {
   return Boolean(line?.saveData || (line?.effectiveType && line.effectiveType !== '4g'));
 }
 
-export function ProductVideo({
+/**
+ * Video slide rendered inside the product gallery carousel (staff and dealer alike).
+ * Not mounted until Play is tapped, so zero video bytes are fetched on page load or while swiping past it.
+ * Pauses automatically when the user swipes to another slide, without unloading so re-watching avoids re-downloading.
+ */
+export function ProductVideoSlide({
   src,
   poster,
   name,
   protect = false,
+  active = true,
   marks,
+  onActivate,
 }: {
   src: string;
   /** The product's main photo (already on the page). */
@@ -81,42 +89,65 @@ export function ProductVideo({
   name: string;
   /** No download or photo menu (the dealer portal and marked staff logins). */
   protect?: boolean;
-  /** Watermark and reference, drawn over the frame; they never take a touch. */
+  /** Whether this slide is currently in view; pauses playback when swiped away. */
+  active?: boolean;
+  /** Optional reference tag drawn at top-centre; never takes a touch. */
   marks?: React.ReactNode;
+  /** Fired once Play is tapped and the inline `<video>` element mounts, so the gallery can leave native controls unobstructed. */
+  onActivate?: () => void;
 }) {
   // null = not asked for yet; otherwise whether it may start by itself.
   const [play, setPlay] = useState<{ auto: boolean } | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (!active) videoRef.current?.pause();
+  }, [active]);
+
   return (
-    <section aria-labelledby="video-h" className="flex flex-col gap-3 border-t border-line pt-8">
-      <h2 id="video-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
-        Product video
-      </h2>
-      <div className="relative aspect-video w-full max-w-2xl overflow-hidden rounded-gallery bg-tint">
-        {play ? (
-          <video
-            src={src}
-            controls
-            playsInline
-            preload="none"
-            autoPlay={play.auto}
-            aria-label={`${name} video`}
-            controlsList={protect ? 'nodownload noremoteplayback' : undefined}
-            disablePictureInPicture={protect}
-            onContextMenu={protect ? (e) => e.preventDefault() : undefined}
-            // One player at a time.
-            onPlay={(e) => document.querySelectorAll('video').forEach((v) => v !== e.currentTarget && v.pause())}
-            className="size-full bg-scrim object-contain"
-          />
-        ) : (
-          <button type="button" onClick={() => setPlay({ auto: !onSlowLine() })} aria-label={`Play the ${name} video`} className="group relative flex size-full items-center justify-center">
-            {poster ? <img src={poster} alt="" draggable={!protect} loading="lazy" decoding="async" className="absolute inset-0 size-full object-contain" /> : null}
-            <span className="glass-scrim relative flex size-16 items-center justify-center rounded-full text-on-scrim transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none">
-              <Play className="ml-0.5 size-6 fill-current" aria-hidden />
-            </span>
-          </button>
-        )}
-        {marks ? <div className="pointer-events-none absolute inset-0 flex items-start justify-center pt-2">{marks}</div> : null}
-      </div>
-    </section>
+    <div className="relative flex size-full items-center justify-center overflow-hidden bg-tint">
+      {play ? (
+        <video
+          ref={videoRef}
+          src={src}
+          controls
+          playsInline
+          preload="none"
+          autoPlay={play.auto}
+          aria-label={`${name} video`}
+          controlsList={protect ? 'nodownload noremoteplayback' : undefined}
+          disablePictureInPicture={protect}
+          onContextMenu={protect ? (e) => e.preventDefault() : undefined}
+          // One player at a time.
+          onPlay={(e) => document.querySelectorAll('video').forEach((v) => v !== e.currentTarget && v.pause())}
+          className="size-full bg-scrim object-contain"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setPlay({ auto: !onSlowLine() });
+            onActivate?.();
+          }}
+          aria-label={`Play the ${name} video`}
+          className="group relative flex size-full items-center justify-center focus-visible:-outline-offset-4"
+        >
+          {poster ? (
+            <ProductPhoto
+              src={poster}
+              alt=""
+              draggable={!protect}
+              loading="lazy"
+              decoding="async"
+              className="pointer-events-none absolute inset-0 size-full"
+            />
+          ) : null}
+          <span className="glass-scrim relative z-10 flex size-16 items-center justify-center rounded-full text-on-scrim transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none">
+            <Play className="ml-0.5 size-6 fill-current" aria-hidden />
+          </span>
+        </button>
+      )}
+      {marks ? <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center">{marks}</div> : null}
+    </div>
   );
 }

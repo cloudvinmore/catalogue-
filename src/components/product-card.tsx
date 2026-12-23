@@ -26,7 +26,7 @@ export function ProductCard({
   virtualize = true,
   shortlist = true,
   showCode = false,
-  prefetch,
+  prefetch = false,
 }: {
   card: CatalogueCard;
   eager?: boolean;
@@ -38,7 +38,7 @@ export function ProductCard({
   shortlist?: boolean;
   /** People who identify products by code on a call and see no price (Operations, Digital Marketing). Never while presenting. */
   showCode?: boolean;
-  /** False where the card is rarely followed (the Similar products strip). */
+  /** Defaults false: avoid prefetching 24+ dynamic product routes while scrolling a grid. */
   prefetch?: boolean;
 }) {
   const price = card.price;
@@ -69,6 +69,7 @@ export function ProductCard({
                 alt={card.name}
                 frameAspect={1}
                 loading={eager ? 'eager' : 'lazy'}
+                fetchPriority={eager ? 'high' : undefined}
                 decoding="async"
                 imgClassName={cn(
                   'transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
@@ -94,17 +95,26 @@ export function ProductCard({
       <Link href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
-          <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary">{card.name}</span>
+          <span className="line-clamp-2 min-h-[2.6em] text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary">{card.name}</span>
         </span>
 
-        {/* Tiles in a row share a height: the figures line up whether a name takes one line or two. */}
-        <span className="mt-auto flex min-w-0 flex-col gap-1.5">
+        {/* Fixed name slot keeps price and finish status aligned on one horizontal datum across each row, including narrow mobile columns. */}
+        <span className="flex min-w-0 flex-col gap-1.5">
         {price ? (
-          <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
-            <span className="text-sm font-bold text-ink">{formatINR(price.dp ?? price.mrp, { whole: true })}</span>
-            <span className="text-xs text-muted">{price.dp != null ? '+ GST' : 'GST included'}</span>
-            {price.dp != null ? <span className="text-xs text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
-          </span>
+          price.dp != null ? (
+            <span className="flex flex-col tabular-nums">
+              <span className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="text-sm font-bold text-ink">{formatINR(price.dp, { whole: true })}</span>
+                <span className="text-xs text-muted">+ GST</span>
+              </span>
+              <span className="text-xs leading-4 text-muted">MRP {formatINR(price.mrp, { whole: true })}</span>
+            </span>
+          ) : (
+            <span className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
+              <span className="text-sm font-bold text-ink">{formatINR(price.mrp, { whole: true })}</span>
+              <span className="text-xs text-muted">GST included</span>
+            </span>
+          )
         ) : showCode ? (
           <span className="text-[13px] font-medium break-all text-ink-2 tabular-nums" translate="no">
             Code {card.sku_code}
