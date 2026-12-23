@@ -1,6 +1,7 @@
 'use client';
 
 import { barcodeDataUrl, staffQrDataUrl } from '@/lib/qr/id-card';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 
 /**
  * Print-ready sticker PDFs (client-side, jsPDF + qrcode).
@@ -23,8 +24,8 @@ export type Sticker = {
   kind?: 'qr' | 'barcode';
   title: string; // bold first line (e.g. SKU)
   lines: string[]; // smaller lines (brand, name, colour, set label)
-  /** A staff verification label only: draws the Staff ID QR style with this company's emblem. */
-  staff?: { organisation: string };
+  /** A staff verification label only: draws the Staff ID QR style with this company's emblem (or clean plain V4-M). */
+  staff?: { organisation: string; style?: CardQrStyle };
 };
 
 export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout): Promise<Blob> {
@@ -37,10 +38,11 @@ export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout
 
   const qrCache = new Map<string, string>();
   const qrFor = async (value: string, kind: 'qr' | 'barcode' = 'qr', staff?: Sticker['staff']) => {
-    const key = `${kind}:${staff?.organisation ?? ''}:${value}`;
+    const style: CardQrStyle = staff?.style === 'plain' ? 'plain' : 'logo';
+    const key = `${kind}:${staff?.organisation ?? ''}:${style}:${value}`;
     let url = qrCache.get(key);
     if (!url) {
-      url = kind === 'barcode' ? await barcodeDataUrl(value) : staff ? await staffQrDataUrl(value, staff.organisation) : await QRCode.toDataURL(value, { errorCorrectionLevel: 'M', margin: 1, width: value.length > 120 ? 520 : 360 });
+      url = kind === 'barcode' ? await barcodeDataUrl(value) : staff ? await staffQrDataUrl(value, staff.organisation, 1024, { style }) : await QRCode.toDataURL(value, { errorCorrectionLevel: 'M', margin: 1, width: value.length > 120 ? 520 : 360 });
       qrCache.set(key, url);
     }
     return url;

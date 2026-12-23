@@ -50,7 +50,7 @@ export default async function OpsLoginPage({ searchParams }: { searchParams: Pro
       }
     >
       <DoorCard>
-        <LoginForm next={next ? safeNextPath(next, '') : ''} />
+        <LoginForm next={next ? safeNextPath(next, '') : ''} portal="ops" />
       </DoorCard>
     </SignInDoor>
   );

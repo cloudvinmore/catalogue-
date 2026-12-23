@@ -25,7 +25,7 @@ type Greeting = { employee_code: string; first_name: string; designation?: strin
  * `username` field so the same manager fills and saves the right password.
  * There is deliberately no link to the owner door: an owner ID here gets the same "no active account" answer as an unknown one.
  */
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, portal = 'staff' }: { next: string; portal?: 'staff' | 'ops' }) {
   const safeNext = safeNextPath(next, '');
   const isProductScan = safeNext.startsWith('/p/') || safeNext.startsWith('/products/');
   const [code, setCode] = useState('');
@@ -87,7 +87,7 @@ export function LoginForm({ next }: { next: string }) {
         const r = await fetch('/api/auth/employee-lookup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...who, portal: 'staff' }),
+          body: JSON.stringify({ ...who, portal }),
         });
         return { ok: true as const, status: r.status, body: await r.json().catch(() => ({})) };
       });
@@ -255,7 +255,7 @@ export function LoginForm({ next }: { next: string }) {
       <form action={formAction} className="flex flex-col gap-4">
         <input type="hidden" name="employee_code" value={greeting.employee_code} />
         {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
-        <input type="hidden" name="portal" value="staff" />
+        <input type="hidden" name="portal" value={portal} />
         <DeviceHintField />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>

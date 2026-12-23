@@ -1,7 +1,7 @@
 'use client';
 
 import type { StaffCard } from '@/lib/auth/employee';
-import type { CardQr, CardQrEmblem } from '@/lib/qr/card-qr';
+import type { CardQr, CardQrEmblem, CardQrStyle } from '@/lib/qr/card-qr';
 import { canCode128, code128Widths } from '@/lib/qr/code128';
 import { entityOf } from '@/lib/entities';
 import { buildPermanentCardQrUrl, getQrBaseUrl } from '@/lib/qr/base-url';
@@ -92,16 +92,23 @@ async function loadEmblem(qr: CardQr): Promise<(CardQrEmblem & { picture: string
 }
 
 /**
- * The staff QR as a PNG (rounded dots, company emblem when available, 4-module quiet zone), at least 1024px so it prints sharp.
+ * The staff QR as a PNG (rounded dots, optional company emblem, 4-module quiet zone), at least 1024px so it prints sharp.
+ * Pass `{ exactSize: true }` with `width = 2048` to produce an exact 2048 × 2048 px file for CorelDRAW / Photoshop / Illustrator.
  */
-export async function staffQrDataUrl(text: string, organisation?: string | null, width = 1024): Promise<string> {
+export async function staffQrDataUrl(
+  text: string,
+  organisation?: string | null,
+  width = 1024,
+  opts?: { style?: CardQrStyle; exactSize?: boolean },
+): Promise<string> {
   const { CARD_QR_QUIET, cardQr } = await import('@/lib/qr/card-qr');
-  const qr = cardQr(text, organisation);
-  const emblem = await loadEmblem(qr);
+  const qr = cardQr(text, organisation, { style: opts?.style });
+  const emblem = qr.badge ? await loadEmblem(qr) : null;
   const modules = qr.size + 2 * CARD_QR_QUIET;
-  const px = Math.ceil(Math.max(width, 1024) / modules);
+  const target = Math.max(width, 1024);
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = modules * px;
+  const px = opts?.exactSize ? target / modules : Math.ceil(target / modules);
+  canvas.width = canvas.height = opts?.exactSize ? target : modules * px;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('This browser cannot draw the QR code.');
   ctx.fillStyle = '#ffffff';
@@ -114,17 +121,18 @@ export async function staffQrDataUrl(text: string, organisation?: string | null,
     const img = new Image();
     img.src = emblem.picture;
     await img.decode();
+    ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, emblem.x, emblem.y, emblem.side, emblem.side);
   }
   return canvas.toDataURL('image/png');
 }
 
-/** Standalone vector SVG of a staff verification QR with embedded PNG emblem (for CorelDRAW / Illustrator / Photoshop). */
-export async function staffQrSvg(text: string, organisation?: string | null, title?: string): Promise<string> {
+/** Standalone vector SVG of a staff verification QR with optional embedded PNG emblem (for CorelDRAW / Illustrator / Photoshop). */
+export async function staffQrSvg(text: string, organisation?: string | null, title?: string, opts?: { style?: CardQrStyle }): Promise<string> {
   const { cardQr, cardQrSvg } = await import('@/lib/qr/card-qr');
-  const qr = cardQr(text, organisation);
-  const emblem = await loadEmblem(qr);
+  const qr = cardQr(text, organisation, { style: opts?.style });
+  const emblem = qr.badge ? await loadEmblem(qr) : null;
   return cardQrSvg(qr, emblem, { title });
 }
 
@@ -134,9 +142,9 @@ function permanentQrText(card: StaffCard, opts?: { allowUnsafeOrigin?: boolean }
 }
 
 /** Preview QR for on-screen display inside the app (uses current browser/configured origin for previews). */
-export function cardQrDataUrl(card: StaffCard): Promise<string> {
+export function cardQrDataUrl(card: StaffCard, style: CardQrStyle = 'logo'): Promise<string> {
   if (!card.card_token) return Promise.reject(new Error('This card has no verification token.'));
-  return staffQrDataUrl(cardLink(card.card_token), entityOf(card).value);
+  return staffQrDataUrl(cardLink(card.card_token), entityOf(card).value, 1024, { style });
 }
 
 /**
@@ -175,6 +183,7 @@ export type PrintableStaffCard = StaffCard & {
 export type CardPdfOptions = {
   layout?: CardPdfLayout;
   bleedMm?: 0 | 3;
+  qrStyle?: CardQrStyle;
   emergencyPolicy?: EmergencyPrintPolicy;
   includeDoj?: boolean;
   allowUnsafeOrigin?: boolean;
@@ -258,6 +267,7 @@ function formatDeskLine(raw: string | null | undefined): string | null {
 export async function buildIdCardPdf(cards: PrintableStaffCard[], opts: CardPdfOptions = {}): Promise<Blob> {
   const layout: CardPdfLayout = opts.layout ?? 'horizontal_front';
   const bleed = opts.bleedMm ?? 0;
+  const qrStyle: CardQrStyle = opts.qrStyle === 'plain' ? 'plain' : 'logo';
   const emergencyPolicy: EmergencyPrintPolicy = opts.emergencyPolicy ?? 'all';
   const includeDoj = opts.includeDoj ?? true;
   const allowUnsafeOrigin = opts.allowUnsafeOrigin ?? false;
@@ -289,9 +299,9 @@ export async function buildIdCardPdf(cards: PrintableStaffCard[], opts: CardPdfO
     // Strictly validate token + origin before drawing a single page (no silent fallback to employee_code).
     const qrPayload = permanentQrText(c, { allowUnsafeOrigin });
     const entity = entityOf(c);
-    const qr = cardQr(qrPayload, entity.value);
+    const qr = cardQr(qrPayload, entity.value, { style: qrStyle });
     const [emblem, bar, photo] = await Promise.all([
-      loadEmblem(qr),
+      qr.badge ? loadEmblem(qr) : Promise.resolve(null),
       barcodeDataUrl(c.employee_code, { height: 80, width: 3 }),
       c.photo_url ? portraitDataUrl(c.photo_url, { width: 600, height: 750, quality: 0.92 }) : Promise.resolve(null),
     ]);

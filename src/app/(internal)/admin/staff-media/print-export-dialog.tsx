@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileArchive, FileText, Loader2, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { QrStylePicker } from '@/components/staff/qr-style-picker';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Select } from '@/components/ui/form';
 import { TRAY } from '@/components/ui/pill-styles';
 import { entityOf } from '@/lib/entities';
 import { getPermanentCardOrigin } from '@/lib/qr/base-url';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import {
   buildIdCardPdf,
   checkVinmoreEmblem,
@@ -56,12 +58,13 @@ export function PrintExportDialog({
   onDone: (message: string) => void;
 }) {
   const [mode, setMode] = useState<ExportMode>('pdf');
+  const [qrStyle, setQrStyle] = useState<CardQrStyle>('logo');
   const [pdfLayout, setPdfLayout] = useState<CardPdfLayout>('horizontal_duplex');
   const [bleedMm, setBleedMm] = useState<0 | 3>(3);
   const [emergencyPolicy, setEmergencyPolicy] = useState<EmergencyPrintPolicy>('opted_in');
   const [includeDoj, setIncludeDoj] = useState(true);
 
-  // Designer pack options (approved defaults: CSV always + QR SVG + QR PNG 1024 + Photos checked; barcodes & XLSX optional)
+  // Designer pack options (approved defaults: CSV always + QR SVG + QR PNG 2048 + Photos checked; barcodes & XLSX optional)
   const [includeQrSvg, setIncludeQrSvg] = useState(true);
   const [includeQrPng, setIncludeQrPng] = useState(true);
   const [includePhotos, setIncludePhotos] = useState(true);
@@ -81,12 +84,12 @@ export function PrintExportDialog({
   const missingTokens = useMemo(() => people.filter((p) => !/^[0-9a-f]{48}$/i.test(p.id_card_token)).length, [people]);
 
   useEffect(() => {
-    if (!open || !hasVinmore) {
+    if (!open || !hasVinmore || qrStyle !== 'logo') {
       setVinmoreMissingEmblem(false);
       return;
     }
     void checkVinmoreEmblem().then((ok) => setVinmoreMissingEmblem(!ok));
-  }, [open, hasVinmore]);
+  }, [open, hasVinmore, qrStyle]);
 
   const effectiveEmergency: EmergencyPrintPolicy = sensitiveAllowed ? emergencyPolicy : 'hide';
   const effectiveDoj = sensitiveAllowed ? includeDoj : false;
@@ -106,23 +109,25 @@ export function PrintExportDialog({
         const blob = await buildIdCardPdf(people.map(toPrintable), {
           layout: pdfLayout,
           bleedMm,
+          qrStyle,
           emergencyPolicy: effectiveEmergency,
           includeDoj: effectiveDoj,
           allowUnsafeOrigin: allowDraftOrigin,
         });
         const date = new Date().toISOString().slice(0, 10);
         const suffix = pdfLayout === 'vertical_duplex' ? 'Vertical' : pdfLayout === 'horizontal_duplex' ? 'Horizontal_Duplex' : 'Horizontal_Front';
-        downloadBlob(blob, `INDFURN_Staff_PVC_Cards_${suffix}_${date}.pdf`);
+        downloadBlob(blob, `INDFURN_Staff_PVC_Cards_${suffix}_${qrStyle}_${date}.pdf`);
         const includedSensitive = sensitiveAllowed && (effectiveDoj || effectiveEmergency !== 'hide');
         void logCardPrintExport({
           exportKind: 'BULK_PDF',
-          layout: `${pdfLayout}${bleedMm ? '_bleed3mm' : ''}`,
+          layout: `${pdfLayout}${bleedMm ? '_bleed3mm' : ''}_qr_${qrStyle}`,
           employeeCodes: codes,
           includedSensitive,
         });
         onDone(`Downloaded PVC PDF (${people.length} ${people.length === 1 ? 'card' : 'cards'})`);
       } else {
         const result = await buildDesignerPrintPack(people, {
+          qrStyle,
           includeQrSvg,
           includeQrPng,
           includePhotos,
@@ -142,6 +147,7 @@ export function PrintExportDialog({
             includePhotos ? 'photos' : '',
             includeBarcodes ? 'barcode' : '',
             includeXlsx ? 'xlsx' : '',
+            `qr_${qrStyle}`,
           ]
             .filter(Boolean)
             .join('+'),
@@ -236,6 +242,9 @@ export function PrintExportDialog({
           </Alert>
         ) : null}
 
+        {/* QR style (applies to BOTH Bulk PVC PDF & Designer Pack .zip) */}
+        <QrStylePicker value={qrStyle} onChange={setQrStyle} disabled={busy} />
+
         {/* Mode switch */}
         <div role="tablist" aria-label="Export format" className={cn('inline-flex self-start', TRAY)}>
           <button
@@ -294,7 +303,7 @@ export function PrintExportDialog({
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includeQrPng} onChange={(e) => setIncludeQrPng(e.target.checked)} className="size-4 accent-primary" />
-                <span>qr_png_1024/ (1024px+ PNG)</span>
+                <span>qr_png_2048/ (2048×2048 px PNG)</span>
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includePhotos} onChange={(e) => setIncludePhotos(e.target.checked)} className="size-4 accent-primary" />

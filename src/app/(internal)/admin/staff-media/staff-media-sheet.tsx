@@ -12,6 +12,7 @@ import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
 import { uploadStaffPhoto } from '@/lib/images/staff-photo';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { staffMediaSchema } from '@/lib/validation/employee';
 import { saveStaffMedia } from './actions';
 import { Portrait } from './portrait';
@@ -96,6 +97,7 @@ function Editor({
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const [printing, setPrinting] = useState(false);
+  const [qrStyle, setQrStyle] = useState<CardQrStyle>('logo');
 
   useEffect(() => {
     onBusyChange(saving);
@@ -156,7 +158,7 @@ function Editor({
     setPrinting(true);
     setError(null);
     try {
-      await printIdCards([cardOf(person)], `indfurn-id-card-${person.employee_code}.pdf`);
+      await printIdCards([cardOf(person)], `indfurn-id-card-${person.employee_code}-${qrStyle}.pdf`, { qrStyle });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to create the card PDF. Please try again.');
     } finally {
@@ -242,7 +244,7 @@ function Editor({
       {person.phoneEnds === undefined ? (
       <section aria-label="Staff ID card" className="flex flex-col gap-3 border-t border-line pt-4">
         <h3 className="text-sm font-semibold">Staff ID card</h3>
-        <CardPreview card={toCard({ ...cardOf(person), avatarUrl: src })} />
+        <CardPreview card={toCard({ ...cardOf(person), avatarUrl: src })} qrStyle={qrStyle} onQrStyleChange={setQrStyle} />
         <p className="text-xs text-muted">
           {dirty ? 'The photo above is a preview. Save your changes before downloading the card. ' : ''}
           {person.is_active ? '' : 'This account is switched off, so the public card shows it as inactive. '}

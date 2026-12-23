@@ -24,10 +24,12 @@ import { runSafeAction } from '@/lib/net-action';
 import { ENTITY_LIST, entityOf } from '@/lib/entities';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
+import { QrStylePicker } from '@/components/staff/qr-style-picker';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Expand } from '@/components/motion/expand';
 import { DEFAULT_TEAM_ROLE, DEPARTMENTS, defaultPermissions, effectivePermissions, opsFunctions, sameDepartment, type OpsFunction, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { cardLink } from '@/lib/qr/id-card';
 import { monogram } from '@/lib/qr/monogram';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
@@ -106,6 +108,7 @@ export function EmployeesView({
   const [printing, setPrinting] = useState(false);
   const [bulkPrintErr, setBulkPrintErr] = useState<string | null>(null);
   const [codeType, setCodeType] = useState<CodeType>('card');
+  const [bulkQrStyle, setBulkQrStyle] = useState<CardQrStyle>('logo');
   const [view, setView] = useState<ViewMode>('By team');
   const [role, setRole] = useState<RoleFilter>('All');
   const [dept, setDept] = useState<DeptFilter>('All');
@@ -166,19 +169,19 @@ export function EmployeesView({
     setBulkPrintErr(null);
     try {
       if (codeType === 'card') {
-        await printIdCards(chosen, `indfurn-staff-id-card-${new Date().toISOString().slice(0, 10)}.pdf`);
+        await printIdCards(chosen, `indfurn-staff-id-card-${bulkQrStyle}-${new Date().toISOString().slice(0, 10)}.pdf`, { qrStyle: bulkQrStyle });
       } else {
         const blob = await buildStickerPdf(
           chosen.map((e) => ({
             kind: codeType === 'barcode' ? ('barcode' as const) : ('qr' as const),
             qr: codeType === 'qr-link' ? cardLink(e.id_card_token) : e.employee_code!,
-            staff: codeType === 'qr-link' ? { organisation: entityOf(e).value } : undefined,
+            staff: codeType === 'qr-link' ? { organisation: entityOf(e).value, style: bulkQrStyle } : undefined,
             title: e.full_name,
             lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'],
           })),
           layout,
         );
-        downloadBlob(blob, `indfurn-staff-id-${codeType}-${new Date().toISOString().slice(0, 10)}.pdf`);
+        downloadBlob(blob, `indfurn-staff-id-${codeType}-${codeType === 'qr-link' ? `${bulkQrStyle}-` : ''}${new Date().toISOString().slice(0, 10)}.pdf`);
       }
     } catch (err: unknown) {
       setBulkPrintErr(err instanceof Error ? err.message : 'Unable to generate PDF.');
@@ -377,6 +380,9 @@ export function EmployeesView({
               </Field>
             )}
           </div>
+          {codeType === 'card' || codeType === 'qr-link' ? (
+            <QrStylePicker value={bulkQrStyle} onChange={setBulkQrStyle} disabled={printing} />
+          ) : null}
           {bulkPrintErr ? <Alert tone="error">{bulkPrintErr}</Alert> : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={stopPicking}>
@@ -746,6 +752,7 @@ function EmployeeItem({
   const [renamingCode, setRenamingCode] = useState(false);
   const [nextCode, setNextCode] = useState(e.employee_code ?? '');
   const [printErr, setPrintErr] = useState<string | null>(null);
+  const [qrStyle, setQrStyle] = useState<CardQrStyle>('logo');
   const serverFlags = JSON.stringify(e.permissions);
   const [flags, setFlags] = useState<unknown>(e.permissions);
   useEffect(() => setFlags(JSON.parse(serverFlags)), [serverFlags]);
@@ -964,14 +971,14 @@ function EmployeeItem({
           {device ? <DeviceControls employee={e} device={device} isSelf={isSelf} pending={pending} run={run} /> : null}
 
           <CardSettings photo person={e} save={(change) => setEmployeeCard(e.id, change)} renew={(opts) => renewEmployeeCard(e.id, opts)} />
-          <CardPreview card={toCard(e)} />
+          <CardPreview card={toCard(e)} qrStyle={qrStyle} onQrStyleChange={setQrStyle} />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
                 setPrintErr(null);
-                void printIdCards([e], `indfurn-id-card-${e.employee_code}.pdf`).catch((err: unknown) =>
+                void printIdCards([e], `indfurn-id-card-${e.employee_code}-${qrStyle}.pdf`, { qrStyle }).catch((err: unknown) =>
                   setPrintErr(err instanceof Error ? err.message : 'Unable to create the card PDF.'),
                 );
               }}

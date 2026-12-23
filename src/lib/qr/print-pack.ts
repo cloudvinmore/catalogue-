@@ -3,10 +3,12 @@
 import { strToU8, zipSync } from 'fflate';
 import { entityOf } from '@/lib/entities';
 import { buildPermanentCardQrUrl, getPermanentCardOrigin } from '@/lib/qr/base-url';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { barcodeSvg, portraitDataUrl, staffQrDataUrl, staffQrSvg, type EmergencyPrintPolicy } from '@/lib/qr/id-card';
 import { csvCell, uniqueCardFileStem, type CardPrintPerson } from '@/lib/staff-cards-shared';
 
 export type DesignerPackOptions = {
+  qrStyle?: CardQrStyle;
   includeQrSvg?: boolean;
   includeQrPng?: boolean;
   includePhotos?: boolean;
@@ -22,6 +24,7 @@ export type DesignerPackResult = {
   blob: Blob;
   filename: string;
   count: number;
+  qrStyle: CardQrStyle;
   missingPhotos: string[];
   vinmoreMissingEmblem: boolean;
   includedSensitive: boolean;
@@ -41,15 +44,21 @@ function buildReadme(opts: {
   origin: string;
   isProductionSafe: boolean;
   count: number;
+  qrStyle: CardQrStyle;
   includeBarcodes: boolean;
   vinmoreMissingEmblem: boolean;
   includedSensitive: boolean;
 }): string {
+  const styleDesc =
+    opts.qrStyle === 'plain'
+      ? 'No logo · Cleaner & larger dots (ECC M, Version 4, 33 × 33 modules — ~24% larger dots)'
+      : 'With company logo (ECC H, Version 6, 41 × 41 modules)';
   const lines = [
     'INDFURN / VINMORE — STAFF ID CARD DESIGNER PRINT PACK',
     '=====================================================',
     '',
     `Exported cards : ${opts.count}`,
+    `QR style       : ${styleDesc}`,
     `QR base origin : ${opts.origin.toUpperCase()}/I/<TOKEN>${opts.isProductionSafe ? '' : '  [DRAFT — NOT FOR FINAL PVC PRINTING]'}`,
     `Sensitive cols : ${opts.includedSensitive ? 'Included per owner print setting (handle confidentially)' : 'Omitted (DOJ / Blood group / Emergency phone not exported)'}`,
     '',
@@ -57,7 +66,7 @@ function buildReadme(opts: {
     '----------------------------------',
     '- Trim size     : 85.6 × 54 mm (horizontal) OR 54 × 85.6 mm (vertical)',
     '- Bleed         : 3 mm on all 4 sides (91.6 × 60 mm / 60 × 91.6 mm total canvas)',
-    '- Resolution    : 300–600 DPI (vectors preferred for QR & barcodes)',
+    '- Resolution    : 300–600 DPI (vectors preferred for QR & barcodes; PNGs are 2048 × 2048 px)',
     '- QR print size : Keep code body at least 29 mm wide (35.4 mm with quiet zone)',
     '- Quiet zone    : Keep all 4 white border modules around the QR completely clear',
     '                  (no borders, gradients, lamination creases, or punch holes)',
@@ -65,7 +74,7 @@ function buildReadme(opts: {
     '',
     'CRITICAL LONGEVITY RULES (5–6+ YEAR CARDS)',
     '------------------------------------------',
-    '1. NEVER alter, retype, shorten, or re-encode the QR URL inside qr_svg/ or qr_png_1024/.',
+    '1. NEVER alter, retype, shorten, or re-encode the QR URL inside qr_svg/ or qr_png_2048/.',
     '   Each QR contains a permanent, opaque 192-bit token (no Staff ID and no Name inside the URL).',
     '2. Staff ID and Name appear ONLY in filenames and manifest.csv for CorelDRAW Print Merge / Adobe Data Merge.',
     '3. Keep QR artwork black (#000000) on pure white (#FFFFFF) for reliable scanning after years of wear.',
@@ -76,7 +85,7 @@ function buildReadme(opts: {
       '   the 1D barcode stops matching — only the QR stays valid permanently.',
     );
   }
-  if (opts.vinmoreMissingEmblem) {
+  if (opts.vinmoreMissingEmblem && opts.qrStyle === 'logo') {
     lines.push(
       '',
       'WARNING: public/icons/qr-emblem-vinmore.png was missing during export.',
@@ -88,7 +97,7 @@ function buildReadme(opts: {
     'CORELDRAW / ADOBE DATA MERGE',
     '----------------------------',
     '- Import manifest.csv (UTF-8 with BOM).',
-    '- Map qr_svg_file (vector) or qr_png_file (1024px PNG) and photo_file to image frames.',
+    '- Map qr_svg_file (vector) or qr_png_file (2048×2048 px PNG) and photo_file to image frames.',
     '- Do NOT delete the archive after printing — store securely for future reprints.',
     '',
   );
@@ -103,6 +112,7 @@ export async function buildDesignerPrintPack(
   people: CardPrintPerson[],
   opts: DesignerPackOptions = {},
 ): Promise<DesignerPackResult> {
+  const qrStyle: CardQrStyle = opts.qrStyle === 'plain' ? 'plain' : 'logo';
   const includeQrSvg = opts.includeQrSvg ?? true;
   const includeQrPng = opts.includeQrPng ?? true;
   const includePhotos = opts.includePhotos ?? true;
@@ -127,7 +137,7 @@ export async function buildDesignerPrintPack(
   const missingPhotos: string[] = [];
   const hasVinmore = people.some((p) => entityOf(p).value === 'Vinmore');
   let vinmoreMissingEmblem = false;
-  if (hasVinmore) {
+  if (hasVinmore && qrStyle === 'logo') {
     const { checkVinmoreEmblem } = await import('@/lib/qr/id-card');
     vinmoreMissingEmblem = !(await checkVinmoreEmblem());
   }
@@ -150,6 +160,7 @@ export async function buildDesignerPrintPack(
     ...(includePhotos ? ['photo_file'] : []),
     ...(includeBarcodes ? ['barcode_svg_file'] : []),
     'card_url',
+    'qr_style',
     ...(allowDojCol ? ['doj'] : []),
     ...(allowEmergencyCols ? ['blood_group', 'emergency_phone'] : []),
     'desk_phone',
@@ -167,16 +178,16 @@ export async function buildDesignerPrintPack(
     const cardUrl = buildPermanentCardQrUrl(p.id_card_token, { allowUnsafeOrigin });
 
     const qrSvgPath = includeQrSvg ? `qr_svg/${stem}_QR.svg` : '';
-    const qrPngPath = includeQrPng ? `qr_png_1024/${stem}_QR.png` : '';
+    const qrPngPath = includeQrPng ? `qr_png_2048/${stem}_QR.png` : '';
     const barcodePath = includeBarcodes ? `barcodes_svg/${stem}_Barcode.svg` : '';
     let photoPath = '';
 
     if (includeQrSvg) {
-      const svg = await staffQrSvg(cardUrl, entity.value, `${p.employee_code} Verification QR`);
+      const svg = await staffQrSvg(cardUrl, entity.value, `${p.employee_code} Verification QR`, { style: qrStyle });
       files[qrSvgPath] = strToU8(svg);
     }
     if (includeQrPng) {
-      const pngUrl = await staffQrDataUrl(cardUrl, entity.value, 1024);
+      const pngUrl = await staffQrDataUrl(cardUrl, entity.value, 2048, { style: qrStyle, exactSize: true });
       files[qrPngPath] = dataUrlToBytes(pngUrl);
     }
     if (includePhotos) {
@@ -219,6 +230,7 @@ export async function buildDesignerPrintPack(
       ...(includePhotos ? { photo_file: photoPath } : {}),
       ...(includeBarcodes ? { barcode_svg_file: barcodePath } : {}),
       card_url: cardUrl,
+      qr_style: qrStyle,
       ...(allowDojCol ? { doj: dojVal } : {}),
       ...(allowEmergencyCols ? { blood_group: bloodVal, emergency_phone: emPhoneVal } : {}),
       desk_phone: p.desk_phone ?? '',
@@ -253,6 +265,7 @@ export async function buildDesignerPrintPack(
       origin: originStatus.origin,
       isProductionSafe: originStatus.isProductionSafe,
       count: people.length,
+      qrStyle,
       includeBarcodes,
       vinmoreMissingEmblem,
       includedSensitive: includeSensitiveColumns && actuallyIncludedSensitive,
@@ -267,8 +280,9 @@ export async function buildDesignerPrintPack(
   const date = new Date().toISOString().slice(0, 10);
   return {
     blob,
-    filename: `INDFURN_ID_Designer_Pack_${date}.zip`,
+    filename: `INDFURN_ID_Designer_Pack_${qrStyle}_${date}.zip`,
     count: people.length,
+    qrStyle,
     missingPhotos,
     vinmoreMissingEmblem,
     includedSensitive: actuallyIncludedSensitive,

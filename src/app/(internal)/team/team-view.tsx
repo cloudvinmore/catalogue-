@@ -26,8 +26,10 @@ import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
+import { QrStylePicker } from '@/components/staff/qr-style-picker';
 import { runSafeAction } from '@/lib/net-action';
 import { entityOf } from '@/lib/entities';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
 import { compressToWebp } from '@/lib/images/compress';
 import { PORTRAIT_H } from '@/lib/images/portrait-crop';
@@ -68,15 +70,22 @@ function startingFlags(role: string, department: string | null, holder?: Permiss
 export function TeamView({ team, devices, leaderId, leaderDepartment, leaderOrganisation, holder, asOwner, title, scanSummary, scopeLabel, children }: Props) {
   const [showAdd, setShowAdd] = useState(team.length === 0);
   const [waitingOnly, setWaitingOnly] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
+  const [bulkQrStyle, setBulkQrStyle] = useState<CardQrStyle>('logo');
   const [printing, setPrinting] = useState(false);
+  const [printErr, setPrintErr] = useState<string | null>(null);
   const active = team.filter((m) => m.is_active).length;
   const missingPhoto = team.filter((m) => m.is_active && !m.avatar_path);
   const visibleTeam = waitingOnly && missingPhoto.length > 0 ? missingPhoto : team;
 
   async function printAll() {
     setPrinting(true);
+    setPrintErr(null);
     try {
-      await printIdCards(team);
+      await printIdCards(team, `indfurn-team-id-cards-${bulkQrStyle}-${new Date().toISOString().slice(0, 10)}.pdf`, { qrStyle: bulkQrStyle });
+      setPrintOpen(false);
+    } catch (err: unknown) {
+      setPrintErr(err instanceof Error ? err.message : 'Unable to create the card PDF.');
     } finally {
       setPrinting(false);
     }
@@ -98,8 +107,32 @@ export function TeamView({ team, devices, leaderId, leaderDepartment, leaderOrga
             </Button>
           ) : null
         }
-        menu={team.length ? [{ key: 'print', label: printing ? 'Preparing ID cards…' : 'Print ID cards', icon: <Printer aria-hidden />, onSelect: () => void printAll() }] : []}
+        menu={team.length ? [{ key: 'print', label: 'Print ID cards', icon: <Printer aria-hidden />, onSelect: () => { setPrintErr(null); setPrintOpen(true); } }] : []}
       />
+      <FloatingDialog
+        open={printOpen}
+        onClose={() => setPrintOpen(false)}
+        size="sm"
+        busy={printing}
+        focusSelector={null}
+        title="Print team ID cards"
+        note={`${team.length} ${team.length === 1 ? 'card' : 'cards'} · Permanent CR80 PDF`}
+        footer={
+          <div className="flex flex-col gap-2">
+            {printErr ? <Alert tone="error">{printErr}</Alert> : null}
+            <DialogActions>
+              <Button variant="ghost" disabled={printing} onClick={() => setPrintOpen(false)}>
+                Cancel
+              </Button>
+              <Button disabled={printing} onClick={() => void printAll()}>
+                {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Download PDF
+              </Button>
+            </DialogActions>
+          </div>
+        }
+      >
+        <QrStylePicker value={bulkQrStyle} onChange={setBulkQrStyle} disabled={printing} />
+      </FloatingDialog>
       {children}
 
       {missingPhoto.length > 0 ? (
@@ -507,6 +540,8 @@ function Member({
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [newPassword, setNewPassword] = useState('');
+  const [qrStyle, setQrStyle] = useState<CardQrStyle>('logo');
+  const [printErr, setPrintErr] = useState<string | null>(null);
   const serverFlags = JSON.stringify(m.permissions);
   const [flags, setFlags] = useState<unknown>(m.permissions);
   useEffect(() => setFlags(JSON.parse(serverFlags)), [serverFlags]);
@@ -626,11 +661,21 @@ function Member({
           </Field>
 
           <CardSettings photo person={m} save={(change) => setMemberCard(m.id, change, owner)} />
-          <CardPreview card={toCard(m)} />
-          <div>
-            <Button variant="outline" size="sm" onClick={() => printIdCards([m], `indfurn-id-card-${m.employee_code}.pdf`)}>
-              <Printer /> Print this card
+          <CardPreview card={toCard(m)} qrStyle={qrStyle} onQrStyleChange={setQrStyle} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPrintErr(null);
+                void printIdCards([m], `indfurn-id-card-${m.employee_code}-${qrStyle}.pdf`, { qrStyle }).catch((err: unknown) =>
+                  setPrintErr(err instanceof Error ? err.message : 'Unable to create the card PDF.'),
+                );
+              }}
+            >
+              <Printer aria-hidden /> Print this card
             </Button>
+            {printErr ? <Alert tone="error">{printErr}</Alert> : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
