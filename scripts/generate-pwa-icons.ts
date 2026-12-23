@@ -1,7 +1,8 @@
 /**
  * `npm run icons` — builds all INDFURN PWA icons from the 3 source artworks in `assets/app-icons/` (`team-ind`,
- * `partner-ind`, `admin-ind`) plus the QR center mark (`qr-mark.png`), push badge (`badge-96.png`), and neutral public-card
- * favicon (`public/icon.svg`).
+ * `partner-ind`, `admin-ind`) plus the QR center mark (`qr-mark.png`), push badge (`badge-96.png`), and the INDFURN emblem
+ * browser tab / favicon set (`src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png`) sourced from
+ * `public/icons/qr-emblem-indfurn.png`.
  *
  * Processing rules:
  *   1. Each source artwork contains a pre-rounded squircle inside a transparent/dark outer margin. We detect the squircle
@@ -446,6 +447,82 @@ async function removeIfExists(filePath: string) {
   }
 }
 
+async function buildFaviconAssets(emblemPath: string, appDir: string) {
+  const { data, info } = await sharp(emblemPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let minX = info.width;
+  let minY = info.height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3] > 10) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const trimmed = await sharp(emblemPath).extract({ left: minX, top: minY, width: w, height: h }).png().toBuffer();
+
+  const renderTile = async (size: number, fgShare: number, fullBleed: boolean, strokeW = 1, hairlineOpacity = 0.13) => {
+    const scale = Math.round(size * fgShare) / Math.max(w, h);
+    const targetW = Math.max(1, Math.round(w * scale));
+    const targetH = Math.max(1, Math.round(h * scale));
+    const rx = +(size * 0.22).toFixed(2);
+    const half = strokeW / 2;
+    const inner = +(size - strokeW).toFixed(2);
+    const innerRx = Math.max(0, +(rx - half).toFixed(2));
+    const bgSvg = fullBleed
+      ? `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="#FAF8F5"/></svg>`
+      : `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><defs><clipPath id="sq"><rect width="${size}" height="${size}" rx="${rx}"/></clipPath></defs><g clip-path="url(#sq)"><rect width="${size}" height="${size}" fill="#FAF8F5"/><rect x="${half}" y="${half}" width="${inner}" height="${inner}" rx="${innerRx}" fill="none" stroke="#161615" stroke-opacity="${hairlineOpacity}" stroke-width="${strokeW}"/></g></svg>`;
+    const bg = await sharp(Buffer.from(bgSvg)).png().toBuffer();
+    const fg = await sharp(trimmed).resize(targetW, targetH, { kernel: 'lanczos3' }).png().toBuffer();
+    return sharp(bg)
+      .composite([{ input: fg, left: Math.round((size - targetW) / 2), top: Math.round((size - targetH) / 2) }])
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+  };
+
+  const ico16 = await renderTile(16, 0.78, false, 0.75, 0.14);
+  const ico32 = await renderTile(32, 0.76, false, 1, 0.14);
+  const ico48 = await renderTile(48, 0.74, false, 1.25, 0.13);
+  const icon192 = await renderTile(192, 0.72, false, 2.5, 0.13);
+  const apple180 = await renderTile(180, 0.7, true);
+
+  // Largest first so Next.js emits sizes="48x48" instead of "16x16" (all three sizes stay embedded).
+  const entries = [
+    { size: 48, png: ico48 },
+    { size: 32, png: ico32 },
+    { size: 16, png: ico16 },
+  ];
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+  const dir = Buffer.alloc(16 * entries.length);
+  let offset = 6 + dir.length;
+  for (let i = 0; i < entries.length; i++) {
+    const base = i * 16;
+    dir.writeUInt8(entries[i].size, base);
+    dir.writeUInt8(entries[i].size, base + 1);
+    dir.writeUInt16LE(1, base + 4);
+    dir.writeUInt16LE(32, base + 6);
+    dir.writeUInt32LE(entries[i].png.length, base + 8);
+    dir.writeUInt32LE(offset, base + 12);
+    offset += entries[i].png.length;
+  }
+
+  await mkdir(appDir, { recursive: true });
+  await writeFile(path.join(appDir, 'favicon.ico'), Buffer.concat([header, dir, ...entries.map((e) => e.png)]));
+  await writeFile(path.join(appDir, 'icon.png'), icon192);
+  await writeFile(path.join(appDir, 'apple-icon.png'), apple180);
+  console.log('  src/app/favicon.ico  (16, 32, 48)');
+  console.log('  src/app/icon.png  192x192');
+  console.log('  src/app/apple-icon.png  180x180');
+}
+
 async function main() {
   const root = process.cwd();
   const assetsDir = path.join(root, 'assets', 'app-icons');
@@ -492,10 +569,12 @@ async function main() {
   await renderIcon(admin, 512, MASKABLE_FG_SHARE, path.join(icons, 'admin-maskable-512.png'));
   await renderIcon(admin, 180, APPLE_FG_SHARE, path.join(icons, 'admin-apple-180.png'));
 
-  // Preserved neutral assets: Staff ID card QR center mark, push notification badge, public card favicon
+  // Browser tab / favicon set built from the real INDFURN emblem (never the legacy IF monogram).
+  await buildFaviconAssets(path.join(icons, 'qr-emblem-indfurn.png'), path.join(root, 'src', 'app'));
+  await removeIfExists(path.join(pub, 'icon.svg'));
+
+  // Preserved legacy assets (QR center mark, push notification badge).
   const markSvg = legacyMonogramSvg();
-  await writeFile(path.join(pub, 'icon.svg'), `${markSvg}\n`);
-  console.log('  public/icon.svg  (public ID card favicon)');
   await renderSvgPng(markSvg, 192, path.join(icons, 'qr-mark.png'));
   await renderSvgPng(BADGE_SVG, 96, path.join(icons, 'badge-96.png'));
 

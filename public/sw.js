@@ -2,7 +2,7 @@
  * INDFURN service worker. Security first: showroom tablets are shared between roles, and pages, RSC payloads and API answers
  * carry prices and customer data that differ per person. So this worker stores ONLY immutable static files:
  *
- *   cached (cache-first):   /_next/static/* (content-hashed JS, CSS, fonts), /icons/*, /icon.svg, the offline page
+ *   cached (cache-first):   /_next/static/* (content-hashed JS, CSS, fonts), /icons/*, /favicon.ico, /icon.png, /apple-icon.png, the offline page
  *   never cached:           every page navigation, /api/*, RSC requests, /catalogue, /products/*, /p/*, /orders/*, /customers/*,
  *                           /admin/*, /team/*, /claims/*, /dealer/*, /ops/*, /complaints/*, /pickup/*, /pending/*, Supabase /
  *                           storage URLs, anything cross-origin, anything not GET
@@ -22,7 +22,7 @@ const MAX_STATIC_ENTRIES = 300;
 const NEVER = [/^\/api\//, /^\/catalogue/, /^\/products\//, /^\/p\//, /^\/orders/, /^\/customers/, /^\/admin/, /^\/team/, /^\/claims/, /^\/account/, /^\/scan/, /^\/login/, /^\/owner\//, /^\/dealer/, /^\/ops(\/|$)/, /^\/complaints/, /^\/pickup/, /^\/pending/];
 
 function isStaticAsset(url) {
-  return url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || url.pathname === '/icon.svg';
+  return url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || url.pathname === '/favicon.ico' || url.pathname === '/icon.png' || url.pathname === '/apple-icon.png';
 }
 
 self.addEventListener('install', (event) => {

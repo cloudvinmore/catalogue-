@@ -29,7 +29,7 @@ const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employe
  * the service worker that caches only static files). Most never reach middleware (see `config.matcher`); listed here too so a
  * matcher change cannot turn them into a /login redirect. The owner manifest is reached only from the owner door's own HTML.
  */
-const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/ops/manifest.webmanifest', '/dealer/manifest.webmanifest', '/sw.js', '/offline.html', '/icon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icons/', '/id-card/', '/brands/'];
+const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/ops/manifest.webmanifest', '/dealer/manifest.webmanifest', '/sw.js', '/offline.html', '/favicon.ico', '/icon.png', '/apple-icon.png', '/apple-touch-icon.png', '/icons/', '/id-card/', '/brands/'];
 
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
@@ -258,5 +258,5 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 // cursors/ holds the two desktop cursor images, which the sign-in doors need before there is a session.
 // id-card/ holds the static pass hardware and company logos used on the public /id/* card and /account preview.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|offline.html|apple-touch-icon.png|icons/|id-card/|brands/|cursors/|robots.txt|api/local-supabase/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|manifest.webmanifest|sw.js|offline.html|apple-touch-icon.png|icons/|id-card/|brands/|cursors/|robots.txt|api/local-supabase/).*)'],
 };
