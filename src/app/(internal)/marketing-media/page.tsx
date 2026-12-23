@@ -23,7 +23,7 @@ export default async function TempMarketingMediaPage() {
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <h1 className="font-display text-[28px] leading-none font-bold tracking-[-0.02em] text-ink sm:text-4xl">
+          <h1 className="font-display text-[28px] leading-[1.1] text-ink md:text-[40px]">
             Media tracker
           </h1>
           <span

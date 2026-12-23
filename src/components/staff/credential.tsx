@@ -40,7 +40,7 @@ export function CredentialPortrait({ name, src, priority = false }: { name: stri
   ) : (
     <span
       aria-hidden
-      className="credential-stage absolute inset-0 flex items-start justify-center pt-[17%] font-display text-[32cqw] leading-none font-bold tracking-[-0.03em] text-gold"
+      className="credential-stage absolute inset-0 flex items-start justify-center pt-[17%] text-[32cqw] leading-none font-bold tracking-[-0.03em] text-gold"
     >
       {monogram(name)}
     </span>
@@ -120,10 +120,10 @@ export function Credential({
         </div>
 
         <div className="flex flex-col items-center gap-1 text-center">
-          <Heading translate="no" className="font-display text-[22px] leading-[1.12] font-bold tracking-[0.01em] text-balance break-words text-ink uppercase">
+          <Heading translate="no" className="text-[22px] leading-[1.12] font-bold tracking-[0.01em] text-balance break-words text-ink uppercase">
             {person.full_name}
           </Heading>
-          {person.designation ? <p className="font-display text-[17px] leading-snug font-medium text-balance text-ink-2 italic">{person.designation}</p> : null}
+          {person.designation ? <p className="text-base leading-snug font-medium text-balance text-ink-2">{person.designation}</p> : null}
         </div>
 
         <dl className="grid grid-cols-2 overflow-hidden rounded-tag border border-line-strong/80 bg-surface/55">
@@ -203,7 +203,7 @@ export function Credential({
           </div>
 
           <div className="flex flex-col gap-0.5">
-            <p translate="no" className="font-display text-[19px] leading-tight font-bold tracking-[0.01em] text-balance break-words text-ink uppercase">
+            <p translate="no" className="text-[19px] leading-tight font-bold tracking-[0.01em] text-balance break-words text-ink uppercase">
               {person.full_name}
             </p>
             <p className="text-xs font-medium text-ink-2">{organisation}</p>

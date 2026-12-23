@@ -4,7 +4,7 @@ import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updati
 import { packLabel, type ProductExtras } from '@/lib/product-extras-shared';
 import { shownSpecRows } from '@/lib/specs';
 
-const panelTitle = 'mb-3 font-display text-xl font-bold tracking-[-0.02em] text-ink';
+const panelTitle = 'mb-3 text-xl font-bold tracking-[-0.02em] text-ink';
 
 /**
  * The Specifications and About blocks under the photos, shared by the staff / Present page (`product-page.tsx`) and the dealer page

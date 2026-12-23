@@ -88,7 +88,7 @@ export function ProductVideo({
   const [play, setPlay] = useState<{ auto: boolean } | null>(null);
   return (
     <section aria-labelledby="video-h" className="flex flex-col gap-3 border-t border-line pt-8">
-      <h2 id="video-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
+      <h2 id="video-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
         Product video
       </h2>
       <div className="relative aspect-video w-full max-w-2xl overflow-hidden rounded-gallery bg-tint">

@@ -174,7 +174,7 @@ export function ProductShowcase({
             <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
               {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
-            <h1 className="font-display text-[1.75rem] leading-[1.05] font-bold tracking-[-0.03em] text-ink sm:text-4xl sm:leading-[1.02]">{product.name}</h1>
+            <h1 className="font-display text-[1.75rem] leading-[1.1] text-ink sm:text-4xl sm:leading-[1.1] lg:text-[40px]">{product.name}</h1>
           </div>
 
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} className="order-3 md:order-2" /> : null}

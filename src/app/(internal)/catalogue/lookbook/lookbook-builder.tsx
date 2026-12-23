@@ -284,7 +284,7 @@ export function LookbookBuilder({
       <section aria-labelledby="picker-h" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5 lg:col-span-6">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 id="picker-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
+            <h2 id="picker-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
               Select products
             </h2>
             <p className="text-xs text-muted">Search by name, code or colour (max {LOOKBOOK_MAX_PRODUCTS} pieces)</p>
@@ -402,7 +402,7 @@ export function LookbookBuilder({
       <section aria-labelledby="shortlist-h" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4 sm:p-5 lg:col-span-6">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
           <div>
-            <h2 id="shortlist-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
+            <h2 id="shortlist-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
               Selected pieces ({selected.length})
             </h2>
             <p className="text-xs text-muted">Two pieces per A4 page</p>

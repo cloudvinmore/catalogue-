@@ -173,6 +173,7 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - Phone title about 28px, desktop about 40px, line height 1.1, letter spacing near 0 (today's -0.03em suits Cormorant, not Marcellus). Balanced wrapping on titles.
 - Remove 600 / 700 on display titles, or the browser draws a false bold.
 - Change `src/app/layout.tsx` and the `globals.css` tokens. The brand faces, Cinzel wordmark and PDF fonts stay.
+- [x] Batch 7 written 2026-12-22 (no SQL, no new deps). Checked via `typecheck`, `lint`, `build`, and the in-app browser against a temporary local stand-in with made-up data (deleted afterwards) at 375 / 768 / 1024 / 1280px. Real Cloud data and physical iPhone / Android rendering not yet tested.
 
 ## Batch 8: small audit fixes
 - A photo that fails to load refreshes the page's links once.

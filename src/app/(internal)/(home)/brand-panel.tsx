@@ -29,7 +29,7 @@ function CollectionIdentity({ view, size }: { view: BrandView; size: 'compact' |
             translate="no"
             className={cn(
               'truncate leading-none text-ink',
-              view === 'GENERAL' ? 'face-general text-[20px] font-bold' : 'font-display text-[22px] font-medium tracking-[-0.01em]',
+              view === 'GENERAL' ? 'face-general text-[20px] font-bold' : 'text-[22px] font-semibold tracking-[-0.01em]',
             )}
           >
             {label}
@@ -55,7 +55,7 @@ function CollectionIdentity({ view, size }: { view: BrandView; size: 'compact' |
               'block leading-[1.04] break-words text-ink',
               view === 'GENERAL'
                 ? 'face-general text-[34px] font-bold lg:text-[42px]'
-                : 'font-display text-[32px] font-medium tracking-[-0.01em] lg:text-[40px] xl:text-[46px]',
+                : 'font-display text-[32px] leading-[1.1] lg:text-[40px] xl:text-[46px]',
             )}
           >
             {label}

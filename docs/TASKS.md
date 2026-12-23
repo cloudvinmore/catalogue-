@@ -1419,3 +1419,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Behaviour change: Hide and Delete are now available on every published row, in stock or not (before, only out-of-stock and hidden rows had them), each still confirmed.
 - [x] Verified via `npm run typecheck`, `npm run lint`, `npm run build`, and the in-app browser on a temporary stand-in (deleted afterwards) at 375 / 768 / 1024 / 1280px, including mixed bulk results for hide and delete.
 - [ ] Not verified on Cloud or physical devices: real touch feel on iPhone and Android (swipe against vertical scroll, long press and the browser's own menu), real Storage clean-up on bulk delete, and a 100-product run.
+
+## UX elevation, Batch 7: fonts (2026-12-22, zero SQL, zero new deps)
+- [x] Cormorant Garamond replaced by **Marcellus** (400) and Plus Jakarta Sans by **Figtree** (400 to 700), both through `next/font/google`; `--font-display` / `--font-sans` rewired; the unused `.face-editorial` rule removed.
+- [x] Display discipline: Marcellus only from 24px, always 400, no synthesised bold; smaller headings, price tiers, counters, monograms and card names moved to Figtree; ticket and quotation number titles use `page-title figures-title`.
+- [x] Page titles 28px phone, 40px from 768px, line height 1.1, near-zero tracking, balanced. VESLA / Wonderwud themes keep Jost / Fraunces at their own weights and tracking.
+- [x] Knock-on changes: section headings under 24px now read in Figtree on branded screens too; the two italics (staff pass designation, slideshow tagline) are gone.
+- [x] Cinzel, the VESLA / Wonderwud artwork, Bodoni Moda (General) and the PDF fonts are unchanged.
+- [x] Verified via `npm run typecheck`, `npm run lint`, `npm run build`, and the in-app browser on a temporary stand-in with made-up data (deleted afterwards) at 375 / 768 / 1024 / 1280px: computed face and weight on titles, Figtree's own ₹ glyph, tabular prices on product, quotation and dealer pages, no horizontal overflow. The dealer cart holds no price by design.
+- [ ] Known, not caused by this batch's fonts alone: Google Fonts sometimes returns a font address Next cannot read, and `next build` / `next dev` then fails or falls back. Seen with Fraunces, Jost, Cinzel and once Figtree; one build attempt failed and the retry passed.
+- [ ] Not verified on Cloud or physical devices: real signed-in sessions, iPhone and Android rendering, and every converted heading screen by screen (complaints, operations and onboarding screens were checked in code only).

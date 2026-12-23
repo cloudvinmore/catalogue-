@@ -16,7 +16,7 @@ export function DailyPulseStrip({ pulse }: { pulse: DailyPulseData }) {
   return (
     <section aria-labelledby="pulse-h" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="pulse-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
+        <h2 id="pulse-h" className="text-lg font-bold tracking-[-0.02em] text-ink">
           Daily overview
         </h2>
         <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">

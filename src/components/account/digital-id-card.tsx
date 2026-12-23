@@ -75,7 +75,7 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
           {entity.masthead}
           <span aria-hidden className="size-1 rounded-full bg-gold" />
         </span>
-        <span translate="no" className="mt-1 line-clamp-2 font-display text-lg leading-[1.15] font-bold text-ink sm:text-[21px]">
+        <span translate="no" className="mt-1 line-clamp-2 text-lg leading-[1.15] font-bold text-ink sm:text-[21px]">
           {fullName}
         </span>
         <span className="mt-0.5 truncate text-[13px] font-medium text-ink-2">{subtitle}</span>

@@ -26,7 +26,7 @@ export function AgreementBody({
     <article className="text-ink print:text-[10pt]">
       <header className="pt-6 print:pt-0">
         <p className="micro text-muted">INDFURN · Legal &amp; compliance</p>
-        <Title className="mt-3 font-display text-[30px] leading-[1.15] font-semibold text-balance sm:text-[40px] print:mt-1.5 print:text-[20pt]">{title}</Title>
+        <Title className="mt-3 font-display text-[28px] leading-[1.1] text-balance sm:text-[40px] print:mt-1.5 print:text-[20pt]">{title}</Title>
         <dl className="mt-6 border-y border-line-strong print:mt-3">
           {control.map(([label, value]) => (
             <div key={label} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 border-t border-line py-2.5 first:border-t-0 sm:grid-cols-[12rem_minmax(0,1fr)] print:py-0.5">
@@ -53,7 +53,7 @@ export function AgreementBody({
           <PartTitle
             id={`${idPrefix}${part.id}`}
             tabIndex={-1}
-            className="scroll-mt-24 font-display text-[26px] leading-tight font-semibold text-balance focus:outline-none print:break-inside-avoid print:break-after-avoid print:text-[14pt]"
+            className="scroll-mt-24 font-display text-[26px] leading-[1.1] text-balance focus:outline-none print:break-inside-avoid print:break-after-avoid print:font-sans print:text-[14pt] print:font-bold"
           >
             <span className="micro mb-2 block font-sans text-muted print:mb-0.5">Part {part.numeral}</span>
             {part.title}

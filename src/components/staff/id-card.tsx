@@ -48,7 +48,7 @@ export function CardPreview({ card }: { card: StaffCard }) {
         {card.photo_url ? (
           <img src={card.photo_url} alt={`Photo of ${card.full_name}`} width={102} height={128} className="h-32 w-[6.4rem] rounded-field object-cover" />
         ) : (
-          <div aria-hidden className="flex h-32 w-[6.4rem] items-center justify-center rounded-field bg-tint font-display text-3xl font-bold text-ink-2">
+          <div aria-hidden className="flex h-32 w-[6.4rem] items-center justify-center rounded-field bg-tint text-3xl font-bold text-ink-2">
             {monogram(card.full_name)}
           </div>
         )}

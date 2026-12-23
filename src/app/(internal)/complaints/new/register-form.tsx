@@ -22,7 +22,7 @@ export type FirmOption = { id: string; firm: string; code: string | null };
 type Picked = { id: string | null; name: string; thumbUrl: string | null };
 
 const card = 'flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5';
-const heading = 'font-display text-xl font-bold tracking-[-0.02em]';
+const heading = 'text-xl font-bold tracking-[-0.02em]';
 
 export function RegisterForm({ firms }: { firms: FirmOption[] }) {
   const router = useRouter();

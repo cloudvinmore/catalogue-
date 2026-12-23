@@ -214,7 +214,7 @@ export function LoginForm({ next }: { next: string }) {
       <div className="flex items-center gap-4">
         {greeting.avatarUrl ? <img src={greeting.avatarUrl} alt="" width={64} height={64} className="size-16 shrink-0 rounded-full object-cover" /> : null}
         <div className="min-w-0">
-          <p className="font-display text-[32px] leading-tight font-medium tracking-[-0.01em] break-words">Welcome, {greeting.first_name}</p>
+          <p className="font-display text-[28px] leading-[1.1] sm:text-[32px] break-words">Welcome, {greeting.first_name}</p>
           <p className="mt-1 text-sm text-muted">{[greeting.designation ?? 'INDFURN staff', greeting.department].filter(Boolean).join(', ')}</p>
         </div>
       </div>

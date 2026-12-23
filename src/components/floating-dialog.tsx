@@ -125,7 +125,7 @@ export function FloatingDialog({
         <>
           <div className={cn('flex shrink-0 items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-6 sm:pt-6', mobileFullScreen && 'max-sm:pt-[calc(1.25rem+env(safe-area-inset-top))]')}>
             <div className="min-w-0">
-              <h2 ref={titleRef} id={titleId} tabIndex={-1} className="font-display text-2xl font-bold tracking-[-0.02em] outline-none">
+              <h2 ref={titleRef} id={titleId} tabIndex={-1} className="font-display text-2xl leading-[1.1] outline-none">
                 {title}
               </h2>
               {note ? (

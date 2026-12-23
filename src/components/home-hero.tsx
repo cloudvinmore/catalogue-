@@ -72,8 +72,9 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
               translate="no"
               className={cn(
                 'leading-[0.95] break-words',
-                wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : view === 'GENERAL' ? 'face-general font-bold' : 'font-display font-semibold',
+                wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : view === 'GENERAL' ? 'face-general font-bold' : 'font-display',
                 !wordmark && (text.title ? 'text-[34px] md:text-[56px] xl:text-[72px]' : 'text-[52px] md:text-[76px] xl:text-[104px]'),
+                !wordmark && view !== 'GENERAL' && 'leading-[1.1]',
               )}
             >
               {name}
@@ -408,7 +409,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
               )}
             </span>
           ) : null}
-          <Heading id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
+          <Heading id="hero-h" translate="no" className="sr-only min-w-0 font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
             {!title && hasWordmark(view) ? <BrandWordmark brand={view} height={view === 'WESTLA' ? '17px' : '21px'} /> : name}
             {view === 'BOTH' && !title ? <span className="hidden xl:inline"> Collection</span> : null}
           </Heading>

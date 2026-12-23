@@ -159,7 +159,7 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOf
     <div className="flex flex-col gap-3.5">
       <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="quote-title">
         <div>
-          <h2 id="quote-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Quotation</h2>
+          <h2 id="quote-title" className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">Quotation</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">Prepare the final document for the customer.</p>
         </div>
         {remind ? (

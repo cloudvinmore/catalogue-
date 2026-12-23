@@ -67,7 +67,7 @@ export default async function DealerHomePage() {
             <PriceToggle hidden={viewer.hidden} />
           </div>
         ) : null}
-        <h1 className="col-span-2 min-w-0 font-display text-[30px] leading-[1.08] font-medium tracking-[-0.01em] text-balance break-words md:col-span-1 md:col-start-1 md:text-[42px]">{org.firm}</h1>
+        <h1 className="col-span-2 min-w-0 font-display text-[28px] leading-[1.1] text-balance break-words md:col-span-1 md:col-start-1 md:text-[40px]">{org.firm}</h1>
       </header>
 
       <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel={twoBrands ? `Open the ${twoBrands} catalogue` : undefined} />
@@ -115,7 +115,7 @@ export default async function DealerHomePage() {
 
       <section aria-labelledby="new-h" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="new-h" className="font-display text-2xl font-bold tracking-[-0.02em]">
+          <h2 id="new-h" className="font-display text-2xl leading-[1.1]">
             New arrivals
           </h2>
           {cards.length ? (
@@ -148,7 +148,7 @@ export default async function DealerHomePage() {
             </h2>
             {salesperson ? (
               <>
-                <p className="mt-1.5 font-display text-[28px] leading-tight font-medium break-words">{salesperson.name}</p>
+                <p className="mt-1.5 font-display text-[28px] leading-[1.1] break-words">{salesperson.name}</p>
                 <p className="text-sm text-muted">INDFURN salesperson</p>
               </>
             ) : (

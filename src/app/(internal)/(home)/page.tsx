@@ -41,7 +41,7 @@ const tools: Action[] = [
 
 const dealers: Action = { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' };
 
-const GREETING = 'font-display text-[26px] leading-[1.1] font-medium tracking-[-0.01em] text-balance break-words text-ink sm:text-[32px]';
+const GREETING = 'font-display text-[28px] leading-[1.1] text-balance break-words text-ink lg:text-[40px]';
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;

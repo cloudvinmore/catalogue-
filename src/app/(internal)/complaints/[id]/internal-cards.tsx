@@ -29,7 +29,7 @@ export function InternalCard({ title, summary, children }: { title: string; summ
   return (
     <section aria-label={title} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-xl font-bold tracking-[-0.02em]">{title}</h2>
+        <h2 className="text-xl font-bold tracking-[-0.02em]">{title}</h2>
         {INTERNAL_PILL}
       </div>
       {children}

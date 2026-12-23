@@ -70,7 +70,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       <div className="flex min-w-0 items-center gap-3">
         <Avatar name={profile.full_name} src={profile.avatarUrl} className="size-11" />
         <div className="min-w-0">
-          <h1 className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
+          <h1 className="font-display text-[28px] leading-[1.1] text-balance text-ink lg:text-[40px]">
             {greeting()}, {profile.full_name.split(/\s+/)[0]}
           </h1>
           <p className="text-xs text-muted">{profile.designation ?? (opsFunctions(profile.role, profile.department, profile.permissions)[0] === 'Driver' ? 'Driver' : 'Operations')}</p>
@@ -115,7 +115,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       {pickup ? (
       <section aria-labelledby="ops-pickup" className="hidden items-center gap-3 rounded-panel border border-line bg-surface p-4 shadow-sm sm:flex sm:gap-6 sm:p-6">
         <div className="min-w-0 flex-1">
-          <h2 id="ops-pickup" className="font-display text-xl font-semibold tracking-[-0.02em] text-balance text-ink sm:text-2xl">
+          <h2 id="ops-pickup" className="font-display text-2xl leading-[1.1] text-balance text-ink">
             {pickup.title}
           </h2>
           <p className="mt-1.5 text-sm text-pretty text-muted">

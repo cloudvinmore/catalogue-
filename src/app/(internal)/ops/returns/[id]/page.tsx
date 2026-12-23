@@ -51,7 +51,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
       </header>
 
       <section aria-labelledby="return-details" className={card}>
-        <h2 id="return-details" className="font-display text-xl font-bold tracking-[-0.02em] break-words">
+        <h2 id="return-details" className="text-xl font-bold tracking-[-0.02em] break-words">
           {row.firm}
         </h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

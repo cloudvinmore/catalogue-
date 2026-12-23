@@ -251,7 +251,7 @@ function StepCard({ step, done, id, title, note, children }: { step: string; don
           </IconSwap>
         </span>
         {done ? <span className="sr-only">Done</span> : null}
-        <h2 id={id} className="font-display text-xl font-bold tracking-[-0.02em]">
+        <h2 id={id} className="text-xl font-bold tracking-[-0.02em]">
           {title}
         </h2>
         <span className="ml-auto text-xs text-muted">{note}</span>

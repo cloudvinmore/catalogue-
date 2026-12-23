@@ -108,7 +108,7 @@ export function RegisterForm({
       }}
     >
       <div className="mb-1 flex flex-col gap-1.5 text-center">
-        <h1 className="font-display text-[32px] leading-tight font-medium text-balance">{TITLE[kind]}</h1>
+        <h1 className="font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance">{TITLE[kind]}</h1>
         {firm ? (
           <p className="text-sm text-pretty text-muted">
             Prepared for <span className="font-semibold break-words text-ink">{firm}</span>

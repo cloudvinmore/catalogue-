@@ -82,7 +82,7 @@ export function RecentlyViewed({
                 ) : (
                   <span className="flex size-full flex-col items-center justify-center gap-1.5 p-2 text-center">
                     <span className={cn('size-2 rounded-full', brandDot[i.brand])} aria-hidden />
-                    <span translate="no" className="max-w-full font-display text-base leading-tight font-medium break-words text-ink-2">
+                    <span translate="no" className="max-w-full text-base leading-tight font-medium break-words text-ink-2">
                       {formatBrandLabel(i.brand)}
                     </span>
                   </span>

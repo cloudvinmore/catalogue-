@@ -40,7 +40,7 @@ export default async function ProductsPage() {
         {owner ? <PageBackLink href="/admin" label="Admin" /> : null}
         <header className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="font-display text-[28px] leading-none font-bold tracking-[-0.02em] text-ink sm:text-4xl">Products</h1>
+            <h1 className="font-display text-[28px] leading-[1.1] text-ink md:text-[40px]">Products</h1>
             <span
               aria-label={`${rows.length} total ${rows.length === 1 ? 'product' : 'products'}`}
               className="inline-flex h-6 shrink-0 items-center rounded-full border border-line bg-tint px-2 text-xs font-semibold text-ink-2 tabular-nums"

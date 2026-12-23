@@ -422,7 +422,7 @@ export function DealersView({
                     <div className="flex shrink-0 items-baseline justify-between gap-2 border-t border-line/70 pt-2 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0 sm:text-right">
                       <span className="micro text-muted sm:hidden">Price tier</span>
                       <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0.5">
-                        <span className={cn('font-display text-base leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
+                        <span className={cn('text-base leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
                           {tier.label}
                         </span>
                         <span className="text-[11px] leading-tight text-muted">{tier.basis}</span>

@@ -44,7 +44,7 @@ export function CollapsibleCard({
 
   return (
     <section aria-label={title} className={cn('rounded-card border border-line bg-surface shadow-contact', className)}>
-      <h2 className="font-display text-xl font-bold tracking-[-0.02em]">
+      <h2 className="text-xl font-bold tracking-[-0.02em]">
         <button
           type="button"
           aria-expanded={open}

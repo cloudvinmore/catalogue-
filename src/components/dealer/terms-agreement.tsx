@@ -37,7 +37,7 @@ export function LegalConsent({
       <div className="overflow-hidden rounded-card border border-line bg-surface shadow-contact">
         <header className="px-5 pt-6 pb-4 sm:px-8 sm:pt-7">
           <p className="micro text-muted">INDFURN · Partner agreement</p>
-          <h1 ref={headingRef} tabIndex={-1} className="mt-2 font-display text-[32px] leading-[1.15] font-semibold text-balance focus:outline-none sm:text-[36px]">
+          <h1 ref={headingRef} tabIndex={-1} className="mt-2 font-display text-[28px] leading-[1.1] text-balance focus:outline-none sm:text-[36px]">
             Before you continue
           </h1>
         </header>

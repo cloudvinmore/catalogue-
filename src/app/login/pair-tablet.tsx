@@ -31,7 +31,7 @@ function PairedConfirmation({ label }: { label: string }) {
           <path className="pair-tick" d="M21.5 32.5 29 40 43 25" pathLength="1" strokeWidth="3" />
         </svg>
       </span>
-      <h1 className="mt-5 font-display text-[26px] leading-tight font-medium text-balance">Showroom tablet ready</h1>
+      <h1 className="mt-5 font-display text-[26px] leading-[1.1] text-balance">Showroom tablet ready</h1>
       <p className="mt-2 text-sm text-pretty text-ink-2 [overflow-wrap:anywhere]">
         This tablet is now “{label}”. Staff can sign in here with their own ID.
       </p>
@@ -68,7 +68,7 @@ export function PairTablet() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <div>
-        <h1 className="font-display text-[26px] leading-tight font-medium">Set up as showroom tablet</h1>
+        <h1 className="font-display text-[26px] leading-[1.1]">Set up as showroom tablet</h1>
         <p className="mt-1 text-sm text-muted">Enter the tablet code issued by the owner. It is valid once, for 10 minutes.</p>
       </div>
       <div className="flex flex-col gap-1.5">

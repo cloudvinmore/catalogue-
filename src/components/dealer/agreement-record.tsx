@@ -13,7 +13,7 @@ export function AgreementRecord({ firm, partnerId, acceptedAt, from }: { firm: s
   ];
   return (
     <section aria-labelledby="agreement-h" className="overflow-hidden rounded-card border border-line bg-surface shadow-contact">
-      <h2 id="agreement-h" className="px-5 pt-5 font-display text-[22px] leading-tight font-semibold text-balance">
+      <h2 id="agreement-h" className="px-5 pt-5 text-[22px] leading-tight font-semibold text-balance">
         Executed Electronic Agreement Record
       </h2>
       <dl className="mt-3 divide-y divide-line border-y border-line bg-paper/60 px-5">

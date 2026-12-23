@@ -78,7 +78,7 @@ export function PickupQr({ token, tokenNo }: { token: string; tokenNo: string })
 
   return (
     <section aria-labelledby="cmp-pickup" className="flex flex-col items-center gap-4 rounded-card border border-line bg-surface p-5 text-center shadow-contact">
-      <h2 id="cmp-pickup" className="font-display text-xl font-bold tracking-[-0.02em]">
+      <h2 id="cmp-pickup" className="text-xl font-bold tracking-[-0.02em]">
         Return pickup
       </h2>
       <StatusPill status="APPROVED">Ready for pickup</StatusPill>

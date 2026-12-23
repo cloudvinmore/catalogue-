@@ -26,7 +26,7 @@ export async function AssignedPickups() {
                 <p className="text-xs font-semibold text-muted tabular-nums" translate="no">
                   <TicketNo no={p.token_no} />
                 </p>
-                <p className="mt-1 font-display text-[22px] leading-tight font-semibold break-words text-ink">{p.firm_name}</p>
+                <p className="mt-1 text-[22px] leading-tight font-semibold break-words text-ink">{p.firm_name}</p>
                 {place ? (
                   <p className="mt-1.5 flex items-start gap-1.5 text-sm text-pretty text-ink-2">
                     <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />

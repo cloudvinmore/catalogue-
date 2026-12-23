@@ -33,7 +33,7 @@ export function ResolutionCard({
   return (
     <section aria-labelledby="cmp-resolution" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="cmp-resolution" className="font-display text-xl font-bold tracking-[-0.02em]">
+        <h2 id="cmp-resolution" className="text-xl font-bold tracking-[-0.02em]">
           Resolution
         </h2>
         <StatusPill status={rejected ? 'REJECTED' : 'APPROVED'} className="px-3 py-1.5 text-[13px]">

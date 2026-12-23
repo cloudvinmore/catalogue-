@@ -235,7 +235,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
                 ] as const
               ).map(([label, n]) => (
                 <div key={label} className="min-w-0">
-                  <dd className="font-display text-2xl leading-none font-semibold tabular-nums">{n ?? '–'}</dd>
+                  <dd className="text-2xl leading-none font-semibold tabular-nums">{n ?? '–'}</dd>
                   <dt className="mt-1 text-xs text-muted">{label}</dt>
                 </div>
               ))}

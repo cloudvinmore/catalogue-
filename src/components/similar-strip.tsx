@@ -2,7 +2,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 const ROW = '-mx-4 flex gap-4 overflow-x-auto px-4 pt-2 pb-3 md:-mx-8 md:px-8 lg:-mx-2 lg:px-2';
 const ITEM = 'flex w-[62%] max-w-64 shrink-0 snap-start sm:w-[38%] lg:w-[22.5%]';
-const HEADING = 'font-display text-2xl font-bold tracking-[-0.03em] text-balance text-ink';
+const HEADING = 'font-display text-2xl leading-[1.1] text-balance text-ink';
 
 /** The swipe strip at the foot of a product page, shared by the staff and dealer screens. The cards are the caller's own. */
 export function SimilarStrip({ items }: { items: { id: string; card: React.ReactNode }[] }) {

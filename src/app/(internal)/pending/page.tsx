@@ -79,7 +79,7 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
       ) : null}
       <section aria-labelledby="queue-h" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="queue-h" className="flex items-center gap-2 font-display text-xl font-bold tracking-[-0.02em] text-ink">
+          <h2 id="queue-h" className="flex items-center gap-2 text-xl font-bold tracking-[-0.02em] text-ink">
             {TAB[tab].heading}
             <CountBadge n={TAB[tab].count(counts)} className="font-sans" />
           </h2>

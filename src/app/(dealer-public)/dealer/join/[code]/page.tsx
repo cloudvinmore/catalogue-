@@ -17,7 +17,7 @@ const EYEBROW = 'Private partner invitation';
 function Notice({ title, children, signIn = true }: { title: string; children: React.ReactNode; signIn?: boolean }) {
   return (
     <div className="flex flex-col gap-4 text-center">
-      <h1 className="font-display text-[32px] leading-tight font-medium text-balance">{title}</h1>
+      <h1 className="font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance">{title}</h1>
       <p className="text-sm text-pretty text-ink-2">{children}</p>
       {signIn ? (
         <Link href="/dealer/login" className={buttonVariants({ variant: 'outline', size: 'lg' })}>

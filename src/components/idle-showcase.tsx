@@ -378,7 +378,7 @@ function SlideLayer({
         <div className="flex max-w-xl flex-col gap-2.5 sm:gap-4 landscape:gap-5 2xl:gap-6">
           <BrandLine slide={slide} />
 
-          <h2 className="font-display line-clamp-3 text-[clamp(1.85rem,4.5vw,4.25rem)] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink">
+          <h2 className="font-display line-clamp-3 text-[clamp(1.85rem,4.5vw,4.25rem)] leading-[1.1] text-balance text-ink">
             {slide.name}
           </h2>
 
@@ -426,7 +426,7 @@ function SlideLayer({
   );
 }
 
-/** VESLA and Wonderwud in their official wordmarks; General in the display serif. */
+/** VESLA and Wonderwud in their official wordmarks; General in type: the display face when large, the UI face in the small brand line. */
 function BrandMark({ brand, className, large = false }: { brand: ShowcaseSlide['brand']; className?: string; large?: boolean }) {
   const name = BRAND_DISPLAY[brand].name;
   if (hasWordmark(brand)) {
@@ -434,7 +434,7 @@ function BrandMark({ brand, className, large = false }: { brand: ShowcaseSlide['
     return <BrandWordmark brand={brand} align={large ? 'center' : 'left'} className={cn('text-ink', h)} />;
   }
   return (
-    <span translate="no" className={cn('font-display text-lg font-medium text-ink', className)}>
+    <span translate="no" className={cn(large ? 'font-display' : 'text-lg font-semibold', 'text-ink', className)}>
       {name}
     </span>
   );
@@ -470,7 +470,7 @@ function Ambient({ view }: { view: BrandView }) {
             INDFURN
           </span>
         )}
-        {tagline ? <p className="font-display text-lg text-ink-2 italic sm:text-xl">{tagline}</p> : null}
+        {tagline ? <p className="text-lg text-ink-2 sm:text-xl">{tagline}</p> : null}
         <span className="mt-1 inline-flex h-11 items-center rounded-full border border-line bg-surface px-5 text-sm font-medium text-ink shadow-contact">
           Tap anywhere to explore
         </span>

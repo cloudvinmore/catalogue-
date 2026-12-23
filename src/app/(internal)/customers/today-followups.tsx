@@ -59,7 +59,7 @@ export function TodayFollowupsCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CalendarCheck2 className="icon-strong size-5 shrink-0 text-primary" aria-hidden />
-          <h2 id="followups-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
+          <h2 id="followups-h" className="text-lg font-bold tracking-[-0.02em] text-ink">
             Today&apos;s follow-ups
           </h2>
           {items.length > 0 ? <CountBadge n={items.length} className="h-6 min-w-6 px-2 text-xs" /> : null}

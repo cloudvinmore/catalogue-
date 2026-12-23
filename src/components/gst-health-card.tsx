@@ -56,7 +56,7 @@ export function GstHealthCard({
     <section aria-label="GST health" className={cn('rounded-card border border-line bg-surface p-5 sm:p-6', className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="font-display text-[22px] leading-snug font-medium tracking-[-0.01em] text-ink break-words">{profile.legalName ?? 'GST registration'}</h3>
+          <h3 className="text-[22px] leading-snug font-semibold tracking-[-0.01em] text-ink break-words">{profile.legalName ?? 'GST registration'}</h3>
           {profile.tradeName && profile.tradeName !== profile.legalName ? <p className="mt-0.5 text-sm text-muted break-words">Trade name: {profile.tradeName}</p> : null}
         </div>
         <HealthBadge status={profile.health} />

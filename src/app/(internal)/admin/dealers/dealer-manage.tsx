@@ -66,7 +66,7 @@ export function DealerLogoBadge({
     <span
       className={cn(
         'relative flex shrink-0 items-center justify-center overflow-hidden rounded-field border',
-        showImage ? 'border-line bg-surface' : 'border-line-strong/45 bg-tint/80 font-display font-bold tracking-[-0.02em] text-ink-2',
+        showImage ? 'border-line bg-surface' : 'border-line-strong/45 bg-tint/80 font-bold tracking-[-0.02em] text-ink-2',
         dims,
         className,
       )}
@@ -209,7 +209,7 @@ export function DealerManageDialog({
             <span className="micro text-muted">Price tier</span>
             {live ? (
               <>
-                <span className={cn('mt-0.5 font-display text-lg leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
+                <span className={cn('mt-0.5 text-lg leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
                   {tier.label}
                 </span>
                 <span className="mt-0.5 text-xs text-muted">{tier.basis}</span>

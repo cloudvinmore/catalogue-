@@ -75,7 +75,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
       <DoorCard>
         <div role="status" className="flex flex-col items-center gap-4 text-center">
           <SealCheck />
-          <h1 ref={heading} tabIndex={-1} className="font-display text-[32px] leading-tight font-medium text-balance focus:outline-none">
+          <h1 ref={heading} tabIndex={-1} className="font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance focus:outline-none">
             Account activated
           </h1>
           <p className="text-sm text-muted">Opening your catalogue…</p>
@@ -116,7 +116,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
             {/* Password managers file the new password under this name. */}
             <input type="text" name="username" autoComplete="username" value={code} readOnly hidden />
             <div className="flex flex-col items-center gap-2.5 text-center">
-              <h1 ref={heading} tabIndex={-1} className="font-display text-[32px] leading-tight font-medium text-balance focus:outline-none">
+              <h1 ref={heading} tabIndex={-1} className="font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance focus:outline-none">
                 Secure your account
               </h1>
               <p className="rounded-full border border-line bg-tint/60 px-4 py-1.5 text-sm text-muted">

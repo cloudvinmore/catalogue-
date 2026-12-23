@@ -55,7 +55,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
       <MarkRead entityId={c.id} />
       <header className="reveal">
         <PageBackLink href="/dealer/complaints" label="Complaints" />
-        <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
+        <h1 className="page-title figures-title break-words" translate="no">
           <TicketNo no={c.token_no} />
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -72,7 +72,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
 
       {c.credit_note_ref ? (
         <section aria-labelledby="cmp-credit" className="rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
-          <h2 id="cmp-credit" className="font-display text-xl font-bold tracking-[-0.02em]">
+          <h2 id="cmp-credit" className="text-xl font-bold tracking-[-0.02em]">
             {c.status === 'CLOSED' ? 'Credit note issued · Closed' : 'Credit note issued'}
           </h2>
           <p className="mt-1.5 text-sm text-ink-2">
@@ -89,7 +89,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
       {c.picked_up_at ? (
         <section aria-labelledby="cmp-picked" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="cmp-picked" className="font-display text-xl font-bold tracking-[-0.02em]">
+            <h2 id="cmp-picked" className="text-xl font-bold tracking-[-0.02em]">
               Return pickup
             </h2>
             <StatusPill status="PICKED_UP" className="px-3 py-1.5 text-[13px]">

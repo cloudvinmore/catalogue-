@@ -32,7 +32,7 @@ function Mark({ firm, src, className }: { firm: string; src: string | null; clas
       {src ? (
         <img src={src} alt="" loading="lazy" className="size-full object-contain p-3" />
       ) : (
-        <span aria-hidden className="font-display text-3xl font-bold text-muted">
+        <span aria-hidden className="text-3xl font-bold text-muted">
           {monogram(firm)}
         </span>
       )}

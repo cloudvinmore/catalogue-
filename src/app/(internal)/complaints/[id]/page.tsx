@@ -51,7 +51,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
       <MarkRead entityId={c.id} />
       <header className="reveal">
         <PageBackLink href="/complaints" label="Complaints" />
-        <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
+        <h1 className="page-title figures-title break-words" translate="no">
           <TicketNo no={c.token_no} />
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -167,7 +167,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
 
       {c.status === 'INSPECTED' ? (
         <section aria-labelledby="cmp-decide" className="flex flex-col gap-4 rounded-card border border-line-strong bg-surface p-4 shadow-lift sm:p-5">
-          <h2 id="cmp-decide" className="font-display text-xl font-bold tracking-[-0.02em]">
+          <h2 id="cmp-decide" className="text-xl font-bold tracking-[-0.02em]">
             Approval
           </h2>
           {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Awaiting management approval.</p>}

@@ -81,7 +81,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
       ) : null}
 
       <section aria-labelledby="task-dealer" className={card}>
-        <h2 id="task-dealer" className="font-display text-xl font-bold tracking-[-0.02em] break-words">
+        <h2 id="task-dealer" className="text-xl font-bold tracking-[-0.02em] break-words">
           {t.firm}
         </h2>
         {place ? <p className="mt-1 text-sm break-words text-ink-2">{place}</p> : null}
@@ -93,7 +93,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
       </section>
 
       <section aria-labelledby="task-details" className={card}>
-        <h2 id="task-details" className="font-display text-xl font-bold tracking-[-0.02em]">
+        <h2 id="task-details" className="text-xl font-bold tracking-[-0.02em]">
           Details
         </h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

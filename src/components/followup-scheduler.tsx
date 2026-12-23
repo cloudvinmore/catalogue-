@@ -150,7 +150,7 @@ export function CustomerFollowupsPanel({
   return (
     <section id="followups" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
       <div>
-        <h2 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em] text-ink">Follow-ups</h2>
+        <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink">Follow-ups</h2>
         <p className="mt-1 text-xs text-muted">Reminders appear on Home on the due date.</p>
       </div>
 

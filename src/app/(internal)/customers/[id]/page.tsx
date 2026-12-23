@@ -153,7 +153,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
       {drafts.length ? (
         <section className="overflow-hidden rounded-card border border-line bg-surface">
-          <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Quotations</h2>
+          <h2 className="border-b border-line px-5 py-4 text-[22px] leading-tight font-semibold tracking-[-0.01em] sm:px-6">Quotations</h2>
           <ul className="divide-y divide-line text-sm">
             {drafts.map((d) => (
               <li key={d.id}>
@@ -175,7 +175,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : null}
 
       <section className="overflow-hidden rounded-card border border-line bg-surface">
-        <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Visits</h2>
+        <h2 className="border-b border-line px-5 py-4 text-[22px] leading-tight font-semibold tracking-[-0.01em] sm:px-6">Visits</h2>
         {visits.length ? null : <p className="px-5 py-4 text-sm text-muted sm:px-6">No visits yet.</p>}
         <ol className="divide-y divide-line">
           {visits.map((v) => (
@@ -221,7 +221,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
       <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Contact</h2>
+          <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">Contact</h2>
           <EditCustomer
             customerId={c.id}
             takesGstin={c.segment === 'B2B_REGISTERED' || c.segment === 'ARCHITECT_DESIGNER'}
@@ -282,7 +282,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
       {cardFront || cardBack ? (
         <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
-          <h2 className="mb-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Visiting card</h2>
+          <h2 className="mb-4 text-[22px] leading-tight font-semibold tracking-[-0.01em]">Visiting card</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[
               { label: 'Front', url: cardFront },

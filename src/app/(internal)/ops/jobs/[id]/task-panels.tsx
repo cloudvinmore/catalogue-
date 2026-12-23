@@ -9,7 +9,7 @@ import { runSafeAction } from '@/lib/net-action';
 import { assignPickup, completeTask } from '../../actions';
 
 const card = 'flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5';
-const heading = 'font-display text-xl font-bold tracking-[-0.02em]';
+const heading = 'text-xl font-bold tracking-[-0.02em]';
 
 function Err({ text }: { text: string | null }) {
   return text ? (

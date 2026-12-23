@@ -88,7 +88,7 @@ export function OnboardingStatus({
     <div className="flex flex-col gap-5 text-center">
       {seal}
       <div className="door-in flex flex-col gap-2" style={later(seal ? 320 : 0)}>
-        <h1 ref={headingRef} tabIndex={-1} className="font-display text-[32px] leading-tight font-medium text-balance focus:outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance focus:outline-none">
           {title}
         </h1>
         <p className="text-sm text-pretty text-ink-2">{note}</p>

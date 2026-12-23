@@ -381,7 +381,7 @@ function Face({ person }: { person: EmployeeRow }) {
   return person.avatarUrl ? (
     <img src={person.avatarUrl} alt="" width={48} height={48} loading="lazy" className="size-12 shrink-0 rounded-full object-cover" />
   ) : (
-    <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-tint font-display text-base font-bold text-ink-2">
+    <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-tint text-base font-bold text-ink-2">
       {monogram(person.full_name)}
     </span>
   );

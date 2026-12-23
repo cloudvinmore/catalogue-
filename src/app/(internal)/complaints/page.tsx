@@ -47,7 +47,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
                 active ? 'border-primary bg-primary text-on-primary shadow-lift' : 'border-line bg-surface hover:border-line-strong',
               )}
             >
-              <span className="font-display text-[28px] leading-none font-semibold lining-nums tabular-nums">{rows.filter((r) => matchesFilter(b, r.status)).length}</span>
+              <span className="text-[28px] leading-none font-semibold tabular-nums">{rows.filter((r) => matchesFilter(b, r.status)).length}</span>
               <span className={cn('text-[11px] leading-tight font-semibold break-words min-[375px]:text-xs', !active && 'text-ink-2')}>{b.label}</span>
             </Link>
           );

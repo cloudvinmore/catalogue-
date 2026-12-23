@@ -92,7 +92,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <section aria-label={`No quotations for ${activeName}`} className="overflow-hidden rounded-panel border border-line bg-surface">
           <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
             <ClipboardList className="size-6 text-muted" aria-hidden />
-            <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No drafts or quotations for {activeName} yet</p>
+            <p className="font-display text-2xl leading-[1.1] text-ink">No drafts or quotations for {activeName} yet</p>
             <p className="max-w-md text-sm text-muted">
               Open the catalogue to add products for {activeName}.
             </p>
@@ -139,7 +139,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             isolated && activeCustomer ? (
               <div className="flex flex-col items-center gap-3 rounded-panel border border-line bg-surface px-6 py-12 text-center">
                 <ClipboardList className="size-6 text-muted" aria-hidden />
-                <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No matching quotations for {activeName}</p>
+                <p className="font-display text-2xl leading-[1.1] text-ink">No matching quotations for {activeName}</p>
                 <p className="max-w-md text-sm text-muted">Clear the filters above, or add a product from the catalogue to start a draft.</p>
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
                   <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>

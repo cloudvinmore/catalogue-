@@ -324,7 +324,7 @@ function Framer({
             className={cn('flex items-center justify-between border-t border-line bg-surface', guides && 'outline-2 outline-dashed -outline-offset-4 outline-primary')}
             style={{ height: u(barPx), paddingLeft: u(desktop ? 28 : 24), paddingRight: u(desktop ? 28 : 12) }}
           >
-            <span translate="no" className="truncate font-display font-semibold text-ink" style={{ fontSize: u(22) }}>
+            <span translate="no" className="truncate font-semibold text-ink" style={{ fontSize: u(22) }}>
               {desktop && name === 'INDFURN' ? 'INDFURN Collection' : name}
             </span>
             {desktop && total > 1 ? (

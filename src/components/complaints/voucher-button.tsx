@@ -67,7 +67,7 @@ export function VoucherButton({ complaintId, tokenNo, quiet = false }: { complai
   return (
     <form onSubmit={print} noValidate aria-label="Handover voucher" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div>
-        <h2 className="font-display text-xl font-bold tracking-[-0.02em]">Handover voucher</h2>
+        <h2 className="text-xl font-bold tracking-[-0.02em]">Handover voucher</h2>
         <p className="mt-1 text-sm text-pretty text-muted">One page for the dealer to sign and seal. No prices on it.</p>
       </div>
       <Field label="Quantity" className="max-w-32">

@@ -1,14 +1,14 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { Bodoni_Moda, Cinzel, Cormorant_Garamond, Fraunces, Jost, Plus_Jakarta_Sans } from 'next/font/google';
+import { Bodoni_Moda, Cinzel, Figtree, Fraunces, Jost, Marcellus } from 'next/font/google';
 import { MotionProvider } from '@/components/motion/motion-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import './globals.css';
 
-/** Geometric sans-serif for UI: labels, forms, tables and every price (tabular figures). Variable font across weights 400–700. */
-const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' });
-/** Display serif for page titles, hero headlines and brand names (`--font-display`). Self-hosted by next/font. */
-const serif = Cormorant_Garamond({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-cormorant', display: 'swap' });
+/** UI sans: labels, forms, tables, every price and every figure (₹ and tabular figures). */
+const sans = Figtree({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-figtree', display: 'swap' });
+/** Display face for titles of 24px and above (`--font-display`). One weight only and no ₹: never for prices, numbers or small labels. */
+const display = Marcellus({ subsets: ['latin'], weight: '400', variable: '--font-marcellus', display: 'swap' });
 /** The INDFURN wordmark and nothing else (`.font-wordmark` in globals.css). Roman inscriptional capitals, self-hosted. */
 const wordmark = Cinzel({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-wordmark', display: 'swap' });
 /**
@@ -16,7 +16,7 @@ const wordmark = Cinzel({ subsets: ['latin'], weight: ['600', '700'], variable: 
  * VESLA (Vividly Modern) = Jost, a geometric architectural sans, set as `--font-display` inside `[data-brand-theme='vesla']`;
  * Wonderwud (natural character) = Fraunces, a soft warm serif, set the same way inside `[data-brand-theme='wonderwud']`;
  * General = Bodoni Moda, a sculptural high-contrast serif, used through `.face-general` (General has no theme of its own).
- * All brands, Home greetings and every other screen keep Cormorant Garamond (`--font-display`).
+ * All brands, Home greetings and every other screen use Marcellus (`--font-display`).
  */
 const faceVesla = Jost({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-jost', display: 'swap', preload: false });
 const faceWonderwud = Fraunces({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-fraunces', display: 'swap', preload: false });
@@ -63,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const publicCard = await isPublicCard();
   const nonce = (await headers()).get('x-nonce') ?? undefined; // set by the middleware's Content-Security-Policy
   return (
-    <html lang="en-IN" className={`${sans.variable} ${serif.variable} ${wordmark.variable} ${faceVesla.variable} ${faceWonderwud.variable} ${faceGeneral.variable}`} suppressHydrationWarning>
+    <html lang="en-IN" className={`${sans.variable} ${display.variable} ${wordmark.variable} ${faceVesla.variable} ${faceWonderwud.variable} ${faceGeneral.variable}`} suppressHydrationWarning>
       <head>
         {publicCard ? null : <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />}
       </head>

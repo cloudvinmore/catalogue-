@@ -39,7 +39,7 @@ export function EmptyState({
           {icon}
         </span>
       ) : null}
-      <p className={cn('max-w-md font-display font-semibold tracking-[-0.02em] text-balance text-ink', compact ? 'text-[15px]' : 'text-xl')}>{title}</p>
+      <p className={cn('max-w-md font-semibold tracking-[-0.02em] text-balance text-ink', compact ? 'text-[15px]' : 'text-xl')}>{title}</p>
       {children ? <div className={cn('max-w-md text-pretty text-muted', compact ? 'text-[13px]' : 'text-sm')}>{children}</div> : null}
       {actions ? <div className={cn('flex flex-wrap items-center justify-center gap-2', compact ? 'mt-1' : 'mt-2')}>{actions}</div> : null}
     </Tag>

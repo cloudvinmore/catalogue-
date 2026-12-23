@@ -29,7 +29,7 @@ export function CreditNoteForm({ complaintId }: { complaintId: string }) {
 
   return (
     <form onSubmit={save} noValidate aria-labelledby="credit-note" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
-      <h2 id="credit-note" className="font-display text-xl font-bold tracking-[-0.02em]">
+      <h2 id="credit-note" className="text-xl font-bold tracking-[-0.02em]">
         Credit note
       </h2>
       <Field label="Credit note number" hint="The number only, no amount. The dealer sees it on their complaint.">

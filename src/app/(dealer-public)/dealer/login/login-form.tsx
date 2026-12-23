@@ -25,7 +25,7 @@ type View =
   | { at: 'register'; code: string; kind: InviteKind; firm: string; name: string };
 
 const quiet = 'inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-ink-2 underline-offset-4 hover:text-ink hover:underline';
-const title = 'text-center font-display text-[32px] leading-tight font-medium text-balance';
+const title = 'text-center font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance';
 
 /**
  * Partner ID first, then the password (or, on the registered phone, the activation screen). "Have an invitation code?" is for the

@@ -37,7 +37,7 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
   return (
     <form onSubmit={save} noValidate aria-labelledby={`triage-${mode}`} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div>
-        <h2 id={`triage-${mode}`} className="font-display text-xl font-bold tracking-[-0.02em]">
+        <h2 id={`triage-${mode}`} className="text-xl font-bold tracking-[-0.02em]">
           {confirm ? 'Confirm outcome' : 'Check in return'}
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted">

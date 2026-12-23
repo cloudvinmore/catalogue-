@@ -58,7 +58,7 @@ export function ErrorPanel({ error, reset, homeHref }: { error: Error & { digest
         <Icon className="size-6" />
       </span>
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-2xl font-bold tracking-[-0.03em] text-balance text-ink">{title}</h1>
+        <h1 className="font-display text-2xl leading-[1.1] text-balance text-ink">{title}</h1>
         <p className="text-sm text-pretty text-muted">{body}</p>
         {error.digest ? <p className="text-xs text-muted tabular-nums">Reference: {error.digest}</p> : null}
       </div>

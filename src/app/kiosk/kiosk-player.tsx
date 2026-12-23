@@ -431,7 +431,7 @@ export function KioskPlayer({
         <span translate="no" className="font-wordmark pl-[0.2em] text-base text-muted sm:text-lg">
           INDFURN
         </span>
-        <p className="font-display text-3xl leading-tight font-medium text-balance text-ink sm:text-4xl">
+        <p className="font-display text-3xl leading-[1.1] text-balance text-ink sm:text-4xl">
           No products match these filters.
         </p>
         {problem ? (
@@ -815,7 +815,7 @@ function KioskSlideView({
             ) : null}
           </div>
 
-          <h2 className="font-display line-clamp-3 text-[clamp(1.85rem,4.5vw,4.25rem)] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink">
+          <h2 className="font-display line-clamp-3 text-[clamp(1.85rem,4.5vw,4.25rem)] leading-[1.1] text-balance text-ink">
             {slide.name}
           </h2>
 

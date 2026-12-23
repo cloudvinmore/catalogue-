@@ -70,7 +70,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <header className="flex flex-col gap-2.5">
         <PageBackLink href="/orders" label="Quotations" className="mb-0" />
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="page-title tabular-nums">{title}</h1>
+          <h1 className="page-title figures-title">{title}</h1>
           {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
@@ -111,7 +111,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               {steps.hasPdf && order.docNumber ? (
                 <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label="Document">
                   <div>
-                    <h2 className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
+                    <h2 className="text-[22px] leading-tight font-bold tracking-[-0.02em]">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
                     <p className="mt-1 text-sm text-muted tabular-nums">
                       {order.docNumber}
                       {kind === 'QUOTATION' ? ', subject to stock availability' : ', issued earlier and read-only'}
@@ -175,7 +175,7 @@ function Summary({ order }: { order: OrderView }) {
   const showAdvance = order.advance.paid > 0;
   return (
     <section className="rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="summary-title">
-      <h2 id="summary-title" className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
+      <h2 id="summary-title" className="text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Summary
       </h2>
       <p className="mt-1 mb-4 text-xs text-muted tabular-nums">
@@ -227,7 +227,7 @@ function CustomerCard({ order }: { order: OrderView }) {
   const c = order.customer;
   return (
     <section className="rounded-card border border-line bg-surface p-5 text-sm sm:p-6" aria-labelledby="cust-title">
-      <h2 id="cust-title" className="mb-3 font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
+      <h2 id="cust-title" className="mb-3 text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Customer
       </h2>
       <p className="font-semibold text-ink">{c.business || c.name}</p>

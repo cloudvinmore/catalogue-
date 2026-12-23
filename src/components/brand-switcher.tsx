@@ -51,10 +51,10 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
               {hasWordmark(v.view) ? (
                 <BrandWordmark brand={v.view} height={v.view === 'WESTLA' ? '11px' : '13px'} />
               ) : v.view === 'GENERAL' ? (
-                // General: its own display face. All brands: the Cormorant title face of "Catalogue". Sized up, both faces run small at 13px.
+                // General: its own display face, sized up because it runs small at 13px. All brands: the UI face, like the pill around it.
                 <span className="face-general text-[15px] leading-none font-bold md:text-base">{v.label}</span>
               ) : (
-                <span className="font-display text-base leading-none font-semibold md:text-[17px]">{v.label}</span>
+                <span className="leading-none">{v.label}</span>
               )}
             </Link>
           );

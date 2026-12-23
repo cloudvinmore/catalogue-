@@ -45,7 +45,7 @@ export function EditableLines({ orderId, items, gstInclusive }: { orderId: strin
   if (items.length === 0) {
     return (
       <div className="rounded-panel border border-line bg-surface px-6 py-12 text-center">
-        <p className="font-display text-[24px] leading-tight font-medium">No products added</p>
+        <p className="font-display text-[24px] leading-[1.1]">No products added</p>
         <p className="mt-2 text-sm text-muted">Select Add to quotation on any product.</p>
       </div>
     );

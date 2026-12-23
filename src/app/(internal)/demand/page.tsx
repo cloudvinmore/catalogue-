@@ -46,7 +46,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
       ) : (
         <>
           <section aria-labelledby="top-h" className="flex min-w-0 flex-col gap-3">
-            <h2 id="top-h" className="font-display text-2xl font-bold tracking-[-0.02em]">
+            <h2 id="top-h" className="font-display text-2xl leading-[1.1]">
               Most saved
             </h2>
             <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-3 pointer-coarse:no-scrollbar md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
@@ -72,7 +72,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
           </section>
 
           <section aria-labelledby="recent-h" className="flex min-w-0 flex-col gap-3">
-            <h2 id="recent-h" className="font-display text-2xl font-bold tracking-[-0.02em]">
+            <h2 id="recent-h" className="font-display text-2xl leading-[1.1]">
               Recently saved
             </h2>
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">

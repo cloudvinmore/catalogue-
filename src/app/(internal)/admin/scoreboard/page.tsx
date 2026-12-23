@@ -142,7 +142,7 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="leaders-h" className="flex flex-col gap-3">
-          <h2 id="leaders-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
+          <h2 id="leaders-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
             Sales team ranking
           </h2>
           {board.leaderboard.length ? (
@@ -176,7 +176,7 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
         </section>
 
         <section aria-labelledby="models-h" className="flex flex-col gap-3">
-          <h2 id="models-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
+          <h2 id="models-h" className="text-xl font-bold tracking-[-0.02em] text-ink">
             Top Viewed &amp; Quoted Models
           </h2>
           {board.topProducts.length ? (

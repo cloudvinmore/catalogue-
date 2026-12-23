@@ -21,7 +21,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
         </span>
         <div className="min-w-0 flex-1">
           <p className="micro text-muted">Returning customer, matched by {match.matchedBy === 'gstin' ? 'GSTIN' : 'mobile number'}</p>
-          <h2 className="mt-1 font-display text-[26px] leading-tight font-medium tracking-[-0.01em] text-ink break-words">{match.business_name || match.full_name}</h2>
+          <h2 className="mt-1 font-display text-[26px] leading-[1.1] text-ink break-words">{match.business_name || match.full_name}</h2>
           {match.business_name ? (
             <p className="mt-0.5 text-sm text-muted tabular-nums">
               {match.full_name}, {match.mobile_number}

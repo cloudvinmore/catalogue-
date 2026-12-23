@@ -138,7 +138,7 @@ export function CompareView({
                       )}
                     </Link>
                     <div>
-                      <Link href={`/products/${p.id}`} className="line-clamp-2 font-display text-base leading-snug font-bold text-ink hover:text-primary hover:underline">
+                      <Link href={`/products/${p.id}`} className="line-clamp-2 text-base leading-snug font-bold text-ink hover:text-primary hover:underline">
                         {p.name}
                       </Link>
                       <p className="mt-1 text-xs text-muted tabular-nums" translate="no">

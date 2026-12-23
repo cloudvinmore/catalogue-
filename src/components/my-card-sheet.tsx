@@ -46,7 +46,7 @@ export function MyCardSheet({ fullName, detail, avatarUrl, link, onClose }: { fu
           <div className="flex flex-col items-center gap-3">
             <Avatar name={fullName} src={avatarUrl} className="size-20 text-base ring-on-scrim/25" />
             <div>
-              <h2 className="font-display text-[32px] leading-tight font-semibold text-balance break-words">{fullName}</h2>
+              <h2 className="font-display text-[28px] leading-[1.1] sm:text-[32px] text-balance break-words">{fullName}</h2>
               {detail ? <p className="mt-1 text-sm text-on-scrim/70">{detail}</p> : null}
             </div>
           </div>

@@ -35,7 +35,7 @@ export function PartnerPassCard({ firm, dealerCode, personName, isStaff, photoUr
         ) : logoUrl ? (
           <img src={logoUrl} alt={`${firm} logo`} draggable={false} className="size-full object-contain p-1.5" />
         ) : (
-          <span aria-hidden className="font-display text-xl font-semibold text-muted sm:text-2xl">
+          <span aria-hidden className="text-xl font-semibold text-muted sm:text-2xl">
             {monogram(firm)}
           </span>
         )}
@@ -46,7 +46,7 @@ export function PartnerPassCard({ firm, dealerCode, personName, isStaff, photoUr
           INDFURN PARTNER
           <span aria-hidden className="size-1 rounded-full bg-gold" />
         </p>
-        <h2 translate="no" className="mt-1 line-clamp-2 font-display text-lg leading-[1.15] font-bold text-ink sm:text-[21px]">
+        <h2 translate="no" className="mt-1 line-clamp-2 text-lg leading-[1.15] font-bold text-ink sm:text-[21px]">
           {firm}
         </h2>
         <p className="mt-0.5 truncate text-[13px] font-medium text-ink-2">{isStaff ? `${personName} · Team` : personName}</p>

@@ -55,7 +55,7 @@ export function ComplaintDetails({
   }
   return (
     <section aria-labelledby="cmp-details" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
-      <h2 id="cmp-details" className="font-display text-xl font-bold tracking-[-0.02em]">
+      <h2 id="cmp-details" className="text-xl font-bold tracking-[-0.02em]">
         {title}
       </h2>
       {body}

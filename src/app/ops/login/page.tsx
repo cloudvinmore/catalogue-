@@ -36,7 +36,7 @@ export default async function OpsLoginPage({ searchParams }: { searchParams: Pro
             <span className="font-wordmark pl-[0.2em] text-[34px] leading-none md:text-[40px]" translate="no">
               INDFURN
             </span>
-            <span className="font-display text-2xl leading-none font-medium text-ink-2">Team</span>
+            <span className="font-display text-2xl leading-none text-ink-2">Team</span>
           </h1>
           <p className="door-in micro text-muted" style={{ '--d': '120ms' } as React.CSSProperties}>
             Warehouse, delivery and service
