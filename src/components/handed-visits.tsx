@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { resumeHandedVisit } from '@/app/(internal)/customers/actions';
+import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import type { HandedVisit } from '@/lib/customers';
 import { OFFLINE_ERROR } from '@/lib/net-action';
@@ -27,6 +28,7 @@ export function HandedVisits({ visits }: { visits: HandedVisit[] }) {
     start(async () => {
       const res = await resumeHandedVisit(visitId).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return setError(res.error);
+      showFlash(`Now attending ${visits.find((v) => v.visitId === visitId)?.customer ?? 'the customer'}`);
       router.push('/catalogue');
     });
   }

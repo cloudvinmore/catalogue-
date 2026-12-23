@@ -31,8 +31,8 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
     show.complaints ? getComplaintCounts().then((c) => c.to_inspect + c.to_decide + c.to_close) : null,
   ]);
   const cells = [
-    ...(show.followups ? [{ href: '/customers?date=followups', label: 'Follow-ups', shortLabel: 'Follow-ups', count: followups, lead: true }] : []),
-    ...(show.drafts ? [{ href: '/orders?group=draft&all=1', label: 'Draft quotations', shortLabel: 'Drafts', count: drafts, lead: false }] : []),
+    ...(show.followups ? [{ href: '/customers?tab=followups', label: 'Follow-ups', shortLabel: 'Follow-ups', count: followups, lead: true }] : []),
+    ...(show.drafts ? [{ href: '/orders?status=draft&all=1', label: 'Draft quotations', shortLabel: 'Drafts', count: drafts, lead: false }] : []),
     ...(show.complaints ? [{ href: '/complaints', label: 'Complaints', shortLabel: 'Complaints', count: complaints, lead: false }] : []),
   ];
 

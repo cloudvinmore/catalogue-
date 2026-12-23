@@ -29,7 +29,7 @@ export function TopBar({
   customer,
   brand,
   brandLocked,
-  draftCount = 0,
+  draft = null,
   ordersPlacement = null,
 }: {
   profile: SessionProfile;
@@ -40,7 +40,8 @@ export function TopBar({
   /** A customer visit holds one catalogue. */
   brandLocked: boolean;
   priceLocked: boolean;
-  draftCount?: number;
+  /** The attended customer's open draft. */
+  draft?: { id: string; itemCount: number } | null;
   /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
   ordersPlacement?: 'bar' | 'side' | null | 'none';
 }) {
@@ -72,7 +73,7 @@ export function TopBar({
         <PresentationControls
           customer={customer}
           brand={brand}
-          draftCount={draftCount}
+          draft={draft}
           ordersPlacement={ordersPlacement}
           canOpenCustomers={canOpen(profile, '/customers')}
           canOpenOrders={canOpen(profile, '/orders')}

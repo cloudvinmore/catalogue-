@@ -32,7 +32,7 @@ export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 24;
 const MAX_ROWS = 400;
-type Search = { s?: string; date?: string; added?: string; segment?: string; gst?: string; profile?: string; town?: string; from?: string; to?: string; sort?: string; show?: string; find?: string; next?: string };
+type Search = { s?: string; tab?: string; /** The older address of the Follow-ups tab. */ date?: string; added?: string; segment?: string; gst?: string; profile?: string; town?: string; from?: string; to?: string; sort?: string; show?: string; find?: string; next?: string };
 
 const ADDED = { today: 'Today', week: 'This week', month: 'This month' } as const;
 type Added = keyof typeof ADDED;
@@ -52,10 +52,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const q = sp.s === '1' ? await readSearch('customers', profile.id) : undefined;
   const activeCustomer = await getActiveCustomer();
   const finding = sp.find === '1';
-  const next = safeNextPath(sp.next, '') || undefined; // the product that sent them here, carried to "Start visit"
+  const next = safeNextPath(sp.next, '') || undefined; // the product that sent them here, carried to Attend
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
   const today = istDay();
-  const followingUp = sp.date === 'followups' && !q; // a search looks across customers
+  const followingUp = (sp.tab === 'followups' || sp.date === 'followups') && !q; // a search looks across customers
 
   const added = oneOf(sp.added, Object.keys(ADDED) as Added[]);
   const segment = oneOf(sp.segment, SEGMENTS);
@@ -132,17 +132,19 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       </div>
 
       {inSession ? (
-        <section aria-label="Visit in progress" className="flex items-center gap-2 rounded-full border border-primary/35 bg-surface py-1 pr-1 pl-4">
+        <section aria-label="Attending now" className="flex items-center gap-2 rounded-full border border-primary/35 bg-surface py-1 pr-1 pl-4">
           <Link href={`/customers/${inSession.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm">
             <span className="size-2 shrink-0 rounded-full bg-ok" aria-hidden />
-            <span className="sr-only shrink-0 text-muted sm:not-sr-only">Current customer</span>
-            <span className="truncate font-semibold text-ink">{inSession.name}</span>
+            <span className="min-w-0 truncate font-semibold text-ink">
+              <span className="font-normal text-ink-2">Attending · </span>
+              {inSession.name}
+            </span>
           </Link>
           <Link href="/catalogue" aria-label="Open catalogue" className={cn(buttonVariants({ variant: 'outline' }), 'min-w-11 shrink-0 px-3 sm:px-4')}>
             <Armchair aria-hidden className="sm:hidden" />
             <span className="max-sm:sr-only">Open</span>
           </Link>
-          <EndCustomerVisitButton customerName={inSession.name} />
+          <EndCustomerVisitButton label="Finish" customerName={inSession.name} />
         </section>
       ) : null}
 
@@ -169,7 +171,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         current={followingUp ? 'followups' : 'customers'}
         items={[
           { key: 'customers', label: 'Customers', href: next ? `/customers?next=${encodeURIComponent(next)}` : '/customers' },
-          { key: 'followups', label: 'Follow-ups', href: '/customers?date=followups', count: openFollowups },
+          { key: 'followups', label: 'Follow-ups', href: '/customers?tab=followups', count: openFollowups },
         ]}
       />
 
@@ -197,7 +199,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               />
             )}
           </div>
-          {elsewhere.lock ? <VisitLockNotice lock={elsewhere.lock} /> : <p className="text-sm text-muted">Start a visit to assist this customer. Earlier records remain with their salesperson.</p>}
+          {elsewhere.lock ? <VisitLockNotice lock={elsewhere.lock} /> : <p className="text-sm text-muted">Attend them to continue. Earlier records remain with their salesperson.</p>}
         </section>
       ) : null}
 
@@ -211,7 +213,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               { key: 'total', label: 'Total customers', value: total, href: '/customers' },
               { key: 'new', label: 'New this week', value: newThisWeek, href: '/customers?added=week' },
               { key: 'incomplete', label: 'Incomplete profiles', value: incomplete, href: '/customers?profile=incomplete' },
-              ...(canQuote ? [{ key: 'drafts', label: 'Open drafts', value: drafts, href: '/orders?group=draft&all=1' }] : []),
+              ...(canQuote ? [{ key: 'drafts', label: 'Open drafts', value: drafts, href: '/orders?status=draft&all=1' }] : []),
             ]}
           />
 

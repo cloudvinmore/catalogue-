@@ -10,18 +10,21 @@ import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
 import {
   BRAND_VIEWS,
   HERO_BANNERS_KEY,
+  HERO_PRODUCT_LABEL_MAX,
   HERO_VIDEO_BUCKET,
   isHeroSlidePath,
   type HeroSlideMeta,
   MAX_BANNER_DELAY_MS,
   MAX_HERO_SLIDES,
   MIN_BANNER_DELAY_MS,
+  BRAND_VIEW_LABEL,
+  brandsForView,
   normalizeHeroBanners,
   type BrandView,
   type HeroBannerPaths,
   type NormalizedHeroBanners,
 } from '@/lib/catalogue-shared';
-import { heroFocusSchema, heroSlideSchema } from '@/lib/validation/hero';
+import { heroFocusSchema, heroProductSchema, heroSlideSchema } from '@/lib/validation/hero';
 import type { ActionResult } from '@/lib/utils';
 import { dbMessage } from '@/lib/db-messages';
 
@@ -104,7 +107,7 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
 
 /**
  * Swaps one image slide for its re-framed copy (the banner studio's Edit): same place in the order, the new file's size, the focal
- * point back in the middle (the framing was just chosen in the studio). Images only: a video keeps its focal pin. The old file is
+ * point back in the middle (the framing was just chosen in the studio), its product link kept. Images only: a video keeps its focal pin. The old file is
  * deleted only after the new list is written; on any refusal the new upload is deleted instead, so nothing is left orphaned.
  */
 export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, slide: unknown): Promise<ActionResult> {
@@ -118,7 +121,8 @@ export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, sl
     if (parsed.success && validPathFor(v.data, parsed.data.path) && parsed.data.kind !== 'video') await removeSlideFiles(supabase, [parsed.data]);
     return { ok: false, error: 'That photo is not valid. Please choose another.' };
   }
-  const meta: HeroSlideMeta = { ...parsed.data, fx: 50, fy: 50 };
+  const { path, w, h } = parsed.data;
+  const meta: HeroSlideMeta = { path, w, h, fx: 50, fy: 50 };
 
   const banners = await currentBanners(supabase);
   const at = banners[v.data].findIndex((s) => s.path === oldPath);
@@ -127,7 +131,8 @@ export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, sl
     return { ok: false, error: 'That slide is no longer there. Reload the page.' };
   }
   const old = banners[v.data][at];
-  const slides = banners[v.data].map((s, i) => (i === at ? meta : s));
+  const kept: HeroSlideMeta = { ...meta, ...(old.productSku ? { productSku: old.productSku, productLabel: old.productLabel } : {}) };
+  const slides = banners[v.data].map((s, i) => (i === at ? kept : s));
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
   if (error) {
     await removeSlideFiles(supabase, [meta]);
@@ -227,6 +232,45 @@ export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, 
   revalidatePath('/admin/products/banners');
   revalidatePath('/');
   return { ok: true };
+}
+
+/**
+ * Links a slide to the product a tap opens, or clears the link (`sku` null). The product is looked up here in the price-free view:
+ * it must be live and belong to this banner's brand, so a VESLA banner can never open a Wonderwud product. Only the code and the
+ * product's name are stored; what a tap really opens is decided again for each person when Home is drawn.
+ */
+export async function setBannerProduct(input: unknown): Promise<ActionResult<{ productSku?: string; productLabel?: string }>> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = heroProductSchema.safeParse(input);
+  if (!parsed.success || !validPathFor(parsed.data.view, parsed.data.path)) return { ok: false, error: 'Unable to process this request. Please try again.' };
+  const { view, path, sku } = parsed.data;
+
+  const supabase = await createClient();
+  let link: Pick<HeroSlideMeta, 'productSku' | 'productLabel'> = {};
+  if (sku) {
+    const { data, error } = await supabase.from('products_public').select('sku_code, name, brand').eq('sku_code', sku).maybeSingle();
+    if (error) return { ok: false, error: dbMessage(error) };
+    if (!data) return { ok: false, error: 'That product is not in the catalogue at present. Choose another.' };
+    if (!brandsForView(view).includes(data.brand)) return { ok: false, error: `Choose a ${BRAND_VIEW_LABEL[view]} product for this banner.` };
+    link = { productSku: data.sku_code, productLabel: String(data.name).slice(0, HERO_PRODUCT_LABEL_MAX) };
+  }
+
+  const banners = await currentBanners(supabase);
+  if (!banners[view].some((s) => s.path === path)) return { ok: false, error: 'That slide is no longer there. Reload the page.' };
+  const slides = banners[view].map((s) => {
+    if (s.path !== path) return s;
+    const rest = { ...s };
+    delete rest.productSku;
+    delete rest.productLabel;
+    return { ...rest, ...link };
+  });
+  const { error } = await writeBanners(supabase, { ...banners, [view]: slides });
+  if (error) return { ok: false, error: dbMessage(error) };
+
+  revalidatePath('/admin/products/banners');
+  revalidatePath('/');
+  return { ok: true, data: link };
 }
 
 /** Updates auto-slide advance delay (`delayMs`) in `hero_banners`. */

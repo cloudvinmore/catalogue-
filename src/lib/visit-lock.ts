@@ -32,7 +32,7 @@ export type StartedVisit = { ok: true; visitId: string; brand: SessionBrand } | 
  */
 export async function startVisit(supabase: Sb, customerId: string, brand: SessionBrand, channel: VisitChannel): Promise<StartedVisit> {
   const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customerId, p_brand: brand, p_channel: channel });
-  if (error || !visitId) return { ok: false, error: visitLockMessage(error) ?? 'Unable to start the visit. Please try again.' };
+  if (error || !visitId) return { ok: false, error: visitLockMessage(error) ?? 'Unable to attend this customer. Please try again.' };
   const { data: visit } = await supabase.from('customer_visits').select('brand_presented').eq('id', visitId as string).maybeSingle();
   return { ok: true, visitId: visitId as string, brand: (visit?.brand_presented as SessionBrand | null) ?? brand };
 }

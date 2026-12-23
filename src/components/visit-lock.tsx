@@ -33,7 +33,7 @@ export function VisitLockNotice({ lock, className, children }: { lock: VisitLock
   );
 }
 
-/** Owner and team manager only (the page decides who sees it, the database who may): ends a visit left open. */
+/** Owner and team manager only (the page decides who sees it, the database who may): frees a customer left open. */
 export function EndActiveVisitButton({ lock, customerId, customerName }: { lock: VisitLock; customerId: string; customerName: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ export function EndActiveVisitButton({ lock, customerId, customerName }: { lock:
       const res = await endActiveVisit(lock.visitId, customerId).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return setError(res.error);
       setOpen(false);
-      showFlash('Visit closed');
+      showFlash(`Released ${customerName}`);
       router.refresh();
     });
   }
@@ -62,12 +62,12 @@ export function EndActiveVisitButton({ lock, customerId, customerName }: { lock:
         }}
         className="hit-44 inline-flex min-h-10 items-center text-sm font-medium text-muted underline underline-offset-4 transition-colors hover:text-danger"
       >
-        Close active visit
+        Release customer
       </button>
       <FloatingDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Close active visit"
+        title="Release this customer?"
         size="sm"
         busy={pending}
         focusSelector={null}
@@ -77,16 +77,16 @@ export function EndActiveVisitButton({ lock, customerId, customerName }: { lock:
               Cancel
             </Button>
             <Button variant="destructive" onClick={confirm} disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Close visit
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Release
             </Button>
           </DialogActions>
         }
       >
         <p className="text-sm text-ink">
           {lock.own
-            ? `Close your visit with ${customerName} that is open on your other device?`
-            : `Close ${lock.handlerName}'s visit with ${customerName}?`}{' '}
-          Use this only if it was left open in error.
+            ? `${customerName} is open on your other device. Release them so they can be attended here?`
+            : `${lock.handlerName} is attending ${customerName}. Release them so someone else can?`}{' '}
+          Use this only if they were left open in error.
         </p>
         {error ? <Alert tone="error">{error}</Alert> : null}
       </FloatingDialog>

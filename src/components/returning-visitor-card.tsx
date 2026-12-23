@@ -10,7 +10,7 @@ import { SESSION_BRAND_LABEL, type CustomerMatch, type SessionBrand } from '@/li
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** "Returning visitor": shown the moment a GSTIN or mobile matches. The one-tap button opens a new visit, no new profile. */
+/** "Returning visitor": shown the moment a GSTIN or mobile matches. The one-tap button attends them again, no new profile. */
 export function ReturningVisitorCard({ match, onStart, starting, error, next }: { match: CustomerMatch; onStart: () => void; starting: boolean; error?: string | null; next?: string }) {
   const regular = match.visit_count >= 3;
   return (
@@ -54,7 +54,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
         </div>
       </dl>
       ) : (
-        <p className="mt-4 text-sm text-muted">An existing INDFURN customer. Start a visit to continue.</p>
+        <p className="mt-4 text-sm text-muted">An existing INDFURN customer. Attend them to continue.</p>
       )}
 
       {match.interested_categories.length || match.interested_products.length ? (
@@ -83,7 +83,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
       {match.lock ? <VisitLockNotice lock={match.lock} className="mt-5" /> : null}
       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
         <Button size="lg" className="flex-1" onClick={onStart} disabled={starting || Boolean(match.lock)}>
-          {starting ? <Loader2 className="animate-spin" /> : null} Start visit
+          {starting ? <Loader2 className="animate-spin" /> : null} Attend
         </Button>
         {match.own ? (
           <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>

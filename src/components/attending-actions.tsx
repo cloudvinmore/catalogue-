@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { EndVisitSheet } from '@/components/end-visit-sheet';
 import { Button } from '@/components/ui/button';
 
-/** Ends the active customer visit (with an optional 1-tap follow-up schedule) and refreshes the current page. */
-export function EndCustomerVisitButton({ label = 'Close visit', customerName }: { label?: string; customerName?: string | null }) {
+/** Finishes with the attended customer (outcome and follow-up in one dialog) and refreshes the current page. */
+export function EndCustomerVisitButton({ label = 'Finish & follow-up', customerName }: { label?: string; customerName?: string | null }) {
   const [open, setOpen] = useState(false);
   return (
     <>

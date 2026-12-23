@@ -91,7 +91,7 @@ export function RecentlyViewed({
               <span className="px-0.5">
                 <span className="line-clamp-2 text-xs leading-snug font-medium break-words text-ink group-hover:text-primary">{i.name}</span>
                 {refs?.[i.id] ? (
-                  <span className="mt-0.5 block truncate text-[10px] text-muted tabular-nums" translate="no">
+                  <span className="mt-0.5 block truncate text-xs text-muted tabular-nums" translate="no">
                     Ref {refs[i.id]}
                   </span>
                 ) : null}

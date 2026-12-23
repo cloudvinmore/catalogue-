@@ -25,7 +25,7 @@ export function ColourAvailability({
   const spoken = `${total === 1 ? '1 colour' : `${total} colours`}${gone ? `, ${gone} out of stock` : ''}`;
 
   return (
-    <span className={cn('mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted', className)} role="img" aria-label={spoken}>
+    <span className={cn('mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted', className)} role="img" aria-label={spoken}>
       <span className="flex shrink-0 items-center gap-1" aria-hidden>
         {shown.map((s, i) => (
           <span key={`${s.name}-${i}`} title={s.outOfStock ? `${s.name}, out of stock` : s.name} className="flex">

@@ -311,20 +311,20 @@ export function OnboardingForm({
     if (!gstOff) void checkGst(false, gstin);
   }
 
-  function startExisting(id: string) {
+  function startExisting(id: string, name?: string) {
     setMatchError(null);
     startReturning(async () => {
       const res = await runSafeAction(() => startCustomerSession(id, brand || undefined, { next, channel }));
       if (res.ok) {
         draft.done();
-        showFlash('Visit started');
+        showFlash(`Now attending ${match?.id === id ? match.business_name || match.full_name : name ?? 'the customer'}`);
         router.push(res.data.redirect);
       }
       else setMatchError(res.error);
     });
   }
 
-  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save & continue');
+  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save & attend');
 
   function save() {
     setError(null);
@@ -361,7 +361,7 @@ export function OnboardingForm({
       const res = await runSafeAction(() => createCustomerAndStartVisit(parsed.data, next));
       if (res.ok) {
         draft.done();
-        showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Visit started for ${fullName.trim()}`);
+        showFlash(quick ? `Now attending ${fullName.trim()}. Complete their profile later from Customers.` : `Now attending ${(b2b && business.trim()) || fullName.trim()}`);
         return router.push(res.data.redirect);
       }
       setError(res.error);
@@ -595,7 +595,7 @@ export function OnboardingForm({
         {segment ? (
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Catalogue to present</legend>
-          <p className="-mt-1 text-[13px] text-muted">This visit will show only the selected catalogue.</p>
+          <p className="-mt-1 text-[13px] text-muted">They will see only this catalogue.</p>
           <div
             role="radiogroup"
             aria-label="Catalogue to present"
@@ -645,7 +645,7 @@ export function OnboardingForm({
             {error}{' '}
             {existingId ? (
               <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => startExisting(existingId)} disabled={starting}>
-                Start visit
+                Attend
               </button>
             ) : null}
           </Alert>
@@ -673,7 +673,7 @@ function AlreadyVisitedSuggestions({
   hidden: boolean;
   starting: boolean;
   error: string | null;
-  onStart: (id: string) => void;
+  onStart: (id: string, name: string) => void;
   onDismiss: () => void;
 }) {
   if (hidden || suggestions.length === 0) return null;
@@ -718,8 +718,8 @@ function AlreadyVisitedSuggestions({
               {s.lock ? (
                 <VisitLockPill lock={s.lock} />
               ) : (
-                <Button type="button" onClick={() => onStart(s.id)} disabled={starting}>
-                  {starting ? <Loader2 className="animate-spin" /> : null} Start visit
+                <Button type="button" onClick={() => onStart(s.id, s.business || s.name)} disabled={starting}>
+                  {starting ? <Loader2 className="animate-spin" /> : null} Attend
                 </Button>
               )}
             </li>

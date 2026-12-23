@@ -47,6 +47,10 @@ const REWORDED: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^There is no open seat request for this dealer\.?$/, 'There is no open request for more team logins.'],
   [/^All your team logins are taken\. Request more seats\.?$/, 'All team logins are in use. Request more team logins.'],
   [/INDFURN Team accounts/, 'Only the owner can add or change Operations accounts.'],
+  [/^Only sales staff and admins can start a visit\.?$/, 'Your account cannot attend customers.'],
+  [/^Visit not found\.?$/, 'This customer could not be found. Refresh the page and try again.'],
+  [/^This visit has ended\.?$/, 'You are no longer attending this customer.'],
+  [/^That visit is no longer yours\.?$/, 'This customer is no longer with you.'],
   [/^(CUSTOMER_LOCKED_OTHER_DEVICE|CUSTOMER_LOCKED):(.*)$/, (m) => (m[1] === 'CUSTOMER_LOCKED' ? `This customer is currently with ${m[2]}.` : m[2])],
 ];
 

@@ -168,8 +168,8 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
               <div className="flex items-start gap-3">
                 <Monogram name={nameOf(lead)} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/customers/${lead.customerId}`} className="hit-44 relative line-clamp-2 text-base leading-snug font-semibold break-words text-ink underline-offset-4 hover:underline">
-                    {nameOf(lead)}
+                  <Link href={`/customers/${lead.customerId}`} className="hit-44 relative block text-base leading-snug font-semibold break-words text-ink underline-offset-4 hover:underline">
+                    <span className="line-clamp-2">{nameOf(lead)}</span>
                   </Link>
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
                     {lead.town ? <span>{lead.town}</span> : null}
@@ -188,7 +188,7 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
         </section>
       ) : (
         <EmptyState icon={<CalendarClock />} title="No open follow-ups">
-          Schedule one when you close a visit, or from the customer’s page.
+          Schedule one when you finish with a customer, or from the customer’s page.
         </EmptyState>
       )}
 

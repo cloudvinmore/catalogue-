@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { startCustomerSession } from './actions';
 
 /**
- * One tap from the customer list to a visit, in the customer's last catalogue. While another customer is in session it asks
+ * One tap from the customer list to attending them, in the customer's last catalogue. While another customer is attended it asks
  * first (a list is easy to mis-tap), and the other customer's shortlist never carries over to the new one. `quote` is the same
  * visit opened for a new quotation: products are added from the catalogue, so it says so there.
  */
@@ -41,7 +41,7 @@ export function QuickStartButton({
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
-  const label = quote ? 'New quotation' : 'Start visit';
+  const label = quote ? 'New quotation' : 'Attend';
 
   function begin() {
     start(async () => {
@@ -49,7 +49,7 @@ export function QuickStartButton({
       setConfirming(false);
       if (!res.ok) return showFlash(res.error);
       if (attendingName) clearShortlist();
-      if (quote) showFlash(`Visit started. Add products for ${name}.`);
+      showFlash(quote ? `Now attending ${name}. Add products to begin.` : `Now attending ${name}`);
       router.push(res.data.redirect);
     });
   }
@@ -61,7 +61,7 @@ export function QuickStartButton({
         variant={variant}
         className={cn('relative z-10 px-4', className)}
         disabled={pending}
-        aria-label={quote ? `New quotation for ${name}` : `Start visit with ${name}`}
+        aria-label={quote ? `New quotation for ${name}` : `Attend ${name}`}
         onClick={() => (attendingName ? setConfirming(true) : begin())}
       >
         {pending && !confirming ? <Loader2 className="animate-spin" aria-hidden /> : null}
@@ -71,23 +71,23 @@ export function QuickStartButton({
         <FloatingDialog
           open={confirming}
           onClose={() => setConfirming(false)}
-          title="Start a new visit?"
+          title="Switch customer?"
           size="sm"
           busy={pending}
           focusSelector={null}
           footer={
             <DialogActions>
               <Button variant="ghost" onClick={() => setConfirming(false)} disabled={pending}>
-                Continue current visit
+                Stay
               </Button>
               <Button onClick={begin} disabled={pending}>
-                {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Start new visit
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Switch
               </Button>
             </DialogActions>
           }
         >
           <p className="text-[15px] leading-relaxed text-ink">
-            Starting a visit with {name} closes your visit with {attendingName}. Their shortlist and any follow-up will not be saved.
+            This ends your current work with {attendingName} and begins with {name}. Their shortlist and any follow-up will not be saved.
           </p>
         </FloatingDialog>
       ) : null}

@@ -59,7 +59,7 @@ export function OrderFilterButton({ values, keep, statuses, className }: { value
           }}
           className="flex flex-col gap-6"
         >
-          <RadioPills name="group" legend="Status" value={values.group} options={[{ value: '', label: 'All' }, ...statuses]} />
+          <RadioPills name="status" legend="Status" value={values.group} options={[{ value: '', label: 'All' }, ...statuses]} />
           <fieldset>
             <legend className="mb-2.5 text-sm font-semibold text-ink">Date range</legend>
             <div className="grid grid-cols-2 gap-3">

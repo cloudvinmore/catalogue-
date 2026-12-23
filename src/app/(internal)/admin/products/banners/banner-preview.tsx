@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Grid3x3, Loader2, Move } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Grid3x3, Loader2, Move, Pause } from 'lucide-react';
 import { focalPosition, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
@@ -16,8 +16,8 @@ const SCREENS: Record<HeroBreakpoint, { label: string; width: number; viewportH:
   tablet: { label: 'Tablet', width: 704, viewportH: 1024 },
   desktop: { label: 'Desktop', width: 1344, viewportH: 900 },
 };
-/** Height of the bar under the stage at full size: 44 px controls inside py-2 on tablet, py-4 on desktop. */
-const BAR_PX = { tablet: 60, desktop: 76 } as const;
+/** The quiet line under the picture on tablet and desktop (44 px controls). */
+const BAR_PX = 56;
 const QUICK: { label: string; fy: number }[] = [
   { label: 'Top', fy: 20 },
   { label: 'Centre', fy: 50 },
@@ -36,8 +36,8 @@ const SEG = 'h-11 rounded-full px-4 text-[13px] font-semibold transition-colors 
 /**
  * Live framing view of one slide, drawn as the Home hero really draws it. From 768px the phone (or, with the toggle, the tablet) and
  * the desktop stand side by side; below that one size at a time. Every size reads the same focal point: drag the pin (or tap the
- * photo) on any size that crops it. A size that shows the slide whole says so on its frame and has no pin. Guides outline the
- * phone's dots and the tablet / desktop bar, and draw thirds. (There is no Explore button: the whole stage is the link.) Saves are debounced and one at a time.
+ * photo) on any size. Guides outline the dots and the Pause button, the only things drawn on the picture, and draw thirds. (There is
+ * no Explore button: the whole picture is the link.) Saves are debounced and one at a time.
  */
 export function BannerPreview({
   slide,
@@ -216,7 +216,6 @@ function Framer({
   const height = heroStageHeight(bp, screen.width, screen.viewportH);
   const showBar = bp !== 'phone';
   const desktop = bp === 'desktop';
-  const barPx = desktop ? BAR_PX.desktop : BAR_PX.tablet;
   const u = (px: number) => `calc(var(--u) * ${px})`;
   const stageRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -295,12 +294,17 @@ function Framer({
             </svg>
           ) : null}
 
-          {!showBar ? (
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-center p-[calc(var(--u)*12)]">
-              <span className={cn('glass-scrim flex items-center gap-[calc(var(--u)*4)] rounded-full px-[calc(var(--u)*10)]', guides && GUIDE)} style={{ height: 'calc(var(--u) * 44)' }}>
+          {total > 1 ? (
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between" style={{ padding: u(showBar ? 16 : 10) }}>
+              <span className={cn('glass-scrim flex items-center rounded-full', guides && GUIDE)} style={{ height: u(24), padding: `0 ${u(6)}` }}>
                 {Array.from({ length: Math.min(total, 6) }, (_, i) => (
-                  <span key={i} className={cn('block rounded-full bg-on-scrim', i === index ? 'w-[calc(var(--u)*16)]' : 'w-[calc(var(--u)*6)] opacity-75')} style={{ height: 'calc(var(--u) * 6)' }} />
+                  <span key={i} className="flex justify-center" style={{ width: u(28) }}>
+                    <span className={cn('block rounded-full bg-on-scrim', i !== index && 'opacity-65')} style={{ width: u(i === index ? 16 : 6), height: u(6) }} />
+                  </span>
                 ))}
+              </span>
+              <span className={cn('glass-scrim grid place-items-center rounded-full text-on-scrim', guides && GUIDE)} style={{ width: u(44), height: u(44) }}>
+                <Pause style={{ width: u(16), height: u(16) }} />
               </span>
             </div>
           ) : null}
@@ -321,19 +325,19 @@ function Framer({
         {showBar ? (
           <div
             aria-hidden
-            className={cn('flex items-center justify-between border-t border-line bg-surface', guides && 'outline-2 outline-dashed -outline-offset-4 outline-primary')}
-            style={{ height: u(barPx), paddingLeft: u(desktop ? 28 : 24), paddingRight: u(desktop ? 28 : 12) }}
+            className="flex items-center justify-between border-t border-line bg-surface"
+            style={{ height: u(BAR_PX), padding: `0 ${u(16)}` }}
           >
-            <span translate="no" className="truncate font-semibold text-ink" style={{ fontSize: u(22) }}>
-              {desktop && name === 'INDFURN' ? 'INDFURN Collection' : name}
+            <span translate="no" className="truncate font-semibold text-ink" style={{ fontSize: u(18) }}>
+              {name === 'INDFURN' ? 'INDFURN Collection' : name}
             </span>
             {desktop && total > 1 ? (
               <span className="flex shrink-0 items-center text-ink-2" style={{ gap: u(8) }}>
                 <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
                   <ChevronLeft style={{ width: u(16), height: u(16) }} />
                 </span>
-                <span className="text-center font-semibold tabular-nums" style={{ fontSize: u(12), minWidth: u(68) }}>
-                  {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+                <span className="text-center font-semibold tabular-nums" style={{ fontSize: u(12), minWidth: u(48) }}>
+                  {index + 1} / {total}
                 </span>
                 <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
                   <ChevronRight style={{ width: u(16), height: u(16) }} />

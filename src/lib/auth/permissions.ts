@@ -32,7 +32,7 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   view_catalogue: { label: 'Browse catalogue', note: 'Catalogue, brands and categories' },
   view_mrp: { label: 'View MRP', note: 'Retail prices on cards and product pages' },
   view_dp: { label: 'View dealer price', note: 'DP for B2B customers (needs MRP)' },
-  manage_customers: { label: 'Customers and visits', note: 'Add customers, start visits, GST check' },
+  manage_customers: { label: 'Customers', note: 'Add and attend customers, GST check' },
   create_orders: { label: 'Create quotations', note: 'Drafts and quotations (needs MRP)' },
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },

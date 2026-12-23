@@ -17,12 +17,13 @@ import {
   type HeroSlideMeta,
 } from '@/lib/catalogue-shared';
 import { BannerPreview } from './banner-preview';
+import { BannerProductLink } from './banner-product-link';
 import { compressToWebp } from '@/lib/images/compress';
 import { readVideo } from '@/lib/images/video-poster';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { BANNER_ASPECTS } from '@/lib/images/photo-edit';
-import { removeHeroBannerSlide, reorderHeroBanners, replaceHeroBannerSlide, saveBannerDelay, saveHeroBanner, setBannerFocus } from './actions';
+import { removeHeroBannerSlide, reorderHeroBanners, replaceHeroBannerSlide, saveBannerDelay, saveHeroBanner, setBannerFocus, setBannerProduct } from './actions';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 
 // The photo studio (zoom, pan, turn, straighten, Fill / Fit, light): loaded only when a photo is being framed.
@@ -210,7 +211,7 @@ export function BannerManager({
       if (!res.ok) throw new Error(res.error);
       originals.current.delete(oldPath);
       originals.current.set(slide.path, source);
-      setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === oldPath ? { ...meta, url } : s)) }));
+      setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === oldPath ? { ...meta, url, productSku: s.productSku, productLabel: s.productLabel } : s)) }));
       setSelected((prev) => ({ ...prev, [at]: slide.path }));
       setMessage({ view: at, ok: true, text: 'Slide updated.' });
     } catch (e) {
@@ -341,6 +342,15 @@ export function BannerManager({
     return res;
   }
 
+  /** Links the chosen slide to a product, or clears it (null). Returns the refusal, so the picker can say it where the person is. */
+  async function linkProduct(path: string, sku: string | null): Promise<string | null> {
+    const at = view;
+    const res = await setBannerProduct({ view: at, path, sku }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
+    if (!res.ok) return res.error;
+    setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === path ? { ...s, productSku: res.data?.productSku, productLabel: res.data?.productLabel } : s)) }));
+    return null;
+  }
+
   const speedLabel = DELAY_PRESETS.find((p) => p.ms === delayMs)?.label ?? `${(delayMs / 1000).toFixed(1)}s`;
   const dropProps = {
     onDragOver: (e: React.DragEvent) => {
@@ -451,8 +461,10 @@ export function BannerManager({
           </div>
         ) : null}
 
+        {current ? <BannerProductLink key={`link-${current.path}`} view={view} slide={current} disabled={!!busy} onLink={(sku) => linkProduct(current.path, sku)} /> : null}
+
         {/* Filmstrip: tap a slide to frame it; the last tile adds one (tap or drop). */}
-        <ul aria-label={`${label} slides`} className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-2">
+        <ul aria-label={`${label} slides`} className="-mx-1 flex snap-x scroll-px-1 gap-3 overflow-x-auto px-1 pt-1 pb-2">
           {slides.map((slide, i) => {
             const shown = i === selectedIndex;
             return (

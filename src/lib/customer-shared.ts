@@ -80,6 +80,9 @@ export type CustomerMatch = {
   openDraftId: string | null;
 };
 
+/** One customer of the name search and of the recent list (Quick Attend). No money and no GSTIN. */
+export type CustomerSearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; /** The catalogue last chosen for them. */ brand: SessionBrand; visit_count: number; caller: CallerSummary | null; lock: VisitLock | null };
+
 export type ActiveCustomer = {
   customerId: string;
   visitId: string;
@@ -95,7 +98,7 @@ export type ActiveCustomer = {
 export type VisitLock = { visitId: string; handlerName: string; own: boolean };
 
 export const visitLockLabel = (lock: VisitLock) => (lock.own ? 'Open on your other device' : `With ${lock.handlerName}`);
-export const visitLockNote = (lock: VisitLock) => (lock.own ? 'Close it on your other device first.' : `Request a handover from ${lock.handlerName}.`);
+export const visitLockNote = (lock: VisitLock) => (lock.own ? 'Finish there first, on your other device.' : `Request a handover from ${lock.handlerName}.`);
 
 /** The lock refusals the visit functions raise, in showroom words; null for any other database error. */
 export function visitLockMessage(error: { message?: string } | null | undefined): string | null {

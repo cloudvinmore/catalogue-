@@ -658,6 +658,18 @@ html,
     pointer-events: none;
   }
 
+  /* The clear button of a plain search field, in the app's own ink instead of the browser's blue cross. A field that draws its
+     own clear button hides this one. */
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-left: 0.5rem;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+    cursor: pointer;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     scroll-padding-top: 5rem;
@@ -878,9 +890,9 @@ html,
 }
 
 /*
-  Home hero on desktop (1280px and up). Slides sit on top of each other and dissolve (the outgoing one stays solid until the
-  incoming one is, so the stage never dips to the mat); a photo settles from 1.03 to 1 over its dwell. Nothing is ever drawn over
-  the media: no scrim, no copy, no controls. Everything below 1280px keeps the swiping track.
+  Home hero, every size. Slides sit on top of each other and dissolve (the outgoing one stays solid until the incoming one is, so the
+  stage never dips to the mat). A swipe places the slide and its neighbour by hand (inline styles in home-hero.tsx) and hands back to
+  these rules when it settles. On desktop a photo also settles from 1.03 to 1 over its dwell, except one that arrived by a swipe.
 */
 @keyframes hero-settle {
   from {
@@ -891,20 +903,21 @@ html,
   }
 }
 
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0s linear 700ms;
+}
+.hero-slide[data-active='true'] {
+  z-index: 2;
+  opacity: 1;
+  transition: opacity 700ms var(--ease-arch);
+}
+
 @media (width >= 80rem) {
-  .hero-slide {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    opacity: 0;
-    transition: opacity 0s linear 900ms;
-  }
-  .hero-slide[data-active='true'] {
-    z-index: 2;
-    opacity: 1;
-    transition: opacity 900ms var(--ease-arch);
-  }
-  .hero-slide[data-active='true'] .hero-settle {
+  .hero-stage[data-swiped='false'] .hero-slide[data-active='true'] .hero-settle {
     animation: hero-settle var(--dwell, 7s) cubic-bezier(0.33, 0, 0.67, 1) both;
   }
 }
@@ -917,7 +930,7 @@ html,
   .hero-slide[data-active='true'] {
     transition: opacity 250ms linear;
   }
-  .hero-slide[data-active='true'] .hero-settle {
+  .hero-stage[data-swiped='false'] .hero-slide[data-active='true'] .hero-settle {
     animation: none;
   }
 }

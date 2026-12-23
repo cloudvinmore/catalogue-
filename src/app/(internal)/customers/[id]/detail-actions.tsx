@@ -2,32 +2,35 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Play } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { CatalogueChoice } from '@/components/catalogue-choice';
+import { showFlash } from '@/components/flash';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { Alert } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { runSafeAction } from '@/lib/net-action';
-import { SESSION_BRAND_LABEL, SESSION_BRANDS, type SessionBrand } from '@/lib/customer-shared';
+import { SESSION_BRANDS, type SessionBrand } from '@/lib/customer-shared';
 import type { GstProfile } from '@/lib/gst/types';
-import { cn } from '@/lib/utils';
 import { refreshCustomerGst, startCustomerSession } from '../actions';
 
 /**
- * Start a new visit from the page header: a small dialog picks the catalogue for it (their last one is pre-selected). It stays
- * locked until the session is closed.
+ * Attend this customer from the page header: a small dialog picks the catalogue they will see (their last one is pre-selected),
+ * locked until finished. Attending someone else already, it asks first.
  */
 export function StartVisitButton({
   customerId,
+  name,
   defaultBrand,
   next,
   attendingName,
   className,
 }: {
   customerId: string;
+  name: string;
   defaultBrand: string;
   next?: string;
-  /** Someone else this person is attending: starting here switches the session. */
+  /** Someone else this person is attending: attending here switches to this customer. */
   attendingName?: string;
   className?: string;
 }) {
@@ -41,20 +44,21 @@ export function StartVisitButton({
     start(async () => {
       setError(null);
       const res = await runSafeAction(() => startCustomerSession(customerId, brand, { next }));
-      if (res.ok) router.push(res.data.redirect);
-      else setError(res.error);
+      if (!res.ok) return setError(res.error);
+      showFlash(`Now attending ${name}`);
+      router.push(res.data.redirect);
     });
 
   return (
     <>
       <Button aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
-        <Play aria-hidden /> Start visit
+        Attend
       </Button>
       <FloatingDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Start a new visit"
-        note="Choose the catalogue to present."
+        title={attendingName ? 'Switch customer?' : 'Attend customer'}
+        note={name}
         size="sm"
         busy={pending}
         focusSelector={null}
@@ -64,34 +68,17 @@ export function StartVisitButton({
               Cancel
             </Button>
             <Button disabled={pending} onClick={begin}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Start visit
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} {attendingName ? 'Switch' : 'Attend'}
             </Button>
           </DialogActions>
         }
       >
         <div className="flex flex-col gap-3">
           {attendingName ? (
-            <p role="status" className="rounded-card border border-accent/35 bg-accent/[0.08] px-3 py-2.5 text-sm text-ink">
-              Your visit with <span className="font-semibold">{attendingName}</span> will close when you start this one.
-            </p>
+            <p className="text-[15px] leading-relaxed text-ink">This ends your current work with {attendingName}. Their shortlist and any follow-up will not be saved.</p>
           ) : null}
-          <div role="radiogroup" aria-label="Catalogue to present" className="grid grid-cols-2 gap-2">
-            {SESSION_BRANDS.map((b) => (
-              <button
-                key={b}
-                type="button"
-                role="radio"
-                aria-checked={brand === b}
-                onClick={() => setBrand(b)}
-                className={cn(
-                  'press-sm min-h-11 rounded-full border px-3 text-sm font-semibold transition-colors',
-                  brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
-                )}
-              >
-                {SESSION_BRAND_LABEL[b]}
-              </button>
-            ))}
-          </div>
+          <p className="text-sm font-semibold text-ink">Catalogue to present</p>
+          <CatalogueChoice value={brand} onChange={setBrand} disabled={pending} />
           {error ? <Alert tone="error">{error}</Alert> : null}
         </div>
       </FloatingDialog>

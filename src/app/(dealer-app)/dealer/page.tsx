@@ -84,7 +84,7 @@ export default async function DealerHomePage() {
                 >
                   <span className="flex min-w-0 flex-col gap-2">
                     {b.value === 'GENERAL' ? (
-                      <span className="face-general text-[22px] leading-none break-words min-[390px]:text-[26px] md:text-[32px]">{b.label}</span>
+                      <span className="face-general text-[22px] leading-none font-bold break-words min-[390px]:text-[26px] md:text-[32px]">{b.label}</span>
                     ) : (
                       <BrandWordmark
                         brand={b.value}

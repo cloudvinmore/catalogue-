@@ -25,6 +25,7 @@ import {
   HERO_VIDEO_BUCKET,
   MAX_HERO_SLIDES,
   PRICE_MODE_COOKIE,
+  bannerBrand,
   brandsForView,
   collectStartingLetters,
   isPriceSort,
@@ -734,13 +735,18 @@ export async function searchProducts(
 }
 
 /** `url` is the image, or the video for a video slide (then `posterUrl` is its still frame, or null if the poster went missing). */
-export type HeroSlide = { url: string; kind: 'image' | 'video'; posterUrl: string | null; w: number; h: number; fx: number; fy: number; brand?: BrandView };
-
-/** Which pool a stored banner was uploaded for, read from its file name (`banners/<view>-…`). */
-function bannerBrand(path: string): BrandView | undefined {
-  const name = /^banners\/(westla|wonderwood|both|general)-/.exec(path)?.[1];
-  return name ? (name.toUpperCase() as BrandView) : undefined;
-}
+export type HeroSlide = {
+  url: string;
+  kind: 'image' | 'video';
+  posterUrl: string | null;
+  w: number;
+  h: number;
+  fx: number;
+  fy: number;
+  brand?: BrandView;
+  /** Where a tap goes, when this slide has a page of its own that this person may open. Decided on the server; else the catalogue. */
+  link?: { href: string; label: string };
+};
 
 /** Signed URLs for stored slides: images and posters through the shared 5 h cache, videos from hero-videos (6 h). */
 export async function signHeroSlides<T extends { path: string; kind?: 'image' | 'video'; posterPath?: string }>(stored: T[]): Promise<(T & { url: string; posterUrl: string | null })[]> {
@@ -754,6 +760,22 @@ export async function signHeroSlides<T extends { path: string; kind?: 'image' | 
     if (!url) return [];
     return [{ ...s, url, posterUrl: s.kind === 'video' && s.posterPath ? (imageUrls[s.posterPath] ?? null) : null }];
   });
+}
+
+/**
+ * The product pages these slides link to, by product code: live products only, and only of the brands this screen is locked to
+ * (the attended customer's catalogue, Present mode), so a banner never leads out of the lock. Price-free view, names only.
+ */
+async function heroProductLinks(stored: { productSku?: string }[]): Promise<Map<string, { href: string; label: string }>> {
+  const skus = [...new Set(stored.flatMap((s) => (s.productSku ? [s.productSku] : [])))];
+  if (!skus.length) return new Map();
+  const viewer = await getViewer();
+  if (!viewer || !canAccess(viewer.profile, 'view_catalogue')) return new Map();
+  let q = (await createClient()).from('products_public').select('sku_code, name').in('sku_code', skus);
+  const brands = lockedBrands(viewer);
+  if (brands) q = q.in('brand', brands);
+  const { data } = await q;
+  return new Map(((data ?? []) as { sku_code: string; name: string }[]).map((p) => [p.sku_code, { href: `/p/${encodeURIComponent(p.sku_code)}`, label: `View ${p.name}` }]));
 }
 
 /** One read per render. */
@@ -776,8 +798,10 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
     const { WESTLA: a, WONDERWOOD: b } = normalized;
     stored = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean).slice(0, MAX_HERO_SLIDES);
   }
-  const slides: HeroSlide[] = stored.length
-    ? (await signHeroSlides(stored)).map(({ path, url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path) }))
-    : [];
+  const [signed, links] = await Promise.all([signHeroSlides(stored), heroProductLinks(stored)]);
+  const slides = signed.map(({ path, url, kind, posterUrl, w, h, fx, fy, productSku }): HeroSlide => {
+    const link = productSku ? links.get(productSku) : undefined;
+    return { url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path), ...(link ? { link } : {}) };
+  });
   return { slides, delayMs: normalized.delayMs };
 }

@@ -11,7 +11,7 @@ import { OfflineStrip } from '@/components/connection-badge';
 import { brandSwitchAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { navPlacement, primaryNav } from '@/lib/nav';
 import { scheduleSlaSweep } from '@/lib/ops/sla';
-import { draftItemCount } from '@/lib/orders';
+import { openDraftSummary } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
 import { ShortlistBar, ShortlistProvider, ShortlistSpacer } from '@/components/shortlist';
 import { PresentBar } from '@/components/present-bar';
@@ -83,13 +83,13 @@ export default async function InternalLayout({ children }: { children: React.Rea
     );
   }
   // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never Digital Marketing).
-  const [categories, draftCount] = await Promise.all([
+  const [categories, draft] = await Promise.all([
     canViewCatalogue ? getCategoryChips(brand) : [],
-    canAccess(profile, 'create_orders') && viewer.customer ? draftItemCount(viewer.customer.customerId) : 0,
+    canAccess(profile, 'create_orders') && viewer.customer ? openDraftSummary(viewer.customer.customerId) : null,
   ]);
   // The Pending and Bell numbers can take several queries; they stream in after the shell (PendingCountSeed) instead of holding it back.
   const hasPendingList = pendingTabs(profile).length > 0;
-  const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
+  const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draft?.itemCount ? { ...i, badge: draft.itemCount } : i));
   const main = withBadge(primaryNav(profile));
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
 
@@ -105,7 +105,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         </Suspense>
         <ShortlistProvider enabled={showroom} visitId={viewer.customer?.visitId ?? null}>
           <div className="flex min-h-dvh flex-col">
-            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} brandLocked={!brandSwitchAllowed(viewer)} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} />
+            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} brandLocked={!brandSwitchAllowed(viewer)} priceLocked={viewer.priceLocked} draft={draft} ordersPlacement={ordersPlacement} />
             <main style={mainStyle} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] max-md:has-[[data-product-bar]]:pb-[calc(12rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} role={profile.role}>

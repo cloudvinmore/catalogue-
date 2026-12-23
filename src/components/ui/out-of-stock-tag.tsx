@@ -18,7 +18,7 @@ export function OutOfStockTag({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full text-[11px] leading-none font-medium tracking-[0.02em] whitespace-nowrap',
+        'inline-flex items-center rounded-full text-xs leading-none font-medium tracking-[0.02em] whitespace-nowrap',
         blurred
           ? 'oos-placard px-3 py-1.5'
           : 'border border-line-strong bg-tint/75 px-2.5 py-1 text-ink-2',
@@ -36,7 +36,7 @@ export function OutOfStockTag({
  */
 export function OutOfStockCenterBadge({ label = OUT_OF_STOCK }: { label?: string }) {
   return (
-    <span className="oos-placard inline-flex max-w-full items-center justify-center rounded-full px-[clamp(0.625rem,5cqw,0.875rem)] py-[clamp(0.3125rem,2.8cqw,0.4375rem)] text-[length:clamp(11px,6.8cqw,12px)] leading-none font-medium tracking-[0.02em] whitespace-nowrap">
+    <span className="oos-placard inline-flex max-w-full items-center justify-center rounded-full px-[clamp(0.625rem,5cqw,0.875rem)] py-[clamp(0.3125rem,2.8cqw,0.4375rem)] text-xs leading-none font-medium tracking-[0.02em] whitespace-nowrap">
       <span className="min-w-0 truncate">{label}</span>
     </span>
   );

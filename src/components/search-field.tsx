@@ -37,7 +37,7 @@ export function SearchField({
         autoCapitalize="off"
         spellCheck={false}
         maxLength={60}
-        className="pr-12 pl-11 [&::-webkit-search-cancel-button]:appearance-none"
+        className="pr-12 pl-11 [&::-webkit-search-cancel-button]:hidden"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

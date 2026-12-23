@@ -149,9 +149,10 @@ const readOpenDraft = cache(async (customerId: string): Promise<{ id: string; it
   return data ? { id: data.id as string, items: (data.order_items ?? []) as unknown as DraftItem[] } : null;
 });
 
-/** Items in the active customer's open draft (for the Orders badge). */
-export async function draftItemCount(customerId: string): Promise<number> {
-  return (await readOpenDraft(customerId))?.items.length ?? 0;
+/** The attended customer's open draft and how many items it holds (the Quotations badge, the strip, New quotation). */
+export async function openDraftSummary(customerId: string): Promise<{ id: string; itemCount: number } | null> {
+  const draft = await readOpenDraft(customerId);
+  return draft ? { id: draft.id, itemCount: draft.items.length } : null;
 }
 
 /** Which colours of this product are already in the open draft (ids only, no prices). */
@@ -303,7 +304,7 @@ const storedDiscount = (r: Row): Discount => ({ base: num(r.base_unit_price), ty
 export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise<{ orderId: string; itemCount: number; updated: boolean }> {
   const input = addItemSchema.parse(raw);
   const customer = viewer.customer;
-  if (!customer) throw new OrderError('Start a customer visit to add products.', 409);
+  if (!customer) throw new OrderError('Attend a customer to add products to a quotation.', 409);
   const supabase = await createClient();
 
   // Tier comes from the customer's segment, never from the client: retail and architects are MRP-only (dp_price is never selected for them).

@@ -19,7 +19,7 @@ export function DailyPulseStrip({ pulse }: { pulse: DailyPulseData }) {
         <h2 id="pulse-h" className="text-lg font-bold tracking-[-0.02em] text-ink">
           Daily overview
         </h2>
-        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
+        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-muted">
           {pulse.scope === 'all' ? 'All teams' : 'Your team'}
         </span>
       </div>
@@ -54,11 +54,11 @@ export function DailyPulseStrip({ pulse }: { pulse: DailyPulseData }) {
                         <span className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', brandDot[p.brand])} aria-hidden />
                         <span className="line-clamp-2 min-w-0 break-words">{p.name}</span>
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-muted tabular-nums" translate="no">
+                      <span className="mt-0.5 block truncate text-xs text-muted tabular-nums" translate="no">
                         {formatBrandLabel(p.brand)} · {p.skuCode}
                       </span>
                     </span>
-                    <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-[11px] font-medium text-ink-2 tabular-nums">
+                    <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-xs font-medium text-ink-2 tabular-nums">
                       <span className="text-[13px] font-bold text-ink">{p.quoteHits > 0 ? p.quoteHits : p.visitHits}</span>{' '}
                       {p.quoteHits > 0 ? 'quoted' : 'viewed'}
                     </span>

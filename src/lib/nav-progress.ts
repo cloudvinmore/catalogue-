@@ -3,6 +3,9 @@
  * router starts a navigation inside a React transition, and a state update made there would only paint once the page arrived.
  * Client only; styled by `.nav-progress` in globals.css.
  */
+/** Sent on `window` when a page change starts (NavProgress listens). */
+export const NAV_START_EVENT = 'indfurn:nav-start';
+
 let giveUp: ReturnType<typeof setTimeout> | undefined;
 let clear: ReturnType<typeof setTimeout> | undefined;
 
@@ -15,6 +18,7 @@ export function startNavProgress(href: string) {
   document.documentElement.dataset.nav = 'loading';
   // A redirect back to where we were never changes the address: do not leave the bar hanging.
   giveUp = setTimeout(endNavProgress, 15_000);
+  window.dispatchEvent(new Event(NAV_START_EVENT));
 }
 
 export function endNavProgress() {

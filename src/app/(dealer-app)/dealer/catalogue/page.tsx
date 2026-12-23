@@ -74,7 +74,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
             </>
           ) : brand === 'GENERAL' ? (
             <>
-              <span className="face-general">General</span>
+              <span className="face-general font-bold">General</span>
               <span className="sr-only"> catalogue</span>
             </>
           ) : (

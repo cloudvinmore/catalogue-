@@ -10,7 +10,7 @@ export function BrandLockBadge({ brand }: { brand: BrandView }) {
     <p role="status" translate="no" className="inline-flex max-w-full items-center gap-2 self-start rounded-full border border-line bg-tint px-4 py-2 text-[13px] font-semibold text-ink-2">
       <Lock className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">
-        {BRAND_VIEW_LABEL[brand]} · Locked for this visit
+        {BRAND_VIEW_LABEL[brand]} · Locked for this customer
       </span>
     </p>
   );

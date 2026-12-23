@@ -28,8 +28,8 @@ export async function searchOrders(form: FormData): Promise<void> {
   const q = searchTerm.parse(form.get('q') ?? '');
   await saveSearch('orders', profile.id, q);
   const params = new URLSearchParams();
-  const group = searchTerm.parse(form.get('group') ?? '');
-  if (ORDER_GROUPS[group]) params.set('group', group);
+  const group = searchTerm.parse(form.get('status') ?? '');
+  if (ORDER_GROUPS[group]) params.set('status', group);
   if (form.get('all') === '1') params.set('all', '1');
   if (q) params.set('s', '1');
   const qs = params.toString();
@@ -70,7 +70,7 @@ export async function loadOrderPreview(orderId: unknown): Promise<ActionResult<O
 export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<{ redirect: string; added: number; skipped: number; already: number }>> {
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
-  if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
+  if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot attend customers.' };
   if (!uuid.safeParse(orderId).success) return { ok: false, error: 'This quotation could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
@@ -165,7 +165,7 @@ const shortlistQuoteSchema = z.object({
 export async function startQuoteFromShortlist(input: unknown): Promise<ActionResult<{ redirect: string; added: number; already: number; skipped: number; outOfStock: number }>> {
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
-  if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
+  if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot attend customers.' };
   const parsed = shortlistQuoteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: `A quotation takes 1 to ${MAX_SHORTLIST} shortlisted products.` };
   const { customerId, items } = parsed.data;

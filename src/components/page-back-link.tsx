@@ -15,7 +15,8 @@ type Props = { label: string; className?: string } & (
       preferHistoryBack?: boolean;
       /**
        * Product pages: also step back when the screen just left is another product of the same app, so a walk through Similar
-       * products unwinds one product at a time. The link then reads "Back".
+       * products unwinds one product at a time (the link then reads "Back"), or when it is Home, where a banner or New
+       * arrivals opened the product (it then reads "Home").
        */
       throughProducts?: boolean;
       onClick?: never;
@@ -30,6 +31,9 @@ const STYLE =
 /** A product page of the app `parent` belongs to (`/catalogue` or `/dealer/catalogue`). */
 const isProductPath = (path: string, parent: string) => new RegExp(`^${parent.startsWith('/dealer/') ? '/dealer' : ''}/(products|p)/[^/]+$`).test(path);
 
+/** Home of the app `parent` belongs to. */
+const homeOf = (parent: string) => (parent.startsWith('/dealer/') ? '/dealer' : '/');
+
 /**
  * "‹ Parent" at the top left of a child page, right above its title (never in the top bar). It goes exactly one level up, to the
  * page it names, and works as a plain link before the page has hydrated. Top-level sections have none: the dock and menu do that.
@@ -37,20 +41,21 @@ const isProductPath = (path: string, parent: string) => new RegExp(`^${parent.st
 export function PageBackLink({ label, className, href, preferHistoryBack, throughProducts, onClick }: Props) {
   const router = useRouter();
   const pathname = usePathname();
-  // The product behind this one, known only in the browser: the server and the first paint show the parent.
+  // The product (or Home) behind this one, known only in the browser: the server and the first paint show the parent.
   const [previous, setPrevious] = useState<string | null>(null);
   useEffect(() => {
     if (!throughProducts || !href) return;
     const behind = entryBehind();
-    setPrevious(behind && behind !== pathname && isProductPath(behind, href) ? behind : null);
+    setPrevious(behind && behind !== pathname && (behind === homeOf(href) || isProductPath(behind, href)) ? behind : null);
   }, [throughProducts, href, pathname]);
+  const fromHome = href !== undefined && previous === homeOf(href);
   const content = (
     <>
       <ChevronLeft
         className="size-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
         aria-hidden
       />
-      <span className="truncate">{previous ? 'Back' : label}</span>
+      <span className="truncate">{fromHome ? 'Home' : previous ? 'Back' : label}</span>
     </>
   );
 
@@ -64,7 +69,7 @@ export function PageBackLink({ label, className, href, preferHistoryBack, throug
 
   return (
     <Link
-      href={href}
+      href={fromHome ? previous! : href}
       className={cn(STYLE, className)}
       onClick={(e) => {
         const target = previous ?? href;

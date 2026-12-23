@@ -22,6 +22,7 @@ import { BrandPanel } from './brand-panel';
 import { DailyPulseStrip } from './daily-pulse';
 import { HomeActions, type ActiveCustomerCard } from './home-actions';
 import { GraphicsCards, PendingBanner } from './pending-home';
+import { openDraftSummary } from '@/lib/orders';
 import { RecentStrip } from './recent-strip';
 import { PulseSkeleton, RecentSkeleton } from './home-skeletons';
 
@@ -209,7 +210,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
 
   // Staff Home (Batch 5): ONE refined surface panel (greeting, search, compact Today hairline strip), primary actions cleanly
-  // beneath (two balanced columns inside the panel from 1280px up), then single-focus editorial BrandPanel and New arrivals.
+  // beneath (two balanced columns inside the panel from 1280px up), then one banner at a time and New arrivals.
   const browse = can(profile, 'catalogue');
   const canCustomers = can(profile, 'customers');
   const rights = searchRights(profile);
@@ -217,7 +218,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const view: BrandView = customer ? await getBrandView() : 'BOTH';
   const showPulse = profile.role === 'super_admin' || profile.role === 'manager';
 
-  const [waiting, categories, heroData, facts] = await Promise.all([
+  const [waiting, categories, heroData, facts, draft] = await Promise.all([
     graphics ? pendingRead : NO_PENDING,
     browse ? getCategoryChips(view) : [],
     browse
@@ -233,9 +234,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           }))
       : null,
     customer ? getCustomerBarFacts(customer.customerId) : null,
+    customer && canAccess(profile, 'create_orders') ? openDraftSummary(customer.customerId) : null,
   ]);
   const active: ActiveCustomerCard | null = customer
-    ? { customerId: customer.customerId, full_name: customer.full_name, business_name: customer.business_name, segment: customer.segment, visitCount: facts?.visitCount ?? 0 }
+    ? { customerId: customer.customerId, full_name: customer.full_name, business_name: customer.business_name, segment: customer.segment, visitCount: facts?.visitCount ?? 0, draft }
     : null;
   const today = todayPermissions(profile);
   const hasToday = today.followups || today.drafts || today.complaints;
@@ -247,10 +249,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const hasActions = Boolean(active) || actions.addCustomer || actions.newQuote;
 
   return (
-    <div className="flex flex-col gap-5 pb-24 lg:gap-7 lg:pb-10">
+    <div className="flex flex-col gap-4 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
       <section className="rounded-panel border border-line bg-surface shadow-contact">
         <div className={cn('flex flex-col', browse && 'xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line')}>
-          <div className="flex items-center px-5 py-4 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
+          <div className="flex items-center px-5 py-3 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
             <h1 className={GREETING}>
               {greeting()}, {first}
             </h1>
@@ -297,7 +299,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           initialView={view}
           slidesByView={heroData.slidesByView}
           delayMs={heroData.delayMs}
-          lockedTo={customer ? customer.business_name || customer.full_name : null}
+          locked={customer !== null}
         />
       ) : null}
 

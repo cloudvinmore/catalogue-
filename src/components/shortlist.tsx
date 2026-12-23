@@ -137,7 +137,7 @@ export function ShortlistToggle({ item, variant = 'card', iconOnPhone = false, c
       aria-label={active ? 'Shortlisted' : 'Shortlist'}
       className={cn(
         // Phones: a small round icon with a 44px touch area. From 768px: a short pill with its word.
-        'press-sm inline-flex size-8 items-center justify-center gap-1 rounded-full text-[11px] font-medium transition-colors after:absolute after:-inset-1.5',
+        'press-sm inline-flex size-8 items-center justify-center gap-1 rounded-full text-xs font-medium transition-colors after:absolute after:-inset-1.5',
         'md:h-7 md:w-auto md:px-2 md:after:inset-x-0 md:after:-inset-y-2',
         active ? 'border border-primary bg-primary text-on-primary shadow-contact' : 'glass border border-line/80 text-ink hover:border-primary/60',
         className,

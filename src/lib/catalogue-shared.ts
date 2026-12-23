@@ -44,6 +44,9 @@ export function brandSlug(brand: Brand): string {
   return brand === 'WESTLA' ? 'vesla' : brand === 'WONDERWOOD' ? 'wonderwud' : 'general';
 }
 
+/** The same for a catalogue view: "all" for All brands. */
+export const viewSlug = (view: BrandView): string => (view === 'BOTH' ? 'all' : brandSlug(view));
+
 /** Display name for a stored (or typed) brand. Unknown text is returned unchanged rather than hidden. */
 export function formatBrandLabel(brand: Brand | string | null | undefined): string {
   const parsed = parseBrand(brand);
@@ -104,10 +107,10 @@ export function brandsForView(view: BrandView): Brand[] {
   }
 }
 
-/** Accepts the stored values and the new spellings (?brand=vesla works), plus BOTH. */
+/** Accepts the stored values and the new spellings (?brand=vesla works), plus BOTH and "all". */
 export function parseBrandView(value: unknown): BrandView | null {
   const v = typeof value === 'string' ? value.trim().toUpperCase() : '';
-  if (v === 'BOTH') return 'BOTH';
+  if (v === 'BOTH' || v === 'ALL') return 'BOTH';
   return parseBrand(v);
 }
 
@@ -121,8 +124,13 @@ export const MAX_BANNER_DELAY_MS = 10000;
  * One banner: storage path, stored pixel size and the focal point (percent) that stays in view when a screen crops it.
  * `kind` is 'image' when omitted (every slide saved before videos). A video lives in the hero-videos bucket and carries a
  * WebP `posterPath` (product-images, same name rules as an image banner) so a phone never shows a black box while it loads.
+ * `productSku` (optional): the product a tap opens, with its name when it was linked (`productLabel`, for the banner manager only).
+ * It is a wish, not a right: each Home links it only when that person may open the product now, else the catalogue.
  */
-export type HeroSlideMeta = { path: string; kind?: 'image' | 'video'; posterPath?: string; w: number; h: number; fx: number; fy: number };
+export type HeroSlideMeta = { path: string; kind?: 'image' | 'video'; posterPath?: string; w: number; h: number; fx: number; fy: number; productSku?: string; productLabel?: string };
+/** A product code as a slide may carry it (same characters as `SKU_RE` in lib/qr/payload.ts). */
+export const HERO_PRODUCT_SKU_RE = /^[A-Z0-9][A-Z0-9._-]{1,49}$/;
+export const HERO_PRODUCT_LABEL_MAX = 120;
 /** Private bucket for banner videos (migration 012). product-images stays image-only. */
 export const HERO_VIDEO_BUCKET = 'hero-videos';
 /** Bucket limit. The browser checks it first and suggests compressing. */
@@ -144,8 +152,9 @@ export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
  * Phone < 768 px, tablet 768 to 1279 px, desktop 1280 px and up.
  */
 const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px' }> = {
-  phone: { aspect: 1, minH: 260, maxH: 52, maxHUnit: 'vh' },
-  tablet: { aspect: 3 / 2, minH: 320, maxH: 56, maxHUnit: 'vh' },
+  // 16:9, the shape the banner studio exports: nothing is cropped, and New arrivals still shows on the first phone screen.
+  phone: { aspect: 16 / 9, minH: 160, maxH: 52, maxHUnit: 'vh' },
+  tablet: { aspect: 16 / 9, minH: 320, maxH: 56, maxHUnit: 'vh' },
   // Full-width architectural stage on dealer and marketing Homes, capped above the floating dock.
   desktop: { aspect: 16 / 9, minH: 420, maxH: 600, maxHUnit: 'px' },
 };
@@ -204,6 +213,12 @@ export const HERO_VIDEO_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a
 /** Any stored slide path (image or video). */
 export const isHeroSlidePath = (p: unknown): p is string => typeof p === 'string' && (HERO_BANNER_PATH_RE.test(p) || HERO_VIDEO_PATH_RE.test(p));
 
+/** Which pool a stored banner was uploaded for, read from its file name (`banners/<view>-…`). */
+export function bannerBrand(path: string): BrandView | undefined {
+  const name = /^banners\/(westla|wonderwood|both|general)-/.exec(path)?.[1];
+  return name ? (name.toUpperCase() as BrandView) : undefined;
+}
+
 export function clampBannerDelay(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return DEFAULT_BANNER_DELAY_MS;
@@ -214,7 +229,7 @@ export function clampBannerDelay(value: unknown): number {
 function readHeroSlide(item: unknown): HeroSlideMeta | null {
   if (typeof item === 'string') return HERO_BANNER_PATH_RE.test(item) ? { path: item, w: 1600, h: 900, fx: 50, fy: 50 } : null;
   if (!item || typeof item !== 'object') return null;
-  const { path, kind, posterPath, w, h, fx, fy } = item as Record<string, unknown>;
+  const { path, kind, posterPath, w, h, fx, fy, productSku, productLabel } = item as Record<string, unknown>;
   const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
   const { minSide, maxSide, minRatio, maxRatio } = HERO_LIMITS;
   const video = kind === 'video';
@@ -222,9 +237,15 @@ function readHeroSlide(item: unknown): HeroSlideMeta | null {
   if (typeof path !== 'string' || !(video ? HERO_VIDEO_PATH_RE : HERO_BANNER_PATH_RE).test(path)) return null;
   if (!int(w, minSide, maxSide) || !int(h, minSide, maxSide) || !int(fx, 0, 100) || !int(fy, 0, 100)) return null;
   if (w / h < minRatio || w / h > maxRatio) return null;
-  if (!video) return { path, w, h, fx, fy };
+  // A malformed link is dropped, never the slide.
+  const product: Pick<HeroSlideMeta, 'productSku' | 'productLabel'> = {};
+  if (typeof productSku === 'string' && HERO_PRODUCT_SKU_RE.test(productSku)) {
+    product.productSku = productSku;
+    if (typeof productLabel === 'string' && productLabel.trim()) product.productLabel = productLabel.trim().slice(0, HERO_PRODUCT_LABEL_MAX);
+  }
+  if (!video) return { path, w, h, fx, fy, ...product };
   const poster = typeof posterPath === 'string' && HERO_BANNER_PATH_RE.test(posterPath) ? posterPath : undefined;
-  return { path, kind: 'video', ...(poster ? { posterPath: poster } : {}), w, h, fx, fy };
+  return { path, kind: 'video', ...(poster ? { posterPath: poster } : {}), w, h, fx, fy, ...product };
 }
 
 /** Normalizes both legacy single-string and array hero_banners entries, filtering out invalid/hostile paths. */

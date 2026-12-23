@@ -31,7 +31,7 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
   const viewer = await getViewer();
   // Dealer price is refused while a customer who is not B2B is in session (retail, architect), whatever the role, and in Present mode.
   if (mode === 'dealer' && viewer?.customer && !isB2B(viewer.customer.segment)) {
-    return { ok: false, error: 'Dealer price is not shown to retail buyers and architects. Their visit is MRP only.' };
+    return { ok: false, error: 'Dealer price is not shown to retail buyers and architects. They see MRP only.' };
   }
   if (viewer?.priceLocked && mode === 'dealer') {
     return { ok: false, error: viewer.lockReason === 'present' ? 'End the presentation to view dealer price.' : 'Dealer price is not shown to retail buyers and architects.' };

@@ -3,10 +3,10 @@ import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 /** Home: unified top panel (greeting, search, today), actions, single-focus brand showcase, new arrivals. */
 export default function HomeLoading() {
   return (
-    <LoadingRegion label="Loading home" className="flex flex-col gap-5 pb-24 lg:gap-7 lg:pb-10">
+    <LoadingRegion label="Loading home" className="flex flex-col gap-4 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
       <div className="rounded-panel border border-line bg-surface shadow-contact">
         <div className="flex flex-col xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line">
-          <div className="px-5 py-4 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
+          <div className="px-5 py-3 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
             <Skeleton className="h-9 w-56 rounded-tag" />
           </div>
           <div className="border-t border-line px-4 py-3 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">

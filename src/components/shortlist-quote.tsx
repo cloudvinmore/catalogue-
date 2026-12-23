@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ChevronRight, Loader2, UserPlus } from 'lucide-react';
-import { createCustomerAndStartVisit } from '@/app/(internal)/customers/actions';
+import { createCustomerAndStartVisit, recentCustomers } from '@/app/(internal)/customers/actions';
 import { startQuoteFromShortlist } from '@/app/(internal)/orders/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { showFlash } from '@/components/flash';
@@ -173,11 +173,23 @@ function Review({ chosen, items, error }: { chosen: Chosen; items: ShortlistItem
 function CustomerPick({ pending, onPick, adding, setAdding, footerEl }: { pending: boolean; onPick: (chosen: Chosen) => void; adding: boolean; setAdding: (adding: boolean) => void; footerEl: HTMLElement | null }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Found[]>([]);
+  // Before anything is typed: the customers seen last, as in Attend customer. Search still works when they cannot be read.
+  const [recent, setRecent] = useState<Found[]>([]);
   const [searched, setSearched] = useState('');
   const [searchError, setSearchError] = useState(false);
   const sequence = useRef(0);
   const typed = readCustomerQuery(query);
   const key = `${typed.kind}|${typed.value}`;
+
+  useEffect(() => {
+    let live = true;
+    void runSafeAction(recentCustomers).then((res) => {
+      if (live && res.ok) setRecent(res.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     const [kind, value] = key.split('|');
@@ -211,14 +223,17 @@ function CustomerPick({ pending, onPick, adding, setAdding, footerEl }: { pendin
 
   if (adding) return <QuickAdd mobile={typed.kind === 'mobile' ? typed.value : ''} pending={pending} onPick={onPick} onBack={() => setAdding(false)} footerEl={footerEl} />;
 
+  const shown = typed.kind === 'none' ? recent : results;
+
   return (
     <div className="flex flex-col gap-3">
       <Input type="search" autoComplete="off" spellCheck={false} enterKeyHint="search" aria-label="Search by name, mobile or GSTIN" placeholder="Search by name, mobile or GSTIN" value={query} onChange={(e) => setQuery(e.target.value)} className="h-12 text-base" />
       {searchError ? <Alert tone="error">Search is unavailable. Check your connection.</Alert> : null}
       <div aria-live="polite">
-        {results.length ? (
+        {shown === recent && recent.length ? <p className="mb-2 text-[13px] font-medium text-ink-2">Recent customers</p> : null}
+        {shown.length ? (
           <ul className="flex flex-col gap-2">
-            {results.map((r) => (
+            {shown.map((r) => (
               <li key={r.id}>
                 <button type="button" disabled={pending || Boolean(r.lock)} onClick={() => onPick({ id: r.id, name: r.business || r.name, segment: r.segment, brand: r.brand })} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint disabled:opacity-60">
                   <span className="min-w-0">
@@ -227,9 +242,9 @@ function CustomerPick({ pending, onPick, adding, setAdding, footerEl }: { pendin
                       {r.business ? `${r.name} · ` : ''}
                       {formatMobile(r.mobile)}
                     </span>
+                    {r.lock ? <VisitLockPill lock={r.lock} className="mt-1 max-w-full" /> : null}
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
-                    {r.lock ? <VisitLockPill lock={r.lock} className="max-w-[11rem]" /> : null}
                     <SegmentBadge segment={r.segment} short />
                     <ChevronRight className="size-4 text-muted" aria-hidden />
                   </span>

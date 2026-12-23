@@ -10,7 +10,7 @@ import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
 import { townOf } from '@/lib/town';
 import { GSTIN_RE } from '@/lib/gst/types';
 import type { BrandView } from '@/lib/catalogue-shared';
-import type { CallerOrder, CallerSummary, CustomerMatch, HealthStatus, Segment, VisitChannel } from '@/lib/customer-shared';
+import type { CallerOrder, CallerSummary, CustomerMatch, CustomerSearchRow, HealthStatus, Segment, SessionBrand, VisitChannel } from '@/lib/customer-shared';
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -209,6 +209,7 @@ export type CustomerListItem = {
   gst_health_status: HealthStatus;
   visit_count: number;
   last_visited_at: string;
+  default_brand_view: SessionBrand;
 };
 
 export type CustomerFilters = { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean; /** Added on or after (ISO instant). */ addedSince?: string; complete?: boolean; gst?: string; /** Looked for in the billing address. */ town?: string; sort?: CustomerSort };
@@ -274,12 +275,31 @@ function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilter
 
 export async function listCustomers(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await customerQuery(supabase, 'id, full_name, business_name, mobile_number, gstin, segment, gst_health_status, visit_count, last_visited_at', opts, await ownIdsInWindow(supabase, opts))
+  const { data, error } = await customerQuery(supabase, 'id, full_name, business_name, mobile_number, gstin, segment, gst_health_status, visit_count, last_visited_at, default_brand_view', opts, await ownIdsInWindow(supabase, opts))
     .order('last_visited_at', { ascending: false })
     .limit(opts.limit + 1);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as CustomerListItem[];
   return { rows: rows.slice(0, opts.limit), hasMore: rows.length > opts.limit };
+}
+
+/** The latest customers (or a name search) with what a person needs to act on each: their open draft and who holds them now. */
+export async function customerSearchRows(opts: { q?: string; limit: number }): Promise<CustomerSearchRow[]> {
+  const { rows } = await listCustomers(opts);
+  const ids = rows.map((r) => r.id);
+  const [callers, locks] = await Promise.all([callerSummaries(ids), getVisitLocks(ids)]);
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.full_name,
+    business: r.business_name,
+    mobile: r.mobile_number,
+    segment: r.segment,
+    last_visited_at: r.last_visited_at,
+    brand: r.default_brand_view,
+    visit_count: r.visit_count,
+    caller: callers.get(r.id) ?? null,
+    lock: locks.get(r.id) ?? null,
+  }));
 }
 
 export type CustomerRow = {

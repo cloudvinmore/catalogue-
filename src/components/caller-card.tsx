@@ -15,7 +15,7 @@ import { SegmentBadge } from '@/components/customer-badges';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { VisitLockNotice, VisitLockPill } from '@/components/visit-lock';
 import { Button } from '@/components/ui/button';
-import { PREFILL_MOBILE_KEY, readCustomerQuery, whatsappHref, type CallerSummary, type CustomerMatch, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
+import { PREFILL_MOBILE_KEY, readCustomerQuery, whatsappHref, type CallerSummary, type CustomerMatch, type CustomerSearchRow, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
 
@@ -33,8 +33,10 @@ export type CallerRights = {
 };
 
 /** `lastVisitedAt` is '' for a colleague's customer found by their exact number: only who they are is known, plus their usual catalogue. */
-type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; brand?: SessionBrand; caller: CallerSummary | null; lock: VisitLock | null };
-type SearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; caller: CallerSummary | null; lock: VisitLock | null };
+/** One customer as the lookup returns them. */
+export type CustomerHit = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; brand?: SessionBrand; caller: CallerSummary | null; lock: VisitLock | null };
+
+export const toCustomerRow = (r: CustomerSearchRow): CustomerHit => ({ id: r.id, name: r.name, business: r.business, mobile: r.mobile, segment: r.segment, lastVisitedAt: r.last_visited_at, brand: r.brand, caller: r.caller, lock: r.lock });
 
 const SESSION_CHANNELS = [
   { id: 'SHOWROOM', label: 'Showroom' },
@@ -49,7 +51,7 @@ export type CustomerSearch = ReturnType<typeof useCustomerSearch>;
 
 /** The lookup behind the Customers group. `enabled` false (no manage_customers, Present mode) asks nothing. */
 export function useCustomerSearch(query: string, enabled: boolean) {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<CustomerHit[]>([]);
   const [looking, setLooking] = useState(false);
   const [searched, setSearched] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -78,13 +80,13 @@ export function useCustomerSearch(query: string, enabled: boolean) {
           body: JSON.stringify(lookup ? { [kind]: value } : { q: value }),
         });
         if (!res.ok) throw new Error();
-        const body = (await res.json()) as { match?: CustomerMatch | null; caller?: CallerSummary | null; results?: SearchRow[] };
+        const body = (await res.json()) as { match?: CustomerMatch | null; caller?: CallerSummary | null; results?: CustomerSearchRow[] };
         if (mine !== sequence.current) return;
         const m = body.match;
         setRows(
           m
-            ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, brand: m.own ? undefined : (m.default_brand_view as SessionBrand), caller: body.caller ?? null, lock: m.lock }]
-            : (body.results ?? []).slice(0, 6).map((r) => ({ id: r.id, name: r.name, business: r.business, mobile: r.mobile, segment: r.segment, lastVisitedAt: r.last_visited_at, caller: r.caller, lock: r.lock })),
+            ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, brand: m.default_brand_view as SessionBrand, caller: body.caller ?? null, lock: m.lock }]
+            : (body.results ?? []).slice(0, 6).map(toCustomerRow),
         );
         setSearched(key);
       } catch {
@@ -109,7 +111,7 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
   const [pending, start] = useTransition();
   const [doing, setDoing] = useState<'visit' | 'draft' | 'repeat'>('visit');
   const [channel, setChannel] = useState<SessionChannel>('SHOWROOM');
-  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the quotation into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting visit…', '');
+  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the quotation into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Opening the catalogue…', '');
   const open = rows.length === 1 ? rows[0].id : picked;
 
   function go(href: string) {
@@ -124,6 +126,8 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
     start(async () => {
       const res = await runSafeAction(() => startCustomerSession(id, brand, { channel, next: draftId ? `/orders/${draftId}` : here }));
       if (!res.ok) return setFailure(res.error);
+      const who = rows.find((r) => r.id === id);
+      showFlash(`Now attending ${who?.business || who?.name || 'the customer'}`);
       go(res.data.redirect);
     });
   }
@@ -246,7 +250,7 @@ function CallerCard({
   onLeave,
   onRepeat,
 }: {
-  row: Row;
+  row: CustomerHit;
   rights: CallerRights;
   pending: boolean;
   /** How this customer reached us. */
@@ -317,7 +321,7 @@ function CallerCard({
             </Button>
           ) : null}
           <Button variant={draft ? 'outline' : 'default'} disabled={pending} onClick={onStart} className="sm:flex-1">
-            Start visit
+            Attend
           </Button>
         </div>
       )}

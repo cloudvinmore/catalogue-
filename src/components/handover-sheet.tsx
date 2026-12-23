@@ -75,7 +75,7 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
       >
         {chosen ? (
           <p className="text-sm font-normal text-ink">
-            Transfer {customerName} to {chosen.full_name}? Your visit will close.
+            Transfer {customerName} to {chosen.full_name}? You will no longer be attending them.
           </p>
         ) : targets === null ? (
           error ? null : (
@@ -94,7 +94,7 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
                     <span className="block truncate text-sm font-semibold text-ink">{t.full_name}</span>
                     {t.designation ? <span className="block truncate text-xs font-normal text-muted">{t.designation}</span> : null}
                   </span>
-                  {t.can_quote ? null : <span className="shrink-0 rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-medium text-ink-2">Visit only</span>}
+                  {t.can_quote ? null : <span className="shrink-0 rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-medium text-ink-2">No quotations</span>}
                 </button>
               </li>
             ))}

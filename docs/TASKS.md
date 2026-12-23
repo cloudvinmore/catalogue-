@@ -1446,6 +1446,17 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] **Reading size**: form fields 16px on phones, body and controls 14 to 16px, captions 12px or more except `micro` and photo marks; 44px targets.
 - [x] Screens checked by eye at 375 x 812, 390 x 844, 768 x 1024 and 1280 x 800 against a throwaway stand-in with made-up data (deleted afterwards; Cloud never touched).
 - [x] `npm run typecheck`, `npm run lint`, `npm run build`, `check-qa-fixes`, `check-loose-pieces`, `check-customer-paste`, `check-catalogue-access`.
-- [ ] **Left out, needs a decision or SQL**: Institution customer type; Convert to PI (retired in 028); an approval status (Expiring soon stands in its place); a banner link to one product or offer; a call / WhatsApp log; town, follow-up method and time as real columns.
+- [ ] **Left out, needs a decision or SQL**: Institution customer type; Convert to PI (retired in 028); an approval status (Expiring soon stands in its place); a call / WhatsApp log; town, follow-up method and time as real columns.
 - [ ] Known, older than this change: under heavy load some pages log a React hydration mismatch (#418) and redraw. Seen on the committed code too (10 of 36 loads, 6 of 36 with this change).
 - [ ] Not verified on Cloud or physical devices: real sessions, sharing a PDF into WhatsApp, date and time pickers and the keyboard on iPhone and Android.
+
+## Banner, "Attend customer" wording, connections and fonts (2026-12-23, zero SQL, zero new deps)
+- [x] **Home banner**: brand tabs removed from the picture; swipe and drag stay within the deck; tap opens the linked product or the brand's catalogue; dots and Pause only; 16:9 on phones.
+- [x] **Link to product (optional)** per slide in `/admin/products/banners` (price-free search), honoured on staff Home (brand lock) and dealer Home (allowed brands and 055 rules), with the catalogue as the fallback.
+- [x] **Wording**: Start visit / Close visit / session replaced by Attend customer / Attending / Finish & follow-up on every screen.
+- [x] **Quick Attend** dialog on Home; New quotation (Home and Quotations) offers the open draft, the catalogue, or a customer to choose; strip draft badge opens the draft.
+- [x] **Fault fixed**: filters on Quotations, Customers and Complaints sometimes loaded without appearing (`Nudge` in `nav-progress.tsx`): 0 stuck in 68 changes after the fix.
+- [x] **Fonts**: every drawn face checked at 375, 390 and 768px, no fallback font; General title drawn in its real bold, drawer titles in Marcellus, small tags raised to 12px, a cut-off touch area on Follow-ups.
+- [x] Clicked through at 390 x 844 and 768 x 1024, screens checked at 375, 390, 768 and 1280px on a throwaway stand-in with made-up data (deleted afterwards; Cloud never touched).
+- [x] `npm run typecheck`, `npm run lint`, `npm run build`, `check-qa-fixes`, `check-loose-pieces`, `check-customer-paste`, `check-catalogue-access`, `check-framing`, `check-photo-edit`.
+- [ ] Not verified on Cloud or physical devices: real sessions, swiping on iPhone and Android, a product link on a real banner.

@@ -16,7 +16,7 @@ import { runSafeAction } from '@/lib/net-action';
 import { VISIT_OUTCOMES, type VisitOutcome } from '@/lib/followups-shared';
 
 /**
- * Closing a customer visit: the shortlist that will be saved (and sent as a lookbook), how the visit went, and the follow-up. The
+ * Finishing with a customer: the shortlist that will be saved (and sent as a lookbook), how the visit went, and the follow-up. The
  * follow-up is on to begin with, at 2 days when there is a shortlist to follow up on, else tomorrow. One tap closes without it.
  */
 export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; onClose: () => void; customerName?: string | null }) {
@@ -49,7 +49,7 @@ export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; 
       if (!res.ok) return setError(res.error);
       shortlist?.clear();
       onClose();
-      showFlash(withFollowup ? 'Visit closed. Follow-up scheduled.' : 'Visit closed.');
+      showFlash(`Finished with ${customerName ?? 'the customer'}${withFollowup ? '. Follow-up scheduled.' : ''}`);
       router.refresh();
     });
   }
@@ -61,20 +61,19 @@ export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; 
       focusSelector={null}
       busy={pending}
       mobileFullScreen
-      title="Close visit"
-      note={customerName ?? undefined}
+      title={`Finish with ${customerName ?? 'this customer'}`}
       footer={
         <div className="flex flex-col gap-2">
           {error ? <Alert tone="error">{error}</Alert> : null}
           <DialogActions className="sm:flex-col-reverse sm:[&>*]:w-full">
             {scheduling ? (
               <Button type="button" variant="ghost" onClick={() => finish(false)} disabled={pending}>
-                Close without follow-up
+                Finish without follow-up
               </Button>
             ) : null}
             <Button type="submit" form={formId} disabled={pending}>
               {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-              {scheduling ? 'Schedule & finish' : 'Close visit'}
+              {scheduling ? 'Schedule & finish' : 'Finish'}
             </Button>
           </DialogActions>
         </div>
@@ -102,7 +101,7 @@ export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; 
                 <span className="block font-semibold text-ink tabular-nums">
                   {count} shortlisted {count === 1 ? 'product' : 'products'}
                 </span>
-                Saved to this visit when you close it.
+                Saved to their record when you finish.
               </p>
             </div>
             <SendLookbook productIds={productIds} customerName={customerName ?? null} label="Share lookbook on WhatsApp" auto />

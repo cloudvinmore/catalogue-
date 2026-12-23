@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { ArrowUpDown, ClipboardList, Plus, Search, SearchX } from 'lucide-react';
+import { NewQuotationButton } from '@/components/new-quotation-button';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -13,7 +14,7 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { nextFollowupDates } from '@/lib/followups';
 import { formatDayRange, istDayEnd, istDayStart } from '@/lib/ist-date';
 import { canOpen } from '@/lib/nav';
-import { countOrders, listOrders, ORDER_GROUPS, ORDER_SORTS, type OrderSort } from '@/lib/orders';
+import { countOrders, listOrders, openDraftSummary, ORDER_GROUPS, ORDER_SORTS, type OrderSort } from '@/lib/orders';
 import { readSearch } from '@/lib/search-cookie';
 import { cn } from '@/lib/utils';
 import { searchOrders } from './actions';
@@ -24,7 +25,7 @@ export const metadata: Metadata = { title: 'Quotations' };
 
 const PAGE = 24;
 const MAX_ROWS = 300;
-type Search = { group?: string; s?: string; all?: string; from?: string; to?: string; sort?: string; show?: string };
+type Search = { status?: string; /** The older name of `status`. */ group?: string; s?: string; all?: string; from?: string; to?: string; sort?: string; show?: string };
 
 const isDate = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
 /** The four on the page; the rest are in Filters. */
@@ -38,7 +39,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const scoped = activeCustomer && !showAll ? activeCustomer : null;
   // The term itself is never in the URL (it can be a mobile number): `?s=1` says to read it back from this person's cookie.
   const q = sp.s === '1' ? await readSearch('orders', profile.id) : undefined;
-  const group = sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
+  const asked = sp.status ?? sp.group;
+  const group = asked && ORDER_GROUPS[asked] ? asked : '';
   const sort = (Object.keys(ORDER_SORTS) as OrderSort[]).find((k) => k === sp.sort) ?? 'newest';
   const [from, to] = isDate(sp.from) && isDate(sp.to) && sp.from > sp.to ? [sp.to, sp.from] : [isDate(sp.from) ? sp.from : '', isDate(sp.to) ? sp.to : ''];
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), MAX_ROWS);
@@ -58,7 +60,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   const href = (patch: Partial<Search>) => {
     const query = new URLSearchParams();
-    for (const [k, v] of Object.entries({ group, s: q ? '1' : undefined, all: showAll ? '1' : undefined, from, to, sort: sort === 'newest' ? undefined : sort, ...patch })) if (v) query.set(k, String(v));
+    for (const [k, v] of Object.entries({ status: group, s: q ? '1' : undefined, all: showAll ? '1' : undefined, from, to, sort: sort === 'newest' ? undefined : sort, ...patch })) if (v) query.set(k, String(v));
     const qs = query.toString();
     return qs ? `/orders?${qs}` : '/orders';
   };
@@ -69,7 +71,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   // A salesperson has no "all quotations": the other view is their own across every customer (048).
   const allLabel = ownSalesScope(profile) !== null ? 'My quotations' : 'All quotations';
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
-  const newHref = activeCustomer ? '/catalogue' : '/customers?find=1&next=/catalogue';
+  const attending = activeCustomer ? { name: activeName, draft: await openDraftSummary(activeCustomer.customerId) } : null;
   const canStart = customers && canOpen(profile, '/catalogue');
   const keep: Record<string, string> = {};
   if (q) keep.s = '1';
@@ -83,9 +85,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div className="flex items-center justify-between gap-3">
         <h1 className="page-title min-w-0">Quotations</h1>
         {canStart ? (
-          <Link href={newHref} className={cn(buttonVariants(), 'shrink-0 px-4')}>
+          <NewQuotationButton attending={attending} className={cn(buttonVariants(), 'shrink-0 px-4')}>
             <Plus aria-hidden /> New quotation
-          </Link>
+          </NewQuotationButton>
         ) : null}
       </div>
 
@@ -101,7 +103,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       ) : null}
 
       <form action={searchOrders} role="search" className="relative">
-        {group ? <input type="hidden" name="group" value={group} /> : null}
+        {group ? <input type="hidden" name="status" value={group} /> : null}
         {showAll ? <input type="hidden" name="all" value="1" /> : null}
         <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" aria-hidden />
         <Input
@@ -120,10 +122,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <MetricStrip
         label="Quotation totals"
         metrics={[
-          { key: 'draft', label: 'Drafts', value: counts.draft, href: href({ group: 'draft' }) },
-          { key: 'quotation', label: 'Quotations', value: counts.quotation, href: href({ group: 'quotation' }) },
-          { key: 'pi', label: 'Proforma invoices', value: counts.pi, href: href({ group: 'pi' }) },
-          { key: 'expiring', label: 'Expiring soon', value: counts.expiring, href: href({ group: 'expiring' }) },
+          { key: 'draft', label: 'Drafts', value: counts.draft, href: href({ status: 'draft' }) },
+          { key: 'quotation', label: 'Quotations', value: counts.quotation, href: href({ status: 'quotation' }) },
+          { key: 'pi', label: 'Proforma invoices', value: counts.pi, href: href({ status: 'pi' }) },
+          { key: 'expiring', label: 'Expiring soon', value: counts.expiring, href: href({ status: 'expiring' }) },
         ]}
       />
 
@@ -131,7 +133,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         {PILLS.map((k) => (
           <Link
             key={k || 'all'}
-            href={href({ group: k || undefined })}
+            href={href({ status: k || undefined })}
             replace
             scroll={false}
             aria-current={group === k ? 'true' : undefined}
@@ -164,9 +166,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             title={scoped ? `No quotations for ${activeName} yet` : 'No quotations yet'}
             actions={
               canStart ? (
-                <Link href={newHref} className={buttonVariants({ variant: 'outline' })}>
-                  {scoped ? 'Open catalogue' : 'Select a customer'}
-                </Link>
+                <NewQuotationButton attending={attending} className={buttonVariants({ variant: 'outline' })}>
+                  {scoped ? 'Open catalogue' : 'New quotation'}
+                </NewQuotationButton>
               ) : null
             }
           >

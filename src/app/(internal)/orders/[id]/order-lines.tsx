@@ -285,11 +285,12 @@ export function ReadOnlyLines({ items, showRequested, gstInclusive }: { items: O
                 <span className="whitespace-nowrap tabular-nums">{l.sku}</span>
               </p>
               <div className="mt-1.5 flex items-baseline justify-between gap-3 text-muted">
-                <p className="text-sm tabular-nums">
+                <p className="min-w-0 text-sm tabular-nums">
                   <span className="whitespace-nowrap">
                     {l.qty} × {formatRupees(l.netUnit)}
                   </span>
-                  {l.discountValue > 0 ? <span className="whitespace-nowrap">{` · ${discountLabel(l)}`}</span> : null}
+                  {/* the space stays outside the span, or the two never break apart on a phone */}
+                  {l.discountValue > 0 ? <> <span className="whitespace-nowrap">· {discountLabel(l)}</span></> : null}
                 </p>
                 <p className="shrink-0 text-[13px]">{gstBasisLabel(gstInclusive, l.gstRate)}</p>
               </div>
