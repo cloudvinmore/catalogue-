@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PUSH_SAVED_KEY } from '@/lib/notifications/shared';
-import { PUSH_PUBLIC_KEY, pushChosenOff, setPushChosenOff, subscribeThisBrowser } from '@/lib/push-client';
+import { PUSH_PUBLIC_KEY, pushChosenOff, pushRefused, setPushChosenOff, subscribeThisBrowser } from '@/lib/push-client';
 import { cn } from '@/lib/utils';
 
 const DISMISSED = 'indfurn_push_dismissed';
@@ -18,7 +18,8 @@ export function resaveSubscription(userId: string) {
   if (!PUSH_PUBLIC_KEY || !window.isSecureContext) return;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
   // Switched off on this device from /account: stay off until the person turns it on there.
-  if (Notification.permission !== 'granted' || pushChosenOff(userId)) return;
+  // A shared showroom tablet the server has already refused: asking again only logs another refusal.
+  if (Notification.permission !== 'granted' || pushChosenOff(userId) || pushRefused()) return;
   try {
     if (sessionStorage.getItem(PUSH_SAVED_KEY) === userId) return;
     sessionStorage.setItem(PUSH_SAVED_KEY, userId);

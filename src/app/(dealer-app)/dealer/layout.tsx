@@ -17,6 +17,7 @@ import { Flash } from '@/components/flash';
 import { dealerWishlistIds } from '@/lib/dealer/wishlist';
 import { NavProgress } from '@/components/nav-progress';
 import { NotificationBridge } from '@/components/notification-bridge';
+import { PhotoLinkRecovery } from '@/components/photo-link-recovery';
 import { Button } from '@/components/ui/button';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -49,6 +50,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
     <div className="dealer-guard min-h-dvh bg-paper">
       <DealerShield />
       <NavProgress />
+      <PhotoLinkRecovery />
       {ready ? <NotificationBridge /> : null}
       {/* Never polls (`initial` null): the number follows server renders, which NotificationBridge asks for when an alert arrives. */}
       <PendingCountProvider initial={null}>

@@ -20,6 +20,7 @@ import { BottomNav } from '@/components/nav-links';
 import { NavProgress } from '@/components/nav-progress';
 import { PendingCountProvider } from '@/components/pending-count';
 import { PendingCountSeed } from '@/components/pending-seed';
+import { PhotoLinkRecovery } from '@/components/photo-link-recovery';
 import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
 import { StaffShield } from '@/components/staff/shield';
 import { StaffWatermark, staffWatermarkVars } from '@/components/staff/watermark';
@@ -62,6 +63,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         {marked ? <StaffShield /> : null}
         {marks.watermark ? <StaffWatermark profile={profile} /> : null}
         <NavProgress />
+        <PhotoLinkRecovery />
         <PendingCountProvider initial={null}>
           <ShortlistProvider enabled={false}>
             <PresentBar brand={viewer.present.brand} prices={viewer.present.prices} categories={presentChips} expiresAt={viewer.present.expiresAt} />
@@ -96,6 +98,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
       {marked ? <StaffShield /> : null}
       {marks.watermark ? <StaffWatermark profile={profile} /> : null}
       <NavProgress />
+      <PhotoLinkRecovery />
       <PendingCountProvider initial={hasPendingList ? 0 : null}>
         <Suspense fallback={null}>
           <PendingCountSeed profile={profile} />

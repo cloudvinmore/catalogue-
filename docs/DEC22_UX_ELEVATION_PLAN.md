@@ -180,6 +180,7 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - Remember a showroom tablet's push refusal on that browser.
 - `scripts/clean-orphan-photos.ts`: dry run by default; `--yes` only when the owner asks.
 - Owner tasks: photos for the two products in finding 7; switch on leaked-password protection.
+- [x] Batch 8 written 2026-12-23 (no SQL, no new deps). Checked via `typecheck`, `lint`, `build`, and the in-app browser against a throwaway local page running the real components with made-up photos and a fake push route (deleted afterwards). The script was run only against a fake storage service. Not yet run or tested on Cloud; the owner tasks above are still open.
 
 ## Design rules for every UI batch (from the seven skills)
 - **Space and shape:** nested corners share a centre (outer radius = inner + padding); no box inside a box; shadows for raised surfaces, hairlines for division. Photos keep the 1px black 10% outline.

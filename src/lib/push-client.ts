@@ -40,9 +40,39 @@ export async function subscribeThisBrowser(): Promise<string | null> {
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const res = await call('POST', subscription.toJSON());
-  if (res.ok) return null;
-  if (res.status === 409) await subscription.unsubscribe(); // a shared showroom tablet: nothing is left behind on it
+  if (res.ok) {
+    rememberRefusal(false);
+    return null;
+  }
+  if (res.status === 409) {
+    rememberRefusal(true); // a shared showroom tablet: the quiet re-save stops asking
+    await subscription.unsubscribe(); // and nothing is left behind on it
+  }
   return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Unable to turn on notifications. Please try again.';
+}
+
+/*
+ * The server refused this browser (409: a shared showroom tablet). It is the browser that is refused, not the person, so it
+ * outlasts tabs and sign-ins. It ends when a tap on Enable succeeds, or after a week, in case the tablet stopped being shared.
+ */
+const REFUSED = 'indfurn_push_refused';
+const REFUSED_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function pushRefused(): boolean {
+  try {
+    return Date.now() - Number(localStorage.getItem(REFUSED) ?? 0) < REFUSED_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberRefusal(refused: boolean): void {
+  try {
+    if (refused) localStorage.setItem(REFUSED, String(Date.now()));
+    else localStorage.removeItem(REFUSED);
+  } catch {
+    /* storage blocked */
+  }
 }
 
 /** Removes this browser's subscription for the signed-in person and from the browser. Returns an error to show. */

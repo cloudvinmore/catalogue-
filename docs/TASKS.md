@@ -1429,3 +1429,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Verified via `npm run typecheck`, `npm run lint`, `npm run build`, and the in-app browser on a temporary stand-in with made-up data (deleted afterwards) at 375 / 768 / 1024 / 1280px: computed face and weight on titles, Figtree's own ₹ glyph, tabular prices on product, quotation and dealer pages, no horizontal overflow. The dealer cart holds no price by design.
 - [ ] Known, not caused by this batch's fonts alone: Google Fonts sometimes returns a font address Next cannot read, and `next build` / `next dev` then fails or falls back. Seen with Fraunces, Jost, Cinzel and once Figtree; one build attempt failed and the retry passed.
 - [ ] Not verified on Cloud or physical devices: real signed-in sessions, iPhone and Android rendering, and every converted heading screen by screen (complaints, operations and onboarding screens were checked in code only).
+
+## UX elevation, Batch 8: small audit fixes (2026-12-23, zero SQL, zero new deps)
+- [x] A signed product photo that fails to load refreshes the page's links once (`components/photo-link-recovery.tsx`, both signed-in shells): one refresh per page per hour, none offline, none without `sessionStorage`. `useLoadMore` now takes the re-signed links, for the later "Show more" batches too.
+- [x] A shared showroom tablet's push refusal (409) is remembered on that browser for a week; the quiet re-save stops asking. A tap on Enable or the Settings switch still asks, and a success clears it.
+- [x] `scripts/clean-orphan-photos.ts`: lists unused files under `product-images/products/`; deletes only with `--yes`; files under 48 hours old are kept.
+- [x] Verified via `npm run typecheck`, `npm run lint`, `npm run build`, a throwaway browser stand-in (recovers once, a missing file does not loop, offline does nothing, no re-save on later tabs) and the script against a fake storage service.
+- [ ] Not verified on Cloud: an actually expired link, a real paired tablet, and the script's dry run on the real bucket.
+- [ ] Owner: run `npx tsx scripts/clean-orphan-photos.ts` (dry run), check the list, then `--yes` if wanted; add photos for GN-CAF-CARNIVAL and GN-CAF-NIA; switch on leaked-password protection.

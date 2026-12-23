@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { PHOTO_LINKS_EXPIRED } from '@/components/photo-link-recovery';
 import type { NextBatch } from '@/lib/load-more';
 
 type Card = { id: string };
@@ -57,7 +58,8 @@ export function useLoadMore<T extends Card>({
   const [seen, setSeen] = useState(first);
   if (seen !== first) {
     setSeen(first);
-    setList(list.read >= first.length && startsWith(list.items, first) ? { ...list, total, hasMore: list.read < total } : fromServer);
+    // The server's own cards are taken as sent, so a re-signed photo address replaces the old one.
+    setList(list.read >= first.length && startsWith(list.items, first) ? { ...list, items: [...first, ...list.items.slice(first.length)], total, hasMore: list.read < total } : fromServer);
   }
 
   const [pending, setPending] = useState(false);
@@ -98,6 +100,36 @@ export function useLoadMore<T extends Card>({
       setPending(false);
     }
   }
+
+  // Photo links expired on a page left open: a refresh renews the first batch only, so read the later ones again for theirs.
+  // Cards, order and scroll position stay as they are.
+  const latest = useRef({ read: list.read, load });
+  latest.current = { read: list.read, load };
+  useEffect(() => {
+    async function renew() {
+      const { read, load } = latest.current;
+      const links = new Map<string, unknown>();
+      try {
+        for (let offset = first.length; offset < read; ) {
+          const batch = await load(offset);
+          if (!batch.ok || batch.scope !== scope || batch.items.length === 0) break;
+          for (const card of batch.items) links.set(card.id, (card as { heroUrl?: unknown }).heroUrl);
+          offset += batch.items.length;
+        }
+      } catch {
+        return; // no connection: the cards stay as they are
+      }
+      if (links.size === 0) return;
+      setList((now) => {
+        const next = { ...now, items: now.items.map((card) => (links.has(card.id) ? { ...card, heroUrl: links.get(card.id) } : card)) };
+        kept.set(scope, next);
+        return next;
+      });
+    }
+    const onExpired = () => void renew();
+    window.addEventListener(PHOTO_LINKS_EXPIRED, onExpired);
+    return () => window.removeEventListener(PHOTO_LINKS_EXPIRED, onExpired);
+  }, [scope, first.length]);
 
   // The address follows the screen. In an effect, so the server action has left the router's queue (a history write while it is
   // still there makes Next refetch the page), and never while a navigation is on its way (the write would cancel the tap).
