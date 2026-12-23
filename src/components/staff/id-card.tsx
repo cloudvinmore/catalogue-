@@ -2,12 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import type { StaffCard } from '@/lib/auth/employee';
-import { barcodeDataUrl, buildIdCardPdf, cardLink, cardQrDataUrl } from '@/lib/qr/id-card';
+import { barcodeDataUrl, buildIdCardPdf, cardLink, cardQrDataUrl, type CardPdfOptions, type PrintableStaffCard } from '@/lib/qr/id-card';
 import { monogram } from '@/lib/qr/monogram';
 import { downloadBlob } from '@/lib/qr/stickers';
 import type { EmployeeRow } from '@/lib/types';
 
-export const toCard = (e: Pick<EmployeeRow, 'full_name' | 'employee_code' | 'designation' | 'organisation' | 'department' | 'doj' | 'blood_group' | 'phone' | 'emergency_phone' | 'id_card_token' | 'avatarUrl'>): StaffCard => ({
+export const toCard = (
+  e: Pick<EmployeeRow, 'full_name' | 'employee_code' | 'designation' | 'organisation' | 'department' | 'doj' | 'blood_group' | 'phone' | 'emergency_phone' | 'id_card_token' | 'avatarUrl'> & {
+    show_phone_on_card?: boolean;
+    show_emergency_on_card?: boolean;
+    desk_phone?: string | null;
+  },
+): PrintableStaffCard => ({
   full_name: e.full_name,
   employee_code: e.employee_code ?? '',
   designation: e.designation,
@@ -19,13 +25,20 @@ export const toCard = (e: Pick<EmployeeRow, 'full_name' | 'employee_code' | 'des
   emergency_phone: e.emergency_phone,
   card_token: e.id_card_token,
   photo_url: e.avatarUrl,
+  show_phone_on_card: e.show_phone_on_card,
+  show_emergency_on_card: e.show_emergency_on_card,
+  desk_phone: e.desk_phone ?? null,
 });
 
 /** Builds the CR80 ID-card PDF (QR + Staff ID barcode) for the given people and downloads it. */
-export async function printIdCards(people: Parameters<typeof toCard>[0][], filename = `indfurn-staff-id-cards-${new Date().toISOString().slice(0, 10)}.pdf`) {
+export async function printIdCards(
+  people: Parameters<typeof toCard>[0][],
+  filename = `indfurn-staff-id-cards-${new Date().toISOString().slice(0, 10)}.pdf`,
+  opts?: CardPdfOptions,
+) {
   const cards = people.filter((p) => p.employee_code).map(toCard);
   if (!cards.length) return;
-  downloadBlob(await buildIdCardPdf(cards), filename);
+  downloadBlob(await buildIdCardPdf(cards, opts), filename);
 }
 
 /** What goes on this person's card: portrait, verification QR and Staff ID barcode. */

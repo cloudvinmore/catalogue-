@@ -6,7 +6,7 @@ import { authorize } from '@/lib/auth/session';
 import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
-import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
+import { writeCardChange } from '@/lib/staff-card-write';
 import { resetPersonalDevice } from '@/lib/device/team';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -162,14 +162,11 @@ export async function setMemberCard(id: string, change: unknown, leaderId?: stri
   return res;
 }
 
-/** Replace the QR link on a direct report's ID card. */
-export async function renewMemberCard(id: string, leaderId?: string): Promise<ActionResult> {
-  const g = await gate(leaderId);
-  if (!g.ok) return g;
-  if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
-  const res = await rotateCardToken(id);
-  if (res.ok) revalidatePath('/team');
-  return res;
+/** Permanent ID card replacement is Owner-only (migration 061) so managers cannot accidentally break a 5-year PVC card. */
+export async function renewMemberCard(_id: string, _leaderId?: string): Promise<ActionResult> {
+  void _id;
+  void _leaderId;
+  return { ok: false, error: 'Only the owner can replace a permanent ID card QR (Admin → Permanent ID cards).' };
 }
 
 export async function resetMemberPassword(id: string, newPassword: string, leaderId?: string): Promise<ActionResult> {

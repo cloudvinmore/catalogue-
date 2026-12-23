@@ -85,8 +85,16 @@ const CARD_ROLES = ['manager', 'sales_staff', 'warehouse_staff', 'accounts_staff
  * returns an internal id, so a stranger with a token never learns it).
  */
 export async function profileIdForCardToken(token: string): Promise<string | null> {
-  if (!CARD_TOKEN_RE.test(token)) return null;
-  const { data } = await createAdminClient().from('profiles').select('id').eq('id_card_token', token).in('role', CARD_ROLES).maybeSingle();
+  const clean = token.trim().toLowerCase();
+  if (!CARD_TOKEN_RE.test(clean)) return null;
+  const admin = createAdminClient();
+  // Also resolve revoked/paused historical physical cards from staff_cards (061) so scanning a replaced card still alerts.
+  const { data: cardRow, error: cardErr } = await admin.from('staff_cards').select('profile_id').eq('token', clean).maybeSingle();
+  if (!cardErr && cardRow?.profile_id) {
+    const { data: prof } = await admin.from('profiles').select('id').eq('id', cardRow.profile_id).in('role', CARD_ROLES).maybeSingle();
+    return (prof?.id as string | undefined) ?? null;
+  }
+  const { data } = await admin.from('profiles').select('id').eq('id_card_token', clean).in('role', CARD_ROLES).maybeSingle();
   return (data?.id as string | undefined) ?? null;
 }
 

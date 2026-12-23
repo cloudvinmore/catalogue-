@@ -7,6 +7,7 @@ import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/brandi
 import { requireStaffPhotos } from '@/lib/auth/session';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
+import type { CardPrintPerson } from '@/lib/staff-cards-shared';
 import { createClient } from '@/lib/supabase/server';
 import { DealerLogos } from './dealer-logos';
 import type { ManagerOption } from './new-request-sheet';
@@ -45,8 +46,9 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   }
   const canRequest = canSubmitStaffRequests(profile);
   const supabase = await createClient();
-  const [{ data, error }, managers] = await Promise.all([
+  const [{ data, error }, printRes, managers] = await Promise.all([
     supabase.rpc('list_staff_for_media'),
+    supabase.rpc('list_staff_for_card_print'),
     canRequest ? supabase.rpc('list_active_managers').then((r) => r.data) : null,
   ]);
   if (error) throw new Error('The staff list could not be loaded.');
@@ -55,10 +57,47 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   const urls = await signMediaPaths(STAFF_AVATAR_BUCKET, rows.flatMap((r) => (r.avatar_path ? [r.avatar_path] : [])));
   const staff = rows.map((r) => ({ ...r, avatarUrl: r.avatar_path ? (urls[r.avatar_path] ?? null) : null }));
 
+  // Scoped print-export projection (061). Falls back cleanly if 061 is not yet applied — never leaks hidden phones.
+  const rawPrint =
+    !printRes.error && Array.isArray(printRes.data)
+      ? (printRes.data as Omit<CardPrintPerson, 'avatarUrl'>[])
+      : rows.map((r) => ({
+          id: r.id,
+          employee_code: r.employee_code,
+          full_name: r.full_name,
+          designation: r.designation,
+          department: r.department,
+          organisation: r.organisation,
+          role: r.role,
+          is_active: r.is_active,
+          avatar_path: r.avatar_path,
+          id_card_token: r.id_card_token,
+          card_status: 'ACTIVE' as const,
+          card_batch_label: null,
+          work_phone: r.show_phone_on_card ? r.phone : null,
+          show_phone_on_card: r.show_phone_on_card,
+          show_emergency_on_card: false,
+          doj: null,
+          blood_group: null,
+          emergency_phone: null,
+          desk_phone: null,
+          sensitive_allowed: false,
+        }));
+  const printStaff: CardPrintPerson[] = rawPrint.map((p) => ({
+    ...p,
+    avatarUrl: p.avatar_path ? (urls[p.avatar_path] ?? null) : null,
+  }));
+
   return (
     <div className="flex flex-col gap-5">
       {back}
-      <StaffMediaView tabs={tabs} staff={staff} managers={(managers ?? []) as ManagerOption[]} canRequest={canRequest} />
+      <StaffMediaView
+        tabs={tabs}
+        staff={staff}
+        printStaff={printStaff}
+        managers={(managers ?? []) as ManagerOption[]}
+        canRequest={canRequest}
+      />
     </div>
   );
 }

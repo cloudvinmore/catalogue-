@@ -91,3 +91,21 @@ export async function resolvePublicStaffCard(token: string): Promise<ResolvedPub
 export async function getPublicStaffCard(token: string): Promise<PublicStaffCard | null> {
   return (await resolvePublicStaffCard(token))?.card ?? null;
 }
+
+/**
+ * Optional future per-card redirect target (migration 061). Returns an https:// URL only when the card and profile are
+ * both ACTIVE. Gracefully returns null while migration 061 is not yet applied.
+ */
+export async function getStaffCardRedirect(token: string): Promise<string | null> {
+  const clean = token.trim().toLowerCase();
+  if (!CARD_TOKEN_RE.test(clean)) return null;
+  const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await anon.rpc('get_staff_card_redirect', { p_token: clean });
+  if (error || typeof data !== 'string' || !data.trim()) return null;
+  try {
+    const parsed = new URL(data.trim());
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}

@@ -15369,6 +15369,117 @@ create index if not exists customer_followups_created_by_idx on public.customer_
 create index if not exists customer_followups_visit_idx on public.customer_followups (visit_id);
 -- <<< 060:schema
 
+-- >>> 061:schema
+-- ---------------------------------------------------------------------
+-- 1. Permanent card registry (decoupled from mutable profile fields)
+-- ---------------------------------------------------------------------
+create table if not exists public.staff_cards (
+  token             text primary key check (token ~ '^[0-9a-f]{48}$'),
+  profile_id        uuid references public.profiles(id) on delete set null,
+  status            text not null default 'ACTIVE' check (status in ('ACTIVE', 'PAUSED', 'REVOKED')),
+  batch_label       text check (batch_label is null or length(batch_label) <= 120),
+  redirect_url      text check (redirect_url is null or (length(redirect_url) <= 500 and redirect_url ~ '^https://[A-Za-z0-9.-]+(/[^\s]*)?$')),
+  custom_meta       jsonb not null default '{}'::jsonb check (jsonb_typeof(custom_meta) = 'object'),
+  issued_at         timestamptz not null default now(),
+  issued_by         uuid references public.profiles(id) on delete set null,
+  paused_at         timestamptz,
+  pause_note        text check (pause_note is null or length(pause_note) <= 240),
+  revoked_at        timestamptz,
+  revoked_by        uuid references public.profiles(id) on delete set null,
+  revoked_reason    text check (revoked_reason is null or revoked_reason in ('LOST', 'STOLEN', 'DAMAGED', 'REPLACED', 'OTHER')),
+  revoked_note      text check (revoked_note is null or length(revoked_note) <= 240),
+  replaced_by_token text references public.staff_cards(token) on delete set null,
+  updated_at        timestamptz not null default now()
+);
+
+create index if not exists staff_cards_profile_idx
+  on public.staff_cards (profile_id) where profile_id is not null;
+create index if not exists staff_cards_status_idx
+  on public.staff_cards (status, issued_at desc);
+create unique index if not exists staff_cards_one_live_per_profile_idx
+  on public.staff_cards (profile_id) where profile_id is not null and status in ('ACTIVE', 'PAUSED');
+
+-- Keep staff_cards updated whenever a profile is created or its token changes outside the card RPCs.
+create or replace function app.sync_staff_card_from_profile() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(current_setting('app.staff_card_op', true), '') = 'rpc' then
+    return new;
+  end if;
+  if not app.is_internal_role(new.role::text) or new.role::text = 'super_admin' then
+    return new;
+  end if;
+  if new.id_card_token is null or new.id_card_token !~ '^[0-9a-f]{48}$' then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and old.id_card_token is distinct from new.id_card_token then
+    update public.staff_cards
+       set status = 'REVOKED',
+           revoked_at = coalesce(revoked_at, now()),
+           revoked_reason = coalesce(revoked_reason, 'REPLACED'),
+           revoked_note = coalesce(revoked_note, 'Token updated on profile'),
+           updated_at = now()
+     where token = old.id_card_token
+       and profile_id = new.id
+       and status in ('ACTIVE', 'PAUSED');
+  end if;
+
+  if tg_op = 'INSERT' or old.id_card_token is distinct from new.id_card_token then
+    insert into public.staff_cards (token, profile_id, status, batch_label, issued_at, issued_by)
+    values (new.id_card_token, new.id, 'ACTIVE', 'Initial card', now(), auth.uid())
+    on conflict (token) do nothing;
+
+    if tg_op = 'UPDATE' and old.id_card_token is distinct from new.id_card_token then
+      update public.staff_cards
+         set replaced_by_token = new.id_card_token,
+             updated_at = now()
+       where token = old.id_card_token
+         and profile_id = new.id
+         and replaced_by_token is null;
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists profiles_sync_staff_cards on public.profiles;
+create trigger profiles_sync_staff_cards
+  after insert or update of id_card_token on public.profiles
+  for each row execute function app.sync_staff_card_from_profile();
+
+-- Idempotent backfill for every existing non-owner internal profile.
+insert into public.staff_cards (token, profile_id, status, batch_label, issued_at)
+select p.id_card_token, p.id, 'ACTIVE', 'Initial card', p.created_at
+  from public.profiles p
+ where p.id_card_token ~ '^[0-9a-f]{48}$'
+   and p.role::text in ('manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','ops_staff')
+on conflict (token) do nothing;
+
+-- ---------------------------------------------------------------------
+-- 2. Print export audit log
+-- ---------------------------------------------------------------------
+create table if not exists public.staff_card_print_exports (
+  id                 bigserial primary key,
+  exported_by        uuid references public.profiles(id) on delete set null,
+  exported_by_name   text not null,
+  exported_by_code   text,
+  export_kind        text not null check (export_kind in ('BULK_PDF', 'DESIGNER_PACK')),
+  layout             text check (layout is null or length(layout) <= 60),
+  card_count         integer not null check (card_count between 1 and 1000),
+  included_sensitive boolean not null default false,
+  employee_codes     text[] not null default '{}'::text[],
+  created_at         timestamptz not null default now()
+);
+
+create index if not exists staff_card_print_exports_created_idx
+  on public.staff_card_print_exports (created_at desc, id desc);
+
+-- Owner switch for whether Digital Marketing may export DOJ, blood group, and emergency phone for physical PVC printing.
+insert into public.app_settings (key, value)
+values ('allow_media_print_card_details', '{"enabled": false}'::jsonb)
+on conflict (key) do nothing;
+-- <<< 061:schema
+
 -- RLS on for every table straight away (002 in step 3 does the same and adds the policies).
 alter table public.dealer_orgs enable row level security;
 alter table public.profiles enable row level security;
@@ -15422,5 +15533,7 @@ alter table public.mto_shades enable row level security;
 alter table public.product_mto_shades enable row level security;
 alter table public.dealer_wishlists enable row level security;
 alter table public.product_view_daily enable row level security;
+alter table public.staff_cards enable row level security;
+alter table public.staff_card_print_exports enable row level security;
 
 select 'step 2 done: run 03_policies_rpcs_buckets_seed.sql next' as status;

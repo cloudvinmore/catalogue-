@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
-import { employeeEmail } from '@/lib/auth/employee';
+import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
+import { CARD_REPLACE_REASONS, type CardReplaceReason } from '@/lib/staff-cards-shared';
 import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -135,13 +136,90 @@ export async function setEmployeeCard(id: string, change: unknown): Promise<Acti
   return res;
 }
 
-/** Replace the QR link on someone's ID card. The account is untouched. */
-export async function renewEmployeeCard(id: string): Promise<ActionResult> {
+const replaceCardSchema = z.object({
+  reason: z.enum(CARD_REPLACE_REASONS).default('LOST'),
+  note: z.string().trim().max(240).optional(),
+});
+
+/** Replace the permanent QR link on someone's ID card (Owner only). Preserves old token history in staff_cards (061). */
+export async function renewEmployeeCard(id: string, opts?: { reason?: CardReplaceReason; note?: string }): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  const res = await rotateCardToken(id);
-  if (res.ok) revalidatePath('/admin/employees');
-  return res;
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'That change is not valid.' };
+  const parsed = replaceCardSchema.safeParse(opts ?? {});
+  if (!parsed.success) return { ok: false, error: 'Choose a valid replacement reason.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('owner_replace_staff_card', {
+    p_profile_id: id,
+    p_reason: parsed.data.reason,
+    p_note: parsed.data.note || null,
+    p_batch_label: null,
+  });
+  if (error) {
+    // Graceful fallback if migration 061 has not been pasted yet.
+    if (error.code === 'PGRST202') {
+      const res = await rotateCardToken(id);
+      if (res.ok) {
+        revalidatePath('/admin/employees');
+        revalidatePath('/admin/cards');
+      }
+      return res;
+    }
+    return { ok: false, error: dbMessage(error, 'The card link was not replaced.') };
+  }
+  revalidatePath('/admin/employees');
+  revalidatePath('/admin/cards');
+  revalidatePath('/admin/staff-media');
+  return { ok: true };
+}
+
+/**
+ * Safely renames a staff member's Staff ID (`employee_code`) WITHOUT changing their permanent QR token.
+ * Updates both `auth.users.email` (derived from employee_code) and `profiles.employee_code`, rolling back Auth if DB fails.
+ */
+export async function changeEmployeeCode(id: string, rawNewCode: string): Promise<ActionResult<{ employee_code: string }>> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'This person could not be found.' };
+  const newCode = normalizeEmployeeCode(rawNewCode);
+  if (!EMPLOYEE_CODE_RE.test(newCode)) return { ok: false, error: 'Use letters, numbers and dashes only (e.g. IN1042 or VN1042).' };
+
+  const admin = createAdminClient();
+  const { data: current } = await admin.from('profiles').select('id, employee_code, role').eq('id', id).maybeSingle();
+  if (!current) return { ok: false, error: 'This person could not be found.' };
+  const oldCode = (current.employee_code ?? '').trim().toUpperCase();
+  if (oldCode === newCode) return { ok: true, data: { employee_code: newCode } };
+
+  const { data: taken } = await admin.from('profiles').select('id').eq('employee_code', newCode).maybeSingle();
+  if (taken && taken.id !== id) return { ok: false, error: `${newCode} is already used by another account.` };
+
+  const { error: authErr } = await admin.auth.admin.updateUserById(id, {
+    email: employeeEmail(newCode),
+    email_confirm: true,
+    user_metadata: { employee_code: newCode },
+  });
+  if (authErr) return { ok: false, error: `Could not update login email: ${authErr.message}` };
+
+  const { error: profErr } = await admin.from('profiles').update({ employee_code: newCode }).eq('id', id);
+  if (profErr) {
+    // Roll back Auth email so password/passkey login stays consistent with profiles.employee_code.
+    if (oldCode) {
+      await admin.auth.admin.updateUserById(id, {
+        email: employeeEmail(oldCode),
+        email_confirm: true,
+        user_metadata: { employee_code: oldCode },
+      });
+    }
+    return { ok: false, error: dbMessage(profErr, 'Could not update Staff ID.') };
+  }
+
+  if (oldCode) await clearFailures(signInKey(oldCode));
+  await clearFailures(signInKey(newCode));
+  revalidatePath('/admin/employees');
+  revalidatePath('/admin/staff-media');
+  revalidatePath('/admin/cards');
+  revalidatePath('/team');
+  return { ok: true, data: { employee_code: newCode } };
 }
 
 export async function setEmployeeActive(id: string, active: boolean): Promise<ActionResult> {

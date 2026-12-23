@@ -39,7 +39,7 @@ import type { CardScanSummary } from '@/lib/staff-card-scans-shared';
 import { ScreenshotInspector } from '../dealers/screenshot-inspector';
 import { TraceRefCode } from '../dealers/trace-ref';
 import { RetiredStaff, type RetiredPerson } from './retired-staff';
-import { createEmployee, resetEmployeePassword, resetStaffDevice, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, setStaffDeviceLock, updateEmployee } from './actions';
+import { changeEmployeeCode, createEmployee, resetEmployeePassword, resetStaffDevice, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, setStaffDeviceLock, updateEmployee } from './actions';
 
 type CodeType = 'qr-link' | 'qr-code' | 'barcode' | 'card';
 type ViewMode = 'By team' | 'All staff' | 'Retired';
@@ -104,6 +104,7 @@ export function EmployeesView({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
   const [printing, setPrinting] = useState(false);
+  const [bulkPrintErr, setBulkPrintErr] = useState<string | null>(null);
   const [codeType, setCodeType] = useState<CodeType>('card');
   const [view, setView] = useState<ViewMode>('By team');
   const [role, setRole] = useState<RoleFilter>('All');
@@ -162,6 +163,7 @@ export function EmployeesView({
     const chosen = employees.filter((e) => selected.has(e.id) && e.employee_code);
     if (!chosen.length) return;
     setPrinting(true);
+    setBulkPrintErr(null);
     try {
       if (codeType === 'card') {
         await printIdCards(chosen, `indfurn-staff-id-card-${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -178,6 +180,8 @@ export function EmployeesView({
         );
         downloadBlob(blob, `indfurn-staff-id-${codeType}-${new Date().toISOString().slice(0, 10)}.pdf`);
       }
+    } catch (err: unknown) {
+      setBulkPrintErr(err instanceof Error ? err.message : 'Unable to generate PDF.');
     } finally {
       setPrinting(false);
     }
@@ -356,10 +360,10 @@ export function EmployeesView({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="What to print">
               <Select value={codeType} onChange={(e) => setCodeType(e.target.value as CodeType)}>
-                <option value="card">ID cards</option>
-                <option value="qr-link">QR labels that open the card</option>
-                <option value="qr-code">QR labels with the staff ID</option>
-                <option value="barcode">Barcode labels</option>
+                <option value="card">ID cards (permanent QR)</option>
+                <option value="qr-link">QR labels that open the card (permanent)</option>
+                <option value="qr-code">QR labels with the staff ID (NOT permanent if ID changes)</option>
+                <option value="barcode">Barcode labels (tied to Staff ID)</option>
               </Select>
             </Field>
             {codeType === 'card' ? null : (
@@ -373,6 +377,7 @@ export function EmployeesView({
               </Field>
             )}
           </div>
+          {bulkPrintErr ? <Alert tone="error">{bulkPrintErr}</Alert> : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={stopPicking}>
               Cancel
@@ -738,6 +743,9 @@ function EmployeeItem({
     manager_id: e.manager_id ?? '',
   });
   const [newPassword, setNewPassword] = useState('');
+  const [renamingCode, setRenamingCode] = useState(false);
+  const [nextCode, setNextCode] = useState(e.employee_code ?? '');
+  const [printErr, setPrintErr] = useState<string | null>(null);
   const serverFlags = JSON.stringify(e.permissions);
   const [flags, setFlags] = useState<unknown>(e.permissions);
   useEffect(() => setFlags(JSON.parse(serverFlags)), [serverFlags]);
@@ -878,12 +886,59 @@ function EmployeeItem({
             <Field label="Emergency number">
               <Input value={form.emergency_phone} inputMode="tel" onChange={(ev) => setForm({ ...form, emergency_phone: ev.target.value })} />
             </Field>
-            <div className="flex items-end">
+            <div className="flex flex-wrap items-end gap-2">
               <Button disabled={pending} onClick={() => run(() => updateEmployee({ id: e.id, ...form }), 'Details saved.')}>
                 Save details
               </Button>
+              <Button variant="outline" size="sm" disabled={pending} onClick={() => { setNextCode(e.employee_code ?? ''); setRenamingCode(true); }}>
+                Change Staff ID
+              </Button>
             </div>
           </div>
+
+          <FloatingDialog
+            open={renamingCode}
+            onClose={() => setRenamingCode(false)}
+            size="sm"
+            busy={pending}
+            focusSelector={null}
+            title="Change Staff ID"
+            note={`${e.full_name} · current ID ${e.employee_code ?? '—'}`}
+            footer={
+              <DialogActions>
+                <Button variant="ghost" disabled={pending} onClick={() => setRenamingCode(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={pending || !nextCode.trim() || nextCode.trim().toUpperCase() === (e.employee_code ?? '').toUpperCase()}
+                  onClick={() =>
+                    run(async () => {
+                      const res = await changeEmployeeCode(e.id, nextCode);
+                      if (res.ok) setRenamingCode(false);
+                      return res;
+                    }, `Staff ID updated to ${nextCode.trim().toUpperCase()}. Their printed QR keeps working unchanged.`)
+                  }
+                >
+                  Save new Staff ID
+                </Button>
+              </DialogActions>
+            }
+          >
+            <div className="flex flex-col gap-3">
+              <p className="text-sm leading-relaxed text-ink-2">
+                Updates both their login identity and profile atomically. Their <strong>permanent printed QR keeps working</strong> for public verification and sign-in. (A 1D barcode printed with the old ID will stop matching.)
+              </p>
+              <Field label="New Staff ID">
+                <Input
+                  value={nextCode}
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  onChange={(ev) => setNextCode(ev.target.value.toUpperCase())}
+                  className="uppercase tracking-wide tabular-nums"
+                />
+              </Field>
+            </div>
+          </FloatingDialog>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="New password" hint={`8+ characters with a letter and a number. ${FIRST_SIGN_IN_NOTE}`} className="sm:col-span-2">
@@ -908,12 +963,22 @@ function EmployeeItem({
 
           {device ? <DeviceControls employee={e} device={device} isSelf={isSelf} pending={pending} run={run} /> : null}
 
-          <CardSettings photo person={e} save={(change) => setEmployeeCard(e.id, change)} renew={() => renewEmployeeCard(e.id)} />
+          <CardSettings photo person={e} save={(change) => setEmployeeCard(e.id, change)} renew={(opts) => renewEmployeeCard(e.id, opts)} />
           <CardPreview card={toCard(e)} />
-          <div>
-            <Button variant="outline" size="sm" onClick={() => printIdCards([e], `indfurn-id-card-${e.employee_code}.pdf`)}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPrintErr(null);
+                void printIdCards([e], `indfurn-id-card-${e.employee_code}.pdf`).catch((err: unknown) =>
+                  setPrintErr(err instanceof Error ? err.message : 'Unable to create the card PDF.'),
+                );
+              }}
+            >
               <Printer aria-hidden /> Print this card
             </Button>
+            {printErr ? <Alert tone="error">{printErr}</Alert> : null}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}

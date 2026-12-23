@@ -38,7 +38,7 @@ import { ROLE_LABEL, type EmployeeRow } from '@/lib/types';
 import type { TeamDeviceRecord } from '@/lib/device/team';
 import { shortDay } from '@/lib/device/ua';
 import { cn, upperCaseInput } from '@/lib/utils';
-import { addTeamMember, resetMemberPassword, resetTeamMemberDevice, setMemberActive, renewMemberCard, setMemberCard, setMemberPermissions } from './actions';
+import { addTeamMember, resetMemberPassword, resetTeamMemberDevice, setMemberActive, setMemberCard, setMemberPermissions } from './actions';
 
 type Props = {
   team: EmployeeRow[];
@@ -625,7 +625,7 @@ function Member({
             </div>
           </Field>
 
-          <CardSettings photo person={m} save={(change) => setMemberCard(m.id, change, owner)} renew={() => renewMemberCard(m.id, owner)} />
+          <CardSettings photo person={m} save={(change) => setMemberCard(m.id, change, owner)} />
           <CardPreview card={toCard(m)} />
           <div>
             <Button variant="outline" size="sm" onClick={() => printIdCards([m], `indfurn-id-card-${m.employee_code}.pdf`)}>

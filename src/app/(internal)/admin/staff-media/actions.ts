@@ -100,3 +100,35 @@ export async function saveDealerBranding(input: z.input<typeof Branding>): Promi
   revalidatePath('/', 'layout'); // the Pending count follows
   return { ok: true };
 }
+
+const PrintExportLog = z.strictObject({
+  exportKind: z.enum(['BULK_PDF', 'DESIGNER_PACK']),
+  layout: z.string().trim().max(60).optional(),
+  employeeCodes: z.array(z.string().trim().min(1).max(32)).min(1).max(1000),
+  includedSensitive: z.boolean().default(false),
+});
+
+/**
+ * Audit-logs a bulk PVC PDF or Designer Pack export under the caller's session (migration 061).
+ * Gracefully no-ops if 061 is not yet applied so downloads keep working during rollout.
+ */
+export async function logCardPrintExport(input: z.input<typeof PrintExportLog>): Promise<ActionResult> {
+  const auth = await authorizeStaffPhotos();
+  if (!auth.ok) return auth;
+  const parsed = PrintExportLog.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Invalid export log payload.' };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('log_staff_card_print_export', {
+    p_export_kind: parsed.data.exportKind,
+    p_layout: parsed.data.layout || null,
+    p_employee_codes: parsed.data.employeeCodes,
+    p_included_sensitive: parsed.data.includedSensitive,
+  });
+  if (error && error.code !== 'PGRST202') {
+    console.error('[staff-card-print-export] log', error.code, error.message);
+    return { ok: false, error: 'Export completed, but the audit log could not be saved.' };
+  }
+  revalidatePath('/admin/cards');
+  return { ok: true };
+}

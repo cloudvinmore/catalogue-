@@ -150,7 +150,8 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
     title: 'People',
     items: [
       { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, access, passwords and ID cards' },
-      { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', note: 'Portraits, card details and dealer logos' },
+      { href: '/admin/cards', label: 'Permanent ID cards', icon: 'idcard', note: 'Pause, restore, reassign, replace lost QRs and export logs' },
+      { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', note: 'Portraits, card details, print exports and dealer logos' },
       { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', note: 'Invite, approve and manage dealers' },
       { href: '/admin/devices', label: 'Devices', icon: 'devices', note: 'Device lock and shared showroom tablets' },
     ],

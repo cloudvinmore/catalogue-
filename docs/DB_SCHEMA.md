@@ -819,3 +819,20 @@ Run after 059, as one query. **Run it again after re-running 054** (054 restores
 | `customer_followups_created_by_idx`, `customer_followups_visit_idx` | The two missing indexes |
 
 A `security invoker` function in `public` may only call `app.*` helpers that `authenticated` can execute. The check row at the end of 060 expects: quote check runnable by `authenticated` and not by `anon`, 0 blocked invoker functions, 2 indexes, the colour check present.
+
+## 061_permanent_staff_cards.sql
+
+Run after 060, as one query. **Run it again after re-running 002, 014, 015, 045, 052, 053, or 054** (they restore older `get_public_staff_card` or `rotate_id_card_token`). `001` carries the `061:schema` block and `002` the `061:access` block, verbatim.
+
+| Object | What it is |
+| --- | --- |
+| `public.staff_cards` | Permanent card registry (`token` 48-hex PK, nullable `profile_id`, `status` `ACTIVE`/`PAUSED`/`REVOKED`, `batch_label`, `https://` `redirect_url`, `custom_meta` jsonb, pause/revoke/replacement audit columns). Partial unique index allows at most one live (`ACTIVE`/`PAUSED`) card per profile. Zero direct client access; RLS enabled |
+| `app.sync_staff_card_from_profile()` | `after insert or update of id_card_token` trigger keeping `staff_cards` mirrored whenever `profiles.id_card_token` changes outside the card RPCs (`app.staff_card_op = 'rpc'`) |
+| `public.staff_card_print_exports` | Audit log for bulk PVC PDF & Designer Pack downloads (`exported_by*`, `export_kind`, `layout`, `card_count`, `included_sensitive`, `employee_codes`, `created_at`). Zero direct client access; RLS enabled |
+| `app_settings.allow_media_print_card_details` | Seeded `{"enabled": false}`. Controls whether `list_staff_for_card_print()` returns `doj`, `blood_group`, and `emergency_phone` to non-owner media staff |
+| `public.get_public_staff_card(p_token)` | Same 12-column signature as 054 (no `profile_id`), now consulting `staff_cards.status` so `PAUSED` and `REVOKED` tokens immediately resolve as `INACTIVE` (zero personal data) |
+| `public.get_staff_card_redirect(p_token)` | Anon-callable helper returning `redirect_url` only when card and profile are both `ACTIVE` and URL starts with `https://` |
+| `public.owner_list_staff_cards()`, `owner_set_staff_card_status(...)`, `owner_replace_staff_card(...)`, `owner_restore_staff_card(...)`, `owner_reassign_staff_card(...)`, `owner_update_staff_card_meta(...)`, `owner_list_card_print_exports(int)` | Owner-only (`app.is_admin()`) card lifecycle and export audit RPCs |
+| `public.rotate_id_card_token(uuid)` | Restricted to Owner-only (`app.is_admin()`); delegates to `owner_replace_staff_card` so old tokens remain in history |
+| `public.list_staff_for_card_print()` | Callable by `app.can_work_staff_photos()`. Excludes `super_admin`, dealers, and prices; returns `work_phone` only when `show_phone_on_card = true`, and `doj`/`blood_group`/`emergency_phone` only for Owner or when `allow_media_print_card_details.enabled = true` |
+| `public.log_staff_card_print_export(...)` | Callable by `app.can_work_staff_photos()`. Records export audit rows using `auth.uid()` |

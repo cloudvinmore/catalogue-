@@ -47,8 +47,14 @@ export function StaffMediaSheet({
   );
 }
 
-/** What goes on the badge from here: only the fields this studio is given (no joining date, blood group or emergency number). */
-const cardOf = (p: MediaStaff) => ({ ...p, doj: null, blood_group: null, emergency_phone: null });
+/** What goes on the badge from here: only public/opt-in fields (never hidden phones, DOJ, blood group, or emergency numbers). */
+const cardOf = (p: MediaStaff) => ({
+  ...p,
+  phone: p.show_phone_on_card ? p.phone : null,
+  doj: null,
+  blood_group: null,
+  emergency_phone: null,
+});
 
 type Errors = Partial<Record<'full_name' | 'designation' | 'phone', string>>;
 
@@ -151,8 +157,8 @@ function Editor({
     setError(null);
     try {
       await printIdCards([cardOf(person)], `indfurn-id-card-${person.employee_code}.pdf`);
-    } catch {
-      setError('Unable to create the card PDF. Please try again.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to create the card PDF. Please try again.');
     } finally {
       setPrinting(false);
     }

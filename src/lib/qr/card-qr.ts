@@ -63,7 +63,7 @@ const VINMORE_EMBLEM: EmblemArt = { src: '/icons/qr-emblem-vinmore.png', cx: 0.5
 /** An emblem picture (a path under public/) and the square it is drawn in, in module units. */
 export type CardQrEmblem = { src: string; x: number; y: number; side: number };
 
-const CARD_LINK_RE = /^(https?:\/\/[^\s/?#@]+)\/id\/([0-9a-f]{48})$/i;
+const CARD_LINK_RE = /^(https?:\/\/[^\s/?#@]+)\/(?:id|I)\/([0-9a-f]{48})$/i;
 const ALPHANUMERIC_RE = /^[0-9A-Z $%*+\-./:]+$/;
 
 /** What the QR holds for `text`: a card link in its upper-case /I/ form, anything else (a Staff ID) as it is. */
@@ -150,7 +150,9 @@ export function cardQr(text: string, organisation?: string | null): CardQr {
     }
   }
 
-  const art = namedEntity(organisation)?.value === 'Vinmore' ? [VINMORE_EMBLEM, INDFURN_EMBLEM] : [INDFURN_EMBLEM];
+  // Never silently stamp the INDFURN emblem onto Vinmore cards while qr-emblem-vinmore.png is missing:
+  // leave the white center circle clean and empty instead so cards remain brand-accurate and scannable.
+  const art = namedEntity(organisation)?.value === 'Vinmore' ? [VINMORE_EMBLEM] : [INDFURN_EMBLEM];
   const emblems = badge
     ? art.map(({ src, cx, cy, span, fill }) => {
         const side = (2 * radius * fill) / span;
@@ -191,4 +193,28 @@ export function drawCardQrPdf(doc: jsPDF, qr: CardQr, x: number, y: number, side
   doc.setFillColor(0, 0, 0);
   for (const d of qr.dots) doc.circle(left + (d.col + 0.5) * m, top + (d.row + 0.5) * m, (DOT / 2) * m, 'F');
   if (emblem) doc.addImage(emblem.picture, 'PNG', left + emblem.x * m, top + emblem.y * m, emblem.side * m, emblem.side * m);
+}
+
+/**
+ * Builds a standalone vector SVG of the Staff ID QR (4-module quiet zone included, crisp at any print size).
+ * When `emblem` is provided (data URL PNG), it is embedded inside the SVG so CorelDRAW / Illustrator / Photoshop
+ * open the file self-contained with zero broken external links.
+ */
+export function cardQrSvg(qr: CardQr, emblem: (CardQrEmblem & { picture: string }) | null, opts?: { title?: string }): string {
+  const total = qr.size + 2 * CARD_QR_QUIET;
+  const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch] ?? ch);
+  const title = opts?.title ? `<title>${esc(opts.title)}</title>` : '';
+  const image = emblem
+    ? `<image href="${emblem.picture}" x="${n(emblem.x)}" y="${n(emblem.y)}" width="${n(emblem.side)}" height="${n(emblem.side)}" preserveAspectRatio="xMidYMid meet"/>`
+    : '';
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${total * 20}" height="${total * 20}" shape-rendering="geometricPrecision">`,
+    title,
+    `<rect x="0" y="0" width="${total}" height="${total}" fill="#FFFFFF"/>`,
+    `<g transform="translate(${CARD_QR_QUIET},${CARD_QR_QUIET})">`,
+    `<path d="${qr.path}" fill="#000000" fill-rule="evenodd"/>`,
+    image,
+    `</g>`,
+    `</svg>`,
+  ].join('');
 }

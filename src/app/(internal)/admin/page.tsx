@@ -69,6 +69,7 @@ export default async function AdminHubPage() {
     '/admin/products': live.error || live.count === null ? null : [`${live.count} live`, hidden.count ? `${hidden.count} hidden` : '', ...outParts].filter(Boolean).join(', '),
     '/admin/products/banners': settings.error ? null : slideCount ? count(slideCount, 'slide', 'slides') : 'No slides yet',
     '/admin/employees': staff.error || staff.count === null ? null : `${staff.count} active staff`,
+    '/admin/cards': 'Manage permanent QR tokens & export audit log',
     '/admin/staff-media': counts.staffNeedPhoto ? `${count(counts.staffNeedPhoto, 'staff photo', 'staff photos')} missing` : 'Every active person has a photo',
     '/admin/dealers': dealers ? [`${dealers.active} active`, dealersWaiting ? `${dealersWaiting} waiting` : ''].filter(Boolean).join(', ') : null,
     '/admin/devices': devices ? { off: 'Lock is off', audit: 'Watch only', enforce: 'Lock is on' }[devices.mode] : null,

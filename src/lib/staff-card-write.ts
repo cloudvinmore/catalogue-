@@ -45,7 +45,7 @@ export async function writeCardChange(id: string, input: unknown, leaderId?: str
   return { ok: true };
 }
 
-/** A new card link (the old QR stops opening). rotate_id_card_token allows the owner or the person's direct manager only. */
+/** A new card link (the old QR stops opening). rotate_id_card_token is Owner-only (061) and preserves the old row in staff_cards. */
 export async function rotateCardToken(id: string): Promise<ActionResult> {
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'That change is not valid.' };
   const supabase = await createClient();

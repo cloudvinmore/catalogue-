@@ -111,3 +111,25 @@ export async function saveDiscountCaps(input: unknown): Promise<ActionResult> {
   revalidatePath('/orders', 'layout');
   return { ok: true };
 }
+
+/**
+ * Owner only: whether Digital Marketing may include DOJ, blood group and emergency phone in PVC print exports (061).
+ * Off by default; hidden personal mobile numbers stay excluded regardless, and every bulk export is audit-logged.
+ */
+export async function saveMediaPrintCardDetails(enabled: boolean): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const parsed = z.boolean().safeParse(enabled);
+  if (!parsed.success) return { ok: false, error: 'Choose on or off.' };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('app_settings').upsert(
+    { key: 'allow_media_print_card_details', value: { enabled: parsed.data } },
+    { onConflict: 'key' },
+  );
+  if (error) return { ok: false, error: dbMessage(error) };
+  revalidatePath('/account');
+  revalidatePath('/admin/staff-media');
+  revalidatePath('/admin/cards');
+  return { ok: true };
+}

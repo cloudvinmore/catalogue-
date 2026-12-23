@@ -1,4 +1,4 @@
-import { Building2, Landmark, MessageSquareWarning, PackageOpen, Percent, ScrollText, Timer, UserCheck } from 'lucide-react';
+import { Building2, IdCard, Landmark, MessageSquareWarning, PackageOpen, Percent, ScrollText, Timer, UserCheck } from 'lucide-react';
 import { requireRole } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { parseDiscountCaps } from '@/lib/discounts-shared';
@@ -10,6 +10,7 @@ import { SettingsGroup } from '@/components/ui/settings-list';
 import { DealerComplaintsCard } from '../admin/settings/dealer-complaints-card';
 import { DiscountCapsForm } from '../admin/settings/discount-caps-form';
 import { LoosePieceCard } from '../admin/settings/loose-piece-card';
+import { MediaPrintDetailsCard } from '../admin/settings/media-print-details-card';
 import { ReturnSlaCard } from '../admin/settings/return-sla-card';
 import { SalespersonApprovalCard } from '../admin/settings/salesperson-approval-card';
 import { SettingsForm } from '../admin/settings/settings-form';
@@ -57,6 +58,7 @@ export async function CompanyRules() {
     pilotIds: Array.isArray(gate?.pilot_org_ids) ? gate.pilot_org_ids.filter((id): id is string => typeof id === 'string') : [],
   };
   const approvals = stored.salesperson_dealer_approval?.enabled === true;
+  const mediaPrintDetails = stored.allow_media_print_card_details?.enabled === true;
 
   const company = initial.company_profile;
   const bankSet = Boolean(initial.company_bank_details.account_number.trim() || initial.company_bank_details.upi_id.trim());
@@ -127,6 +129,17 @@ export async function CompanyRules() {
         focusSelector="input"
       >
         <ReturnSlaCard initial={slaHours} />
+      </SettingsDialogRow>
+      </SettingsGroup>
+      <SettingsGroup title="Staff ID cards">
+      <SettingsDialogRow
+        icon={<IdCard />}
+        label="Digital Marketing print card details"
+        value={mediaPrintDetails ? 'Allowed (audited)' : 'Owner only'}
+        note="Controls whether DOJ, blood group and emergency phone are included in PVC print exports."
+        size="sm"
+      >
+        <MediaPrintDetailsCard initial={mediaPrintDetails} />
       </SettingsDialogRow>
       </SettingsGroup>
     </section>
