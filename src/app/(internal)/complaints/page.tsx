@@ -55,7 +55,8 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
         <CountPills
           label="Complaints by stage"
           items={[
-            { key: 'open', label: 'Open', count: openRows.length, href: '/complaints', on: !filter && !everything },
+            // No number here: it is the total of the stages beside it, and the line under the title already gives it.
+            { key: 'open', label: 'All open', href: '/complaints', on: !filter && !everything },
             ...COMPLAINT_STAGES.map((s) => ({ key: s.key, label: s.label, count: rows.filter((r) => (s.statuses as readonly string[]).includes(r.status)).length, href: `/complaints?status=${s.key}`, on: filter?.key === s.key })).filter((p) => p.count || p.on),
           ]}
         />

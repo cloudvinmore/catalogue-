@@ -4444,3 +4444,22 @@ $$;
 revoke all on function public.count_products_missing_details() from public, anon;
 grant execute on function public.count_products_missing_details() to authenticated;
 -- <<< 062:rpcs
+
+-- >>> 063:access
+-- ---------------------------------------------------------------------
+-- 7. Grants. The helpers and trigger functions are not callable from the Data API.
+-- ---------------------------------------------------------------------
+revoke all on function app.settle_complaint_tasks(uuid) from public, anon, authenticated;
+revoke all on function app.resolve_complaint_alerts(uuid) from public, anon, authenticated;
+revoke all on function app.complaint_alerts_follow_status() from public, anon, authenticated;
+revoke all on function app.complaint_alerts_follow_tasks() from public, anon, authenticated;
+revoke all on function app.supersede_notification() from public, anon, authenticated;
+revoke all on function public.ops_list_tasks(text, uuid) from public, anon;
+grant execute on function public.ops_list_tasks(text, uuid) to authenticated;
+revoke all on function public.ops_recommend_triage(uuid, text, text) from public, anon;
+grant execute on function public.ops_recommend_triage(uuid, text, text) to authenticated;
+revoke all on function public.admin_list_dealers() from public, anon;
+grant execute on function public.admin_list_dealers() to authenticated;
+revoke all on function public.sales_list_my_pending_dealers() from public, anon;
+grant execute on function public.sales_list_my_pending_dealers() to authenticated;
+-- <<< 063:access

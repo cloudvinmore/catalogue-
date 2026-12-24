@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, Textarea } from '@/components/ui/form';
 import { BUCKET_LABEL, TRIAGE_BUCKETS, type TriageBucket } from '@/lib/ops/triage';
@@ -20,12 +21,21 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
   const confirm = mode === 'confirm';
+  const [asking, setAsking] = useState(false);
 
-  function save(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSaved(false);
     if (!bucket) return setError(confirm ? 'Select the outcome.' : 'Select the recommended outcome.');
+    // The warehouse manager's answer is final, so it is asked once more. A recommendation can still be changed.
+    if (confirm) return setAsking(true);
+    save();
+  }
+
+  function save() {
+    setAsking(false);
+    if (!bucket) return;
     start(async () => {
       const r = await (confirm ? confirmTriage : recommendTriage)({ complaintId, bucket, note }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!r.ok) return setError(r.error);
@@ -35,7 +45,7 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
   }
 
   return (
-    <form onSubmit={save} noValidate aria-labelledby={`triage-${mode}`} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
+    <form onSubmit={submit} noValidate aria-labelledby={`triage-${mode}`} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div>
         <h2 id={`triage-${mode}`} className="text-lg font-semibold">
           {confirm ? 'Confirm outcome' : 'Check in return'}
@@ -75,6 +85,12 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
           {saved && !pending ? 'Saved.' : ''}
         </p>
       </div>
+      {confirm ? (
+        <ConfirmDialog open={asking} onClose={() => setAsking(false)} onConfirm={save} title="Confirm this outcome?" confirmLabel="Confirm">
+          <p className="font-semibold text-ink">{bucket ? BUCKET_LABEL[bucket].label : ''}</p>
+          <p>This is final. The return is recorded as received.</p>
+        </ConfirmDialog>
+      ) : null}
     </form>
   );
 }

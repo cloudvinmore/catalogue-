@@ -29,7 +29,7 @@ export function resaveSubscription(userId: string) {
 }
 
 /**
- * "Phone alerts are off · Turn on": one slim row, in the Bell's panel and on the Team's Home. Shows only while this browser could
+ * "Alerts are off on this device · Turn on": one slim row, in the Bell's panel and on the Team's Home. Shows only while this browser could
  * receive alerts and does not (never asked, or switched off here). On an iPhone in Safari (no push there) it says how to get them.
  */
 export function PushOptIn({ userId, note, className }: { userId: string; note: string; className?: string }) {
@@ -73,7 +73,7 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
       <BellOff className="size-5 shrink-0 text-ink-2" aria-hidden />
       <div className="min-w-0 flex-1">
         <h2 id="push-h" className="text-sm font-semibold text-ink">
-          {ios ? 'Get alerts on this iPhone' : 'Phone alerts are off'}
+          {ios ? 'Get alerts on this iPhone' : 'Alerts are off on this device'}
         </h2>
         <p className="text-[13px] leading-snug text-pretty text-muted">{ios ? 'In Safari, tap Share, then Add to Home Screen. Open INDFURN from there and turn alerts on.' : note}</p>
         {error ? (

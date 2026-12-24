@@ -113,7 +113,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
         photos={c.photos.map(file).filter((f): f is StoredFile => f !== null)}
         summary={
           <>
-            <span className="truncate font-semibold text-ink">{product?.name ?? c.product_text ?? 'Product not given'}</span>
+            <span className="truncate font-semibold text-ink">{product?.name ?? c.product_text ?? 'No product chosen'}</span>
             <span className="text-xs text-muted">
               {[`${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`, c.voice_path ? 'voice note' : null, complaintStamp(c.created_at)].filter(Boolean).join(' · ')}
             </span>

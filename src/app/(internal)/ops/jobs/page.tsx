@@ -34,7 +34,7 @@ const waiting = (iso: string, now: number) => {
   const days = Math.floor((now - Date.parse(iso)) / WAIT_DAY);
   return days < 1 ? 'Since today' : `Waiting ${days} ${days === 1 ? 'day' : 'days'}`;
 };
-const named = (firm: string, item: string | null) => [firm, item].filter(Boolean).join(', ');
+const named = (firm: string, item: string | null) => [firm, item ?? 'no product chosen'].join(', ');
 
 type Row = { key: string; href: string; title: string; who?: string; meta: React.ReactNode; flags?: React.ReactNode; at: string | null };
 type Section = { title: string; note?: string; rows: Row[] };
@@ -50,7 +50,7 @@ function taskRow(t: OpsTask, now: number, opts: { action?: boolean; who?: string
       <>
         <TicketNo no={t.token_no} />, {waiting(t.created_at, now).toLowerCase()}
         {t.kind === 'PICKUP' && !t.vehicle_no ? ', no vehicle yet' : ''}
-        {t.vehicle_no ? `, vehicle ${t.vehicle_no}` : ''}
+        {t.duty === 'ops_dispatch' && t.vehicle_no ? `, vehicle ${t.vehicle_no}` : ''}
       </>
     ),
     flags: <ComplaintFlags className="mt-1.5" priority={t.priority} />,

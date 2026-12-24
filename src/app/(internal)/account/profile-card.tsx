@@ -41,11 +41,26 @@ function ownEmergencyCopy(bloodGroup: string | null, emergencyPhone: string | nu
  * owner, who has no public ID card: a plain portrait and the number only. The portrait is always read-only here: ID photos are
  * managed by Graphics & Digital Marketing.
  */
-export function ProfileCard({ me }: { me: OwnProfile }) {
+export function ProfileCard({ me, prompt }: { me: OwnProfile; /** Opens the same dialog from this line of text instead of the settings row. */ prompt?: string }) {
   const shown = me.showPhone && Boolean(me.phone);
   const value = me.hasCard ? `${me.phone ? (shown ? 'Phone shown on card' : 'Phone hidden on card') : 'No mobile number yet'}` : me.phone || 'No mobile number yet';
   return (
-    <SettingsDialogRow icon={<IdCard />} label="Profile & ID card" value={value} title="Profile & ID card" size="md">
+    <SettingsDialogRow
+      icon={<IdCard />}
+      label="Profile & ID card"
+      value={value}
+      title="Profile & ID card"
+      size="md"
+      trigger={
+        prompt
+          ? (open) => (
+              <button type="button" onClick={open} aria-haspopup="dialog" className="min-h-11 px-1 text-left text-[13px] font-medium text-pretty text-gold-ink underline underline-offset-4">
+                {prompt}
+              </button>
+            )
+          : undefined
+      }
+    >
       <ProfileBody me={me} />
     </SettingsDialogRow>
   );

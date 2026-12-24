@@ -38,6 +38,21 @@ export default async function AccountPage() {
   const canInstall = profile.role !== 'super_admin' && profile.role !== 'ops_staff';
   // The owner's company and rules settings (app_settings, the dealer firms) are read ONLY below, inside CompanyRules, for this role.
   const owner = profile.role === 'super_admin';
+  const me = {
+    id: profile.id,
+    name: profile.full_name,
+    detail: [profile.designation ?? ROLE_LABEL[profile.role], profile.employee_code].filter(Boolean).join(', '),
+    avatarUrl: profile.avatarUrl,
+    phone: own?.phone ?? '',
+    showPhone: own?.show_phone_on_card ?? false,
+    showEmergency: own?.show_emergency_on_card ?? false,
+    bloodGroup: own?.blood_group ?? null,
+    emergencyPhone: own?.emergency_phone ?? null,
+    hasCard: !owner,
+    card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
+  };
+  // "My QR" hands out the public card: say so when a customer would find no number on it.
+  const noNumber = !me.phone ? 'Add your mobile number so customers can call you.' : me.showPhone ? null : 'Your phone number is hidden on your card. Show it so customers can call you.';
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
@@ -54,25 +69,17 @@ export default async function AccountPage() {
           avatarUrl={profile.avatarUrl}
           canShowQr={sharesOwnCard(profile)}
         />
-        {sharesOwnCard(profile) ? <p className="-mt-1 px-1 text-[13px] text-muted">Tap My QR to let customers save your contact.</p> : null}
+        {!sharesOwnCard(profile) ? null : noNumber ? (
+          <div className="-mt-2">
+            <ProfileCard me={me} prompt={noNumber} />
+          </div>
+        ) : (
+          <p className="-mt-1 px-1 text-[13px] text-muted">Tap My QR to let customers save your contact.</p>
+        )}
       </div>
 
       <SettingsGroup title="Account & security">
-        <ProfileCard
-          me={{
-            id: profile.id,
-            name: profile.full_name,
-            detail: [profile.designation ?? ROLE_LABEL[profile.role], profile.employee_code].filter(Boolean).join(', '),
-            avatarUrl: profile.avatarUrl,
-            phone: own?.phone ?? '',
-            showPhone: own?.show_phone_on_card ?? false,
-            showEmergency: own?.show_emergency_on_card ?? false,
-            bloodGroup: own?.blood_group ?? null,
-            emergencyPhone: own?.emergency_phone ?? null,
-            hasCard: profile.role !== 'super_admin',
-            card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
-          }}
-        />
+        <ProfileCard me={me} />
         <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change your password" title="Change password" note="Face ID and fingerprint keep working after a change." size="md" focusSelector='input[name="current"]'>
           <OwnPasswordForm inDialog username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
         </SettingsDialogRow>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileArchive, FileText, Loader2, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { Download, FileArchive, FileText, Loader2, TriangleAlert } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { QrStylePicker } from '@/components/staff/qr-style-picker';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import { buildDesignerPrintPack } from '@/lib/qr/print-pack';
 import { downloadBlob } from '@/lib/qr/stickers';
 import type { CardPrintPerson } from '@/lib/staff-cards-shared';
 import { cn } from '@/lib/utils';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { logCardPrintExport } from './actions';
 
 type ExportMode = 'pdf' | 'pack';
@@ -157,7 +158,9 @@ export function PrintExportDialog({
         onDone(`Downloaded Designer Pack (${result.count} ${result.count === 1 ? 'card' : 'cards'})`);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to generate print export.');
+      // What the builders throw is written for a developer: keep it in the console.
+      console.error('[card-print]', err);
+      setError(navigator.onLine ? 'Unable to make the file. Please try again.' : OFFLINE_ERROR);
     } finally {
       setBusy(false);
       setProgress(null);
@@ -171,8 +174,8 @@ export function PrintExportDialog({
       size="lg"
       busy={busy}
       focusSelector={null}
-      title="Export staff PVC ID cards"
-      note={`${people.length} selected · Zero prices, zero owner or dealer accounts`}
+      title="Print staff ID cards"
+      note={`${people.length} ${people.length === 1 ? 'person' : 'people'} chosen`}
       footer={
         <div className="flex flex-col gap-2">
           {error ? <Alert tone="error">{error}</Alert> : null}
@@ -183,62 +186,40 @@ export function PrintExportDialog({
             </Button>
             <Button disabled={!canExport} onClick={runExport}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
-              {mode === 'pdf' ? 'Download PVC PDF' : 'Download Designer .zip'}
+              {mode === 'pdf' ? 'Download PDF' : 'Download files'}
             </Button>
           </DialogActions>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
-        {/* Origin lock indicator */}
-        <div
-          className={cn(
-            'flex items-start gap-2.5 rounded-card border p-3 text-xs',
-            originStatus.isProductionSafe ? 'border-ok/25 bg-ok/[0.05]' : 'border-danger/35 bg-danger/[0.06]',
-          )}
-        >
-          {originStatus.isProductionSafe ? (
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
-          ) : (
+        {!originStatus.isProductionSafe ? (
+          <div className="flex items-start gap-2.5 rounded-card border border-danger/35 bg-danger/[0.06] p-3 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-ink">
-              QR link: <span className="font-mono">{originStatus.origin.toUpperCase()}/I/&lt;48-HEX-TOKEN&gt;</span>
-            </p>
-            <p className="mt-0.5 text-ink-2">
-              {originStatus.isProductionSafe
-                ? 'Production HTTPS origin verified. Name and Staff ID never appear inside the QR URL.'
-                : `${originStatus.reason ?? 'Not a permanent production HTTPS domain.'} Final PVC cards must be exported from your live production domain.`}
-            </p>
-            {!originStatus.isProductionSafe ? (
-              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 font-semibold text-danger">
-                <input
-                  type="checkbox"
-                  checked={allowDraftOrigin}
-                  onChange={(e) => setAllowDraftOrigin(e.target.checked)}
-                  className="size-4 accent-danger"
-                />
-                Export as non-print test draft ONLY (do NOT send to PVC printer)
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-pretty text-ink">Do not print cards yet. The web address needs fixing. Contact support.</p>
+              <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2 text-ink-2">
+                <input type="checkbox" checked={allowDraftOrigin} onChange={(e) => setAllowDraftOrigin(e.target.checked)} className="size-4 accent-danger" />
+                Make a test copy only. Do not send it to the card printer.
               </label>
-            ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {/* Warnings */}
         {vinmoreMissingEmblem ? (
           <Alert tone="info" className="border-gold/45 bg-gold/[0.1] text-xs text-ink">
-            <strong>Vinmore QR emblem missing:</strong> <code>public/icons/qr-emblem-vinmore.png</code> has not been added yet. Vinmore QR codes will export with a <strong>clean emblem-free white center</strong> (never the INDFURN logo).
+            The Vinmore emblem has not been added yet, so Vinmore QR codes print with a plain white centre.
           </Alert>
         ) : null}
         {missingPhotos > 0 ? (
           <Alert tone="info" className="border-gold/45 bg-gold/[0.1] text-xs text-ink">
-            {missingPhotos} selected {missingPhotos === 1 ? 'person has' : 'people have'} no photo yet. PDF cards will use initials; Designer Pack will skip their photo file.
+            {missingPhotos} selected {missingPhotos === 1 ? 'person has' : 'people have'} no photo. Their card prints with initials, and no photo file is included for them.
           </Alert>
         ) : null}
         {missingTokens > 0 ? (
           <Alert tone="error" className="text-xs">
-            {missingTokens} selected {missingTokens === 1 ? 'person is' : 'people are'} missing a permanent 48-character card token. Export blocked to prevent printing a non-permanent QR.
+            {missingTokens} selected {missingTokens === 1 ? 'person has' : 'people have'} no card yet. Remove them, or contact support.
           </Alert>
         ) : null}
 
@@ -246,7 +227,7 @@ export function PrintExportDialog({
         <QrStylePicker value={qrStyle} onChange={setQrStyle} disabled={busy} />
 
         {/* Mode switch */}
-        <div role="tablist" aria-label="Export format" className={cn('inline-flex self-start', TRAY)}>
+        <div role="tablist" aria-label="What to download" className={cn('inline-flex self-start', TRAY)}>
           <button
             type="button"
             role="tab"
@@ -257,7 +238,7 @@ export function PrintExportDialog({
               mode === 'pdf' ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70' : 'text-ink-2 hover:text-ink',
             )}
           >
-            <FileText className="size-4" aria-hidden /> Bulk PVC PDF
+            <FileText className="size-4" aria-hidden /> Cards as PDF
           </button>
           <button
             type="button"
@@ -269,71 +250,69 @@ export function PrintExportDialog({
               mode === 'pack' ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70' : 'text-ink-2 hover:text-ink',
             )}
           >
-            <FileArchive className="size-4" aria-hidden /> Designer Pack (.zip)
+            <FileArchive className="size-4" aria-hidden /> Files for a designer
           </button>
         </div>
 
         {mode === 'pdf' ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="CR80 card layout">
+            <Field label="Card layout">
               <Select value={pdfLayout} onChange={(e) => setPdfLayout(e.target.value as CardPdfLayout)}>
                 <option value="horizontal_duplex">Horizontal Front &amp; Back (85.6 × 54 mm)</option>
                 <option value="vertical_duplex">Vertical Front &amp; Back (54 × 85.6 mm)</option>
                 <option value="horizontal_front">Horizontal Front Only (85.6 × 54 mm)</option>
               </Select>
             </Field>
-            <Field label="Bleed & crop marks">
+            <Field label="Cutting edge">
               <Select value={String(bleedMm)} onChange={(e) => setBleedMm(e.target.value === '3' ? 3 : 0)}>
-                <option value="3">3 mm bleed + corner crop marks (recommended)</option>
-                <option value="0">Exact trim size (no bleed)</option>
+                <option value="3">3 mm spare edge with cut marks (recommended)</option>
+                <option value="0">Exact card size</option>
               </Select>
             </Field>
           </div>
         ) : (
           <div className="flex flex-col gap-2.5 rounded-card border border-line bg-tint/40 p-3.5 text-sm">
-            <p className="text-xs font-semibold text-ink-2">Included in CorelDRAW / Photoshop / Illustrator .zip</p>
+            <p className="text-xs font-semibold text-ink-2">In the .zip, for CorelDRAW, Photoshop or Illustrator</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="inline-flex min-h-9 items-center gap-2 text-ink">
                 <input type="checkbox" checked disabled className="size-4 accent-primary" />
-                <span>manifest.csv (UTF-8 BOM, always)</span>
+                <span>Staff list (always)</span>
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includeQrSvg} onChange={(e) => setIncludeQrSvg(e.target.checked)} className="size-4 accent-primary" />
-                <span>qr_svg/ (vector + embedded emblem)</span>
+                <span>QR codes, any size (SVG)</span>
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includeQrPng} onChange={(e) => setIncludeQrPng(e.target.checked)} className="size-4 accent-primary" />
-                <span>qr_png_2048/ (2048×2048 px PNG)</span>
+                <span>QR codes, large pictures (PNG)</span>
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includePhotos} onChange={(e) => setIncludePhotos(e.target.checked)} className="size-4 accent-primary" />
-                <span>photos/ (600×750 4:5 JPEG)</span>
+                <span>Photos</span>
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includeBarcodes} onChange={(e) => setIncludeBarcodes(e.target.checked)} className="size-4 accent-primary" />
-                <span>barcodes_svg/ (optional — tied to Staff ID)</span>
+                <span>Staff ID barcodes</span>
               </label>
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-ink">
                 <input type="checkbox" checked={includeXlsx} onChange={(e) => setIncludeXlsx(e.target.checked)} className="size-4 accent-primary" />
-                <span>manifest.xlsx (optional Excel sheet)</span>
+                <span>Staff list in Excel</span>
               </label>
             </div>
-            <p className="text-xs text-muted">
-              Files are named <code>&lt;StaffID&gt;_&lt;SafeFullName&gt;_QR.svg</code>. Staff ID and Name appear ONLY in filenames and manifest columns — never inside the QR URL.
-            </p>
+            <p className="text-xs text-muted">Each file is named with the person&apos;s Staff ID and name. The QR code itself holds neither.</p>
           </div>
         )}
 
         {/* Privacy & emergency controls */}
         <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-3.5">
-          <p className="text-xs font-semibold text-ink-2">Privacy &amp; card-back details</p>
+          <p className="text-xs font-semibold text-ink-2">Back of the card</p>
           {sensitiveAllowed ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Emergency info (Blood group & emergency phone)">
+              <Field label="Blood group and emergency number">
                 <Select value={emergencyPolicy} onChange={(e) => setEmergencyPolicy(e.target.value as EmergencyPrintPolicy)}>
-                  <option value="opted_in">Only where opted in (show_emergency_on_card)</option>
-                  <option value="all">Print for all selected staff</option>
-                  <option value="hide">Do not print emergency info</option>
+                  <option value="opted_in">Only for people who chose to show them</option>
+                  <option value="all">For everyone chosen</option>
+                  <option value="hide">Do not print them</option>
                 </Select>
               </Field>
               <label className="flex min-h-11 cursor-pointer items-end gap-2 pb-1 text-sm text-ink">
@@ -343,16 +322,16 @@ export function PrintExportDialog({
                   onChange={(e) => setIncludeDoj(e.target.checked)}
                   className="mb-0.5 size-4 accent-primary"
                 />
-                <span>Include Date of Joining (DOJ)</span>
+                <span>Include joining date</span>
               </label>
             </div>
           ) : (
             <p className="text-xs leading-relaxed text-muted">
-              DOJ, blood group, and emergency phone are currently <strong>Owner-only</strong>. The owner can enable audited Digital Marketing print exports in Settings &rarr; Company &amp; rules.
+              Joining date, blood group and emergency number are left off. Ask the owner if they should be printed.
             </p>
           )}
           <p className="text-xs text-muted">
-            Personal mobile numbers are exported <strong>only</strong> when “Show work phone on public ID card” is switched on. Every bulk export is recorded in Admin &rarr; Permanent ID cards &rarr; Export log.
+            A mobile number is printed only when that person shows it on their card. Every download is recorded.
           </p>
         </div>
       </div>

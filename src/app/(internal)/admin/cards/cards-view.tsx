@@ -3,27 +3,14 @@
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/components/app-link';
-import {
-  ArrowLeftRight,
-  ExternalLink,
-  History,
-  Loader2,
-  Pause,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Settings2,
-  ShieldAlert,
-  ShieldCheck,
-  TriangleAlert,
-} from 'lucide-react';
+import { ExternalLink, History, Loader2, Pause, Play, RotateCcw, Search, TriangleAlert } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { TRAY } from '@/components/ui/pill-styles';
 import { runSafeAction } from '@/lib/net-action';
 import type { CardOriginStatus } from '@/lib/qr/base-url';
@@ -32,11 +19,9 @@ import { formatRelativeScanTime, formatScanTimeIst } from '@/lib/staff-card-scan
 import {
   CARD_REPLACE_REASONS,
   CARD_REPLACE_REASON_LABEL,
-  maskCardToken,
   type CardPrintExportRow,
   type CardReplaceReason,
   type StaffCardRegistryRow,
-  type StaffCardStatus,
 } from '@/lib/staff-cards-shared';
 import { cn } from '@/lib/utils';
 import { reassignStaffCard, replaceStaffCard, restoreStaffCard, setCardPaused, updateStaffCardMeta } from './actions';
@@ -49,14 +34,29 @@ export type StaffOption = {
   is_active: boolean;
 };
 
-type StatusFilter = 'All' | StaffCardStatus;
+/** What a scan of the printed card does today. A switched-off account's card is refused whatever the card's own status says. */
+type CardState = 'WORKING' | 'PAUSED' | 'CANCELLED';
+const cardState = (c: StaffCardRegistryRow): CardState =>
+  c.status === 'REVOKED' || !c.profile_id || !c.profile_active ? 'CANCELLED' : c.status === 'PAUSED' ? 'PAUSED' : 'WORKING';
+
+const STATE_LABEL: Record<CardState, string> = { WORKING: 'Working', PAUSED: 'Paused', CANCELLED: 'Cancelled' };
+const STATE_BADGE: Record<CardState, string> = {
+  WORKING: 'border-ok/30 bg-ok/[0.08] text-ok',
+  PAUSED: 'border-gold/45 bg-gold/[0.12] text-gold-ink',
+  CANCELLED: 'border-danger/35 bg-danger/[0.09] text-danger',
+};
+const FILTERS = ['All', 'WORKING', 'PAUSED', 'CANCELLED'] as const;
+type StateFilter = (typeof FILTERS)[number];
 type Tab = 'cards' | 'exports';
 
-const STATUS_BADGE: Record<StaffCardStatus, string> = {
-  ACTIVE: 'border-ok/30 bg-ok/[0.08] text-ok',
-  PAUSED: 'border-gold/45 bg-gold/[0.12] text-gold-ink',
-  REVOKED: 'border-danger/35 bg-danger/[0.09] text-danger',
-};
+const nameOf = (c: StaffCardRegistryRow | null) => c?.full_name ?? 'this person';
+
+/** Why a cancelled card does not work, in one sentence. */
+function cancelledWhy(c: StaffCardRegistryRow): string {
+  if (c.status !== 'REVOKED') return c.profile_id ? 'Cancelled because the account is switched off.' : 'Cancelled: no staff account holds this card.';
+  const why = c.revoked_reason ? (CARD_REPLACE_REASON_LABEL[c.revoked_reason] ?? c.revoked_reason) : null;
+  return [`Cancelled${c.revoked_at ? ` on ${formatScanTimeIst(c.revoked_at)}` : ''}`, why, c.revoked_note].filter(Boolean).join(' · ');
+}
 
 export function CardsView({
   cards,
@@ -73,7 +73,7 @@ export function CardsView({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('cards');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
+  const [stateFilter, setStateFilter] = useState<StateFilter>('All');
   const [q, setQ] = useState('');
   const [vinmoreMissing, setVinmoreMissing] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -94,28 +94,27 @@ export function CardsView({
   const [editingMeta, setEditingMeta] = useState<StaffCardRegistryRow | null>(null);
   const [metaBatch, setMetaBatch] = useState('');
   const [metaRedirect, setMetaRedirect] = useState('');
-  const [metaJson, setMetaJson] = useState('{}');
 
   useEffect(() => {
     void checkVinmoreEmblem().then((ok) => setVinmoreMissing(!ok));
   }, []);
 
   const counts = useMemo(() => {
-    const out = { All: cards.length, ACTIVE: 0, PAUSED: 0, REVOKED: 0 };
-    for (const c of cards) out[c.status] += 1;
+    const out = { All: cards.length, WORKING: 0, PAUSED: 0, CANCELLED: 0 };
+    for (const c of cards) out[cardState(c)] += 1;
     return out;
   }, [cards]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return cards.filter((c) => {
-      if (statusFilter !== 'All' && c.status !== statusFilter) return false;
+      if (stateFilter !== 'All' && cardState(c) !== stateFilter) return false;
       if (!needle) return true;
       return `${c.full_name ?? ''} ${c.employee_code ?? ''} ${c.batch_label ?? ''} ${c.organisation ?? ''} ${c.token}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [cards, statusFilter, q]);
+  }, [cards, stateFilter, q]);
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string, onDone?: () => void) =>
     start(async () => {
@@ -132,65 +131,52 @@ export function CardsView({
 
   const expectedCode = (replacing?.employee_code ?? '').trim().toUpperCase();
   const codeConfirmed = Boolean(expectedCode) && confirmCode.trim().toUpperCase() === expectedCode;
+  const hasVinmoreCards = cards.some((c) => c.organisation === 'Vinmore');
+  const target = staffOptions.find((o) => o.id === targetProfileId) ?? null;
+  // Giving away the card its holder is using leaves them with a new one that is not printed yet.
+  const holderNeedsNewCard = !!reassigning?.profile_id && cardState(reassigning) !== 'CANCELLED';
+
+  // A dialog covers the page, so what went wrong is said inside it.
+  const dialogOpen = !!(pausing || replacing || restoring || reassigning || editingMeta);
+  const problem = notice?.tone === 'error' ? <Alert tone="error">{notice.text}</Alert> : null;
+  const footer = (buttons: React.ReactNode) => (
+    <div className="flex flex-col gap-2">
+      {problem}
+      <DialogActions>{buttons}</DialogActions>
+    </div>
+  );
+  const open = (show: () => void) => {
+    setNotice(null);
+    show();
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Health banner */}
-      <div className="grid gap-3 md:grid-cols-2">
-        <div
-          className={cn(
-            'flex items-start gap-3 rounded-card border p-3.5 text-sm',
-            originStatus.isProductionSafe ? 'border-ok/25 bg-ok/[0.05]' : 'border-danger/35 bg-danger/[0.06]',
-          )}
-        >
-          {originStatus.isProductionSafe ? (
-            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-ok" aria-hidden />
-          ) : (
-            <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
-          )}
-          <div className="min-w-0">
-            <p className="font-semibold text-ink">
-              {originStatus.isProductionSafe ? 'Permanent QR origin locked' : 'Non-production QR origin'}
-            </p>
-            <p className="mt-0.5 truncate font-mono text-xs text-ink-2">
-              {originStatus.origin.toUpperCase()}/I/&lt;48-HEX&gt;
-            </p>
-            {originStatus.reason ? <p className="mt-1 text-xs text-danger">{originStatus.reason}</p> : null}
-          </div>
-        </div>
+      {!originStatus.isProductionSafe ? (
+        <Alert tone="error" className="flex items-start gap-2.5">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <span>Do not print cards yet. The web address needs fixing. Contact support.</span>
+        </Alert>
+      ) : null}
+      {vinmoreMissing && hasVinmoreCards ? (
+        <Alert tone="info" className="flex items-start gap-2.5 border-gold/45 bg-gold/[0.1] text-ink">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0 text-gold-ink" aria-hidden />
+          <span>Vinmore cards would print without the Vinmore emblem in the QR code. Add the emblem before printing any Vinmore card.</span>
+        </Alert>
+      ) : null}
 
-        <div className="flex items-start justify-between gap-3 rounded-card border border-line bg-surface p-3.5 text-sm">
-          <div className="min-w-0">
-            <p className="font-semibold text-ink">Digital Marketing print access</p>
-            <p className="mt-0.5 text-xs text-muted">
-              DOJ, blood group &amp; emergency exports:{' '}
-              <strong className={mediaPrintDetailsEnabled ? 'text-gold-ink' : 'text-ink'}>
-                {mediaPrintDetailsEnabled ? 'Allowed (audited)' : 'Owner only'}
-              </strong>
-            </p>
-            {vinmoreMissing ? (
-              <p className="mt-1 text-xs font-medium text-gold-ink">
-                Missing public/icons/qr-emblem-vinmore.png — Vinmore QRs print with a clean empty center.
-              </p>
-            ) : null}
-          </div>
-          <Link href="/account#company" className="shrink-0 text-xs font-semibold text-primary underline underline-offset-4">
-            Settings
-          </Link>
-        </div>
-      </div>
+      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-2">
+        <span>
+          Digital Marketing printing joining date, blood group and emergency number:{' '}
+          <strong className="text-ink">{mediaPrintDetailsEnabled ? 'allowed' : 'not allowed'}</strong>
+        </span>
+        <Link href="/account#company" className="hit-44 font-semibold text-primary underline underline-offset-4">
+          Change
+        </Link>
+      </p>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <Kpi label="Active cards" value={counts.ACTIVE} tone="ok" />
-        <Kpi label="Paused" value={counts.PAUSED} tone={counts.PAUSED ? 'warn' : 'muted'} />
-        <Kpi label="Revoked history" value={counts.REVOKED} tone={counts.REVOKED ? 'danger' : 'muted'} />
-        <Kpi label="Print exports logged" value={exportsLog.length} tone="muted" />
-      </div>
+      {notice && !dialogOpen ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
 
-      {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
-
-      {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Permanent ID cards views" className={cn('inline-flex', TRAY)}>
           <button
@@ -216,12 +202,12 @@ export function CardsView({
             )}
           >
             <History className="size-4" aria-hidden />
-            Export log ({exportsLog.length})
+            Print history ({exportsLog.length})
           </button>
         </div>
 
-        <Link href="/admin/staff-media" className="text-sm font-semibold text-primary underline underline-offset-4">
-          Open Print Export Studio &rarr;
+        <Link href="/admin/staff-media" className="hit-44 text-sm font-semibold text-primary underline underline-offset-4">
+          Print ID cards
         </Link>
       </div>
 
@@ -230,30 +216,23 @@ export function CardsView({
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-0 flex-1 basis-56">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Name, Staff ID, batch or token"
-                aria-label="Search permanent cards"
-                className="pl-10"
-              />
+              <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or Staff ID" aria-label="Search cards" className="pl-10" />
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {(['All', 'ACTIVE', 'PAUSED', 'REVOKED'] as const).map((s) => (
+              {FILTERS.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  aria-pressed={statusFilter === s}
-                  onClick={() => setStatusFilter(s)}
+                  aria-pressed={stateFilter === s}
+                  onClick={() => setStateFilter(s)}
                   className={cn(
-                    'press-sm hit-44 h-10 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap',
-                    statusFilter === s
+                    'press-sm hit-44 h-10 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap tabular-nums',
+                    stateFilter === s
                       ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink'
                       : 'border-line bg-surface text-ink-2 hover:border-line-strong',
                   )}
                 >
-                  {s === 'All' ? `All (${counts.All})` : `${s[0]}${s.slice(1).toLowerCase()} (${counts[s]})`}
+                  {s === 'All' ? 'All' : STATE_LABEL[s]} ({counts[s]})
                 </button>
               ))}
             </div>
@@ -261,27 +240,27 @@ export function CardsView({
 
           {filtered.length ? (
             <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-              {filtered.map((c) => (
-                <li key={c.token} className={cn('flex flex-col gap-3 p-4', c.status === 'REVOKED' && 'bg-paper')}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+              {filtered.map((c) => {
+                const state = cardState(c);
+                const accountOn = !!c.profile_id && c.profile_active;
+                return (
+                  <li key={c.token} className={cn('flex flex-wrap items-start justify-between gap-3 p-4', state === 'CANCELLED' && 'bg-paper')}>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p translate="no" className="text-[15px] font-semibold text-ink">
-                          {c.full_name ?? 'Unassigned card'}
+                          {c.full_name ?? 'No one'}
                         </p>
                         {c.employee_code ? (
                           <span translate="no" className="text-xs font-semibold text-muted tabular-nums">
                             {c.employee_code}
                           </span>
                         ) : null}
-                        <Badge className={STATUS_BADGE[c.status]}>{c.status}</Badge>
-                        {c.profile_id && !c.profile_active ? <Badge className="border-danger/30 bg-danger/[0.06] text-danger">Account off</Badge> : null}
+                        <Badge className={STATE_BADGE[state]}>{STATE_LABEL[state]}</Badge>
                       </div>
                       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                        <span className="font-mono">{maskCardToken(c.token)}</span>
                         {c.organisation ? <span>{c.organisation}</span> : null}
-                        {c.batch_label ? <span>Batch: {c.batch_label}</span> : null}
-                        <span>Scans (30d): {c.scans_30d}</span>
+                        {c.batch_label ? <span>Print batch: {c.batch_label}</span> : null}
+                        <span>Scanned {c.scans_30d} {c.scans_30d === 1 ? 'time' : 'times'} in 30 days</span>
                         {c.last_scan_at ? (
                           <span>
                             Last scan {formatRelativeScanTime(c.last_scan_at)}
@@ -289,102 +268,50 @@ export function CardsView({
                           </span>
                         ) : null}
                       </p>
-                      {c.pause_note && c.status === 'PAUSED' ? (
-                        <p className="mt-1 text-xs text-gold-ink">Paused note: {c.pause_note}</p>
-                      ) : null}
-                      {c.status === 'REVOKED' && c.revoked_reason ? (
-                        <p className="mt-1 text-xs text-danger">
-                          Revoked ({CARD_REPLACE_REASON_LABEL[c.revoked_reason] ?? c.revoked_reason})
-                          {c.revoked_note ? ` · ${c.revoked_note}` : ''}
-                          {c.revoked_at ? ` · ${formatScanTimeIst(c.revoked_at)}` : ''}
-                        </p>
-                      ) : null}
-                      {c.redirect_url ? (
+                      {state === 'PAUSED' && c.pause_note ? <p className="mt-1 text-xs text-gold-ink">Paused: {c.pause_note}</p> : null}
+                      {state === 'CANCELLED' ? <p className="mt-1 text-xs text-danger">{cancelledWhy(c)}</p> : null}
+                      {c.redirect_url && state === 'WORKING' ? (
                         <p className="mt-1 flex items-center gap-1 text-xs text-primary">
                           <ExternalLink className="size-3.5 shrink-0" aria-hidden />
-                          <span className="truncate">Redirects to: {c.redirect_url}</span>
+                          <span className="truncate">Opens {c.redirect_url}</span>
                         </p>
                       ) : null}
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {c.status === 'ACTIVE' ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={pending}
-                          onClick={() => {
-                            setPauseNote('');
-                            setPausing(c);
-                          }}
-                        >
+                    <div className="flex items-center gap-2">
+                      {state === 'WORKING' ? (
+                        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => open(() => { setPauseNote(''); setPausing(c); })}>
                           <Pause className="size-3.5" aria-hidden /> Pause
                         </Button>
                       ) : null}
-                      {c.status === 'PAUSED' ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={pending}
-                          onClick={() => run(() => setCardPaused(c.token, 'ACTIVE'), 'Card resumed.')}
-                        >
+                      {state === 'PAUSED' ? (
+                        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => run(() => setCardPaused(c.token, 'ACTIVE'), `${nameOf(c)}'s card works again.`)}>
                           <Play className="size-3.5" aria-hidden /> Resume
                         </Button>
                       ) : null}
-                      {c.status === 'REVOKED' && c.profile_id ? (
-                        <Button variant="outline" size="sm" disabled={pending} onClick={() => setRestoring(c)}>
+                      {c.status === 'REVOKED' && accountOn ? (
+                        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => open(() => setRestoring(c))}>
                           <RotateCcw className="size-3.5" aria-hidden /> Restore
                         </Button>
                       ) : null}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => {
-                          setTargetProfileId(c.profile_id ?? '');
-                          setReassignNote('');
-                          setReassigning(c);
-                        }}
-                      >
-                        <ArrowLeftRight className="size-3.5" aria-hidden /> Reassign
-                      </Button>
-                      {c.status !== 'REVOKED' && c.profile_id ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={pending}
-                          onClick={() => {
-                            setReplaceReason('LOST');
-                            setReplaceNote('');
-                            setReplaceBatch('');
-                            setConfirmCode('');
-                            setReplacing(c);
-                          }}
-                        >
-                          <RefreshCw className="size-3.5" aria-hidden /> Replace
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => {
-                          setMetaBatch(c.batch_label ?? '');
-                          setMetaRedirect(c.redirect_url ?? '');
-                          setMetaJson(JSON.stringify(c.custom_meta ?? {}, null, 2));
-                          setEditingMeta(c);
-                        }}
-                      >
-                        <Settings2 className="size-3.5" aria-hidden /> Advanced
-                      </Button>
+                      <ActionMenu
+                        label={`More for ${c.full_name ?? 'this card'}`}
+                        items={[
+                          ...(state !== 'CANCELLED'
+                            ? [{ key: 'replace', label: 'Print a new card', onSelect: () => open(() => { setReplaceReason('LOST'); setReplaceNote(''); setReplaceBatch(''); setConfirmCode(''); setReplacing(c); }) }]
+                            : []),
+                          { key: 'give', label: 'Give to someone else', onSelect: () => open(() => { setTargetProfileId(''); setReassignNote(''); setReassigning(c); }) },
+                          { key: 'more', label: 'More settings', onSelect: () => open(() => { setMetaBatch(c.batch_label ?? ''); setMetaRedirect(c.redirect_url ?? ''); setEditingMeta(c); }) },
+                        ]}
+                      />
                     </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <EmptyState title="No cards match" compact>
-              Clear your search or switch the status filter.
+              Clear your search or choose another filter.
             </EmptyState>
           )}
         </div>
@@ -394,18 +321,13 @@ export function CardsView({
             <li key={ex.id} className="flex flex-col gap-1 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-ink">
-                    {ex.export_kind === 'DESIGNER_PACK' ? 'Designer Pack (.zip)' : 'Bulk PVC PDF'}
-                  </span>
-                  <Badge>{ex.card_count} cards</Badge>
-                  {ex.included_sensitive ? (
-                    <Badge className="border-gold/45 bg-gold/[0.12] text-gold-ink">Included DOJ/blood/emergency</Badge>
-                  ) : null}
+                  <span className="text-sm font-semibold text-ink">{ex.export_kind === 'DESIGNER_PACK' ? 'Files for a designer' : 'PVC card PDF'}</span>
+                  <Badge>{ex.card_count} {ex.card_count === 1 ? 'card' : 'cards'}</Badge>
+                  {ex.included_sensitive ? <Badge className="border-gold/45 bg-gold/[0.12] text-gold-ink">With joining date or medical details</Badge> : null}
                 </div>
                 <p className="mt-1 text-xs text-muted">
                   By {ex.exported_by_name}
                   {ex.exported_by_code ? ` (${ex.exported_by_code})` : ''}
-                  {ex.layout ? ` · ${ex.layout}` : ''}
                 </p>
               </div>
               <time dateTime={ex.created_at} className="shrink-0 text-xs text-muted tabular-nums">
@@ -415,59 +337,52 @@ export function CardsView({
           ))}
         </ul>
       ) : (
-        <EmptyState title="No print exports logged yet" compact>
-          Bulk PVC PDF and Designer Pack downloads from Staff photos &amp; IDs will appear here.
+        <EmptyState title="Nothing printed yet" compact>
+          Card downloads from Staff photos &amp; IDs are listed here.
         </EmptyState>
       )}
 
-      {/* Pause modal */}
       <FloatingDialog
         open={!!pausing}
         onClose={() => setPausing(null)}
         size="sm"
         busy={pending}
-        title="Pause physical card?"
-        note={pausing ? `${pausing.full_name ?? 'Card'} (${pausing.employee_code ?? maskCardToken(pausing.token)})` : undefined}
-        footer={
-          <DialogActions>
+        title="Pause this card?"
+        note={pausing ? `${nameOf(pausing)} (${pausing.employee_code ?? 'no Staff ID'})` : undefined}
+        footer={footer(
+          <>
             <Button variant="ghost" onClick={() => setPausing(null)}>
               Cancel
             </Button>
             <Button
               disabled={pending}
-              onClick={() =>
-                pausing &&
-                run(() => setCardPaused(pausing.token, 'PAUSED', pauseNote), 'Card paused without breaking its printed QR.', () =>
-                  setPausing(null),
-                )
-              }
+              onClick={() => pausing && run(() => setCardPaused(pausing.token, 'PAUSED', pauseNote), `${nameOf(pausing)}'s card is paused.`, () => setPausing(null))}
             >
               {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Pause card
             </Button>
-          </DialogActions>
-        }
+          </>,
+        )}
       >
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-ink-2">
-            Scanning this PVC card immediately shows a revoked warning — without destroying the printed QR. You can resume it anytime.
+          <p className="text-sm text-pretty text-ink-2">
+            The printed card stops working until you resume it: anyone who scans it is told it is not valid. Nothing needs printing again.
           </p>
-          <Field label="Reason / note (optional)">
-            <Input value={pauseNote} maxLength={240} onChange={(e) => setPauseNote(e.target.value)} placeholder="e.g. Temporarily misplaced at showroom" />
+          <Field label="Reason (optional)">
+            <Input value={pauseNote} maxLength={240} onChange={(e) => setPauseNote(e.target.value)} placeholder="For example, misplaced at the showroom" />
           </Field>
         </div>
       </FloatingDialog>
 
-      {/* Replace (Lost/Stolen) modal with Staff ID confirmation */}
       <FloatingDialog
         open={!!replacing}
         onClose={() => setReplacing(null)}
         size="md"
         busy={pending}
         focusSelector={null}
-        title="Replace lost or stolen PVC card?"
-        note={replacing ? `${replacing.full_name ?? 'Staff'} (${expectedCode})` : undefined}
-        footer={
-          <DialogActions>
+        title="Print a new card?"
+        note={replacing ? `${nameOf(replacing)} (${expectedCode})` : undefined}
+        footer={footer(
+          <>
             <Button variant="ghost" onClick={() => setReplacing(null)}>
               Cancel
             </Button>
@@ -477,30 +392,21 @@ export function CardsView({
               onClick={() =>
                 replacing?.profile_id &&
                 run(
-                  () =>
-                    replaceStaffCard({
-                      profileId: replacing.profile_id!,
-                      reason: replaceReason,
-                      note: replaceNote,
-                      batchLabel: replaceBatch,
-                    }),
-                  'Old card marked revoked and new QR issued. Print a new PVC card for them.',
+                  () => replaceStaffCard({ profileId: replacing.profile_id!, reason: replaceReason, note: replaceNote, batchLabel: replaceBatch }),
+                  `The old card is cancelled. Print a new card for ${nameOf(replacing)}.`,
                   () => setReplacing(null),
                 )
               }
             >
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Permanently replace QR
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Cancel the old card
             </Button>
-          </DialogActions>
-        }
+          </>,
+        )}
       >
         <div className="flex flex-col gap-4">
-          <Alert tone="error" className="flex items-start gap-2.5">
-            <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
-            <span className="text-sm">
-              The current printed PVC card immediately stops working and a new 192-bit token is issued. The old token stays in history so you can audit scans or restore a mistake.
-            </span>
-          </Alert>
+          <p className="text-sm font-medium text-pretty text-ink">
+            The card {nameOf(replacing)} has now stops working for good. You will need to print a new one.
+          </p>
           <Field label="Reason">
             <Select value={replaceReason} onChange={(e) => setReplaceReason(e.target.value as CardReplaceReason)}>
               {CARD_REPLACE_REASONS.map((r) => (
@@ -510,11 +416,11 @@ export function CardsView({
               ))}
             </Select>
           </Field>
-          <Field label="New batch label (optional)">
-            <Input value={replaceBatch} maxLength={120} onChange={(e) => setReplaceBatch(e.target.value)} placeholder="e.g. Reprint Dec 2026" />
+          <Field label="Print batch name (optional)">
+            <Input value={replaceBatch} maxLength={120} onChange={(e) => setReplaceBatch(e.target.value)} placeholder="For example, Reprint Dec 2026" />
           </Field>
           <Field label="Note (optional)">
-            <Input value={replaceNote} maxLength={240} onChange={(e) => setReplaceNote(e.target.value)} placeholder="Details for audit trail" />
+            <Input value={replaceNote} maxLength={240} onChange={(e) => setReplaceNote(e.target.value)} />
           </Field>
           <Field label={`Type ${expectedCode} to confirm`}>
             <Input
@@ -529,95 +435,97 @@ export function CardsView({
         </div>
       </FloatingDialog>
 
-      {/* Restore modal */}
       <FloatingDialog
         open={!!restoring}
         onClose={() => setRestoring(null)}
         size="sm"
         busy={pending}
-        title="Restore this revoked card?"
-        note={restoring ? `${restoring.full_name ?? 'Staff'} · ${maskCardToken(restoring.token)}` : undefined}
-        footer={
-          <DialogActions>
+        title="Make this card work again?"
+        note={restoring ? nameOf(restoring) : undefined}
+        footer={footer(
+          <>
             <Button variant="ghost" onClick={() => setRestoring(null)}>
               Cancel
             </Button>
-            <Button
-              disabled={pending}
-              onClick={() =>
-                restoring &&
-                run(() => restoreStaffCard(restoring.token), 'Card restored as active.', () => setRestoring(null))
-              }
-            >
-              Restore card
+            <Button disabled={pending} onClick={() => restoring && run(() => restoreStaffCard(restoring.token), 'The old card works again.', () => setRestoring(null))}>
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Restore card
             </Button>
-          </DialogActions>
-        }
+          </>,
+        )}
       >
-        <p className="text-sm leading-relaxed text-ink-2">
-          Only restore a card if it was revoked by mistake or found safely. The profile’s current replacement token will be marked revoked.
+        <p className="text-sm leading-relaxed text-pretty text-ink-2">
+          Do this only if the card was cancelled by mistake or has been found. Any newer card given to {nameOf(restoring)} stops working.
         </p>
       </FloatingDialog>
 
-      {/* Reassign modal */}
       <FloatingDialog
         open={!!reassigning}
         onClose={() => setReassigning(null)}
         size="md"
         busy={pending}
-        title="Reassign physical card token"
-        note={reassigning ? maskCardToken(reassigning.token) : undefined}
-        footer={
-          <DialogActions>
+        focusSelector={null}
+        title="Give this card to someone else?"
+        note={reassigning?.full_name ? `Printed card of ${reassigning.full_name}` : 'Printed card with no holder'}
+        footer={footer(
+          <>
             <Button variant="ghost" onClick={() => setReassigning(null)}>
               Cancel
             </Button>
             <Button
-              disabled={pending || !targetProfileId}
+              variant="destructive"
+              disabled={pending || !target}
               onClick={() =>
                 reassigning &&
+                target &&
                 run(
-                  () => reassignStaffCard({ token: reassigning.token, newProfileId: targetProfileId, note: reassignNote }),
-                  'Card token reassigned.',
+                  () => reassignStaffCard({ token: reassigning.token, newProfileId: target.id, note: reassignNote }),
+                  `The card now shows ${target.full_name}.`,
                   () => setReassigning(null),
                 )
               }
             >
-              Reassign token
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Give card
             </Button>
-          </DialogActions>
-        }
+          </>,
+        )}
       >
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-ink-2">
-            Links this existing printed QR token to another internal staff account (useful when recreating an account without reprinting the PVC card).
+          <p className="text-sm text-pretty text-ink-2">
+            The card already printed starts showing the person you choose. Use this when someone is given a new account and keeps the same card.
           </p>
-          <Field label="Target staff member">
+          <Field label="Give it to">
             <Select value={targetProfileId} onChange={(e) => setTargetProfileId(e.target.value)}>
-              <option value="">Choose staff member</option>
-              {staffOptions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name} ({s.employee_code ?? 'no ID'}){s.is_active ? '' : ' — inactive'}
-                </option>
-              ))}
+              <option value="">Choose a person</option>
+              {staffOptions
+                .filter((o) => o.is_active && o.id !== reassigning?.profile_id)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.full_name} ({o.employee_code ?? 'no Staff ID'})
+                  </option>
+                ))}
             </Select>
           </Field>
+          {target ? (
+            <ul role="status" className="flex flex-col gap-1 rounded-card border border-gold/45 bg-gold/[0.1] px-4 py-3 text-sm text-ink">
+              <li>{target.full_name}&apos;s own printed card is cancelled.</li>
+              {holderNeedsNewCard ? <li>{nameOf(reassigning)} gets a new card, which needs printing.</li> : null}
+            </ul>
+          ) : null}
           <Field label="Note (optional)">
             <Input value={reassignNote} maxLength={240} onChange={(e) => setReassignNote(e.target.value)} />
           </Field>
         </div>
       </FloatingDialog>
 
-      {/* Advanced metadata / future redirect modal */}
       <FloatingDialog
         open={!!editingMeta}
         onClose={() => setEditingMeta(null)}
         size="md"
         busy={pending}
-        title="Advanced card controls"
-        note={editingMeta ? `${editingMeta.full_name ?? 'Card'} · ${maskCardToken(editingMeta.token)}` : undefined}
-        footer={
-          <DialogActions>
+        title="More settings"
+        note={editingMeta ? nameOf(editingMeta) : undefined}
+        footer={footer(
+          <>
             <Button variant="ghost" onClick={() => setEditingMeta(null)}>
               Cancel
             </Button>
@@ -631,50 +539,28 @@ export function CardsView({
                       token: editingMeta.token,
                       batchLabel: metaBatch,
                       redirectUrl: metaRedirect,
-                      customMetaJson: metaJson,
+                      // Nothing on this screen edits these; they are sent back as they are so a save never clears them.
+                      customMetaJson: JSON.stringify(editingMeta.custom_meta ?? {}),
                     }),
-                  'Advanced card settings saved.',
+                  'Card settings saved.',
                   () => setEditingMeta(null),
                 )
               }
             >
-              Save settings
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Save
             </Button>
-          </DialogActions>
-        }
+          </>,
+        )}
       >
         <div className="flex flex-col gap-4">
-          <Field label="Print batch label">
-            <Input value={metaBatch} maxLength={120} onChange={(e) => setMetaBatch(e.target.value)} placeholder="e.g. PVC Batch Dec 2026" />
+          <Field label="Print batch name">
+            <Input value={metaBatch} maxLength={120} onChange={(e) => setMetaBatch(e.target.value)} placeholder="For example, Dec 2026 batch" />
           </Field>
-          <Field
-            label="Custom redirect URL (optional, future use)"
-            hint="Leave blank to show the normal live ID card. Must start with https:// (active cards only)."
-          >
-            <Input value={metaRedirect} onChange={(e) => setMetaRedirect(e.target.value)} placeholder="https://indfurn.in/team/..." />
-          </Field>
-          <Field label="Custom JSON fields (future-proofing)" hint="Store future card attributes (e.g. branch map URL, bio, WhatsApp link) without changing printed QRs.">
-            <Textarea value={metaJson} onChange={(e) => setMetaJson(e.target.value)} rows={4} className="font-mono text-xs" />
+          <Field label="Open a different web page instead (optional)" hint="Leave empty to show the normal ID card. The address must start with https://.">
+            <Input value={metaRedirect} onChange={(e) => setMetaRedirect(e.target.value)} />
           </Field>
         </div>
       </FloatingDialog>
-    </div>
-  );
-}
-
-function Kpi({ label, value, tone }: { label: string; value: number; tone: 'ok' | 'warn' | 'danger' | 'muted' }) {
-  return (
-    <div
-      className={cn(
-        'rounded-card border px-3.5 py-2.5',
-        tone === 'ok' && 'border-ok/25 bg-ok/[0.05]',
-        tone === 'warn' && 'border-gold/40 bg-gold/[0.09]',
-        tone === 'danger' && 'border-danger/30 bg-danger/[0.06]',
-        tone === 'muted' && 'border-line bg-surface',
-      )}
-    >
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 text-xl leading-none font-bold text-ink tabular-nums">{value}</p>
     </div>
   );
 }

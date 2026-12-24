@@ -30,9 +30,9 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
   const row = open ?? done;
   if (!row) notFound();
 
-  const back = confirms && !receives ? { slug: 'warehouse', label: 'Confirm returns' } : { slug: 'receiving', label: 'Receiving' };
+  const back = confirms && !receives ? 'warehouse' : 'receiving';
   const facts: [string, string | null][] = [
-    ['Product', row.item],
+    ['Product', row.item ?? 'No product chosen'],
     ['Code', open?.sku ?? null],
     ['Picked up', open?.picked_up_at ? complaintStamp(open.picked_up_at) : null],
     ['Collected by', open?.collector_name ?? null],
@@ -42,7 +42,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 lg:pb-10">
       <MarkRead entityId={id} />
       <header>
-        <PageBackLink href={`/ops/jobs?duty=${back.slug}`} label={back.label} />
+        <PageBackLink href={`/ops/jobs?duty=${back}`} label="Tasks" />
         <h1 className="page-title text-balance">{done ? 'Return received' : open?.recommended_bucket ? 'Return to confirm' : 'Return to check in'}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
           <TicketNo no={row.token_no} />

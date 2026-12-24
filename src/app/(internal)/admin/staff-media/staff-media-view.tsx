@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, Download, Printer, Search, UserPlus, UserSearch, X } from 'lucide-react';
+import { Camera, Download, Printer, Search, UserPlus, UserSearch } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select } from '@/components/ui/form';
+import { TaskBar } from '@/components/ui/task-bar';
 import { DEPARTMENTS, sameDepartment } from '@/lib/auth/permissions';
 import { ENTITY_LIST, entityOf } from '@/lib/entities';
+import { checkVinmoreEmblem } from '@/lib/qr/id-card';
 import type { CardPrintPerson } from '@/lib/staff-cards-shared';
 import { upperCaseInput } from '@/lib/utils';
 import { NewRequestSheet, type ManagerOption } from './new-request-sheet';
@@ -40,6 +42,7 @@ export type MediaStaff = {
 
 const PHOTO_FILTERS = ['Missing', 'Has photo', 'All'] as const;
 type PhotoFilter = (typeof PHOTO_FILTERS)[number];
+const PHOTO_LABEL: Record<PhotoFilter, string> = { Missing: 'No photo', 'Has photo': 'Has photo', All: 'Any photo' };
 type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
 const COMPANY_FILTERS = ['All', ...ENTITY_LIST.map((e) => e.label)] as const;
 type CompanyFilter = (typeof COMPANY_FILTERS)[number];
@@ -72,6 +75,11 @@ export function StaffMediaView({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [exportOpen, setExportOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [emblemMissing, setEmblemMissing] = useState(false);
+
+  useEffect(() => {
+    if (picking) void checkVinmoreEmblem().then((ok) => setEmblemMissing(!ok));
+  }, [picking]);
 
   // Signed portrait links last an hour; a studio tab left open longer asks for fresh ones when it is looked at again.
   useEffect(() => {
@@ -100,6 +108,7 @@ export function StaffMediaView({
   const photoCounts = Object.fromEntries(
     PHOTO_FILTERS.map((f) => [f, found.filter((p) => inDept(p, dept) && inCompany(p, company) && (!activeOnly || p.is_active) && hasPhoto(p, f)).length]),
   );
+  const switchedOff = staff.length - active.length;
   const person = staff.find((p) => p.id === editing) ?? null;
 
   const printById = useMemo(() => new Map(printStaff.map((p) => [p.id, p])), [printStaff]);
@@ -111,6 +120,8 @@ export function StaffMediaView({
         .filter((p): p is CardPrintPerson => !!p),
     [staff, selected, printById],
   );
+  const noPhoto = selectedPrintPeople.filter((p) => !p.avatarUrl).length;
+  const noEmblem = emblemMissing && selectedPrintPeople.some((p) => entityOf(p).value === 'Vinmore');
   const allShownSelected = shown.length > 0 && shown.every((p) => selected.has(p.id));
   const toggleSelected = (id: string) =>
     setSelected((prev) => {
@@ -134,20 +145,14 @@ export function StaffMediaView({
     <div className="flex flex-col gap-5 pb-24 lg:pb-10">
       <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="page-title">Staff photos &amp; IDs</h1>
+          <h1 className="page-title">{picking ? 'Print ID cards' : 'Staff photos & IDs'}</h1>
           <div className="flex flex-wrap items-center gap-2">
-            {printStaff.length ? (
-              picking ? (
-                <Button variant="outline" onClick={stopPrintMode}>
-                  <X aria-hidden /> Exit print mode
-                </Button>
-              ) : (
-                <Button variant="outline" onClick={startPrintMode}>
-                  <Printer aria-hidden /> Print IDs
-                </Button>
-              )
+            {printStaff.length && !picking ? (
+              <Button variant="outline" onClick={startPrintMode}>
+                <Printer aria-hidden /> Print ID cards
+              </Button>
             ) : null}
-            {canRequest ? (
+            {canRequest && !picking ? (
               <Button onClick={() => setAdding(true)} aria-haspopup="dialog">
                 <UserPlus aria-hidden /> New staff request
               </Button>
@@ -155,10 +160,10 @@ export function StaffMediaView({
           </div>
         </div>
         <p className="text-sm text-muted tabular-nums">
-          {active.length === done ? `All ${done} active staff have a photo` : `${active.length - done} of ${active.length} active staff need a photo`}
+          {picking ? `${active.length} active staff` : active.length === done ? `All ${done} active staff have a photo` : `${active.length - done} of ${active.length} active staff need a photo`}
         </p>
       </header>
-      {tabs}
+      {picking ? null : tabs}
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_11rem_15rem]">
@@ -183,12 +188,12 @@ export function StaffMediaView({
         <Select aria-label="Company" value={company} onChange={(e) => setCompany(e.target.value as CompanyFilter)}>
           {COMPANY_FILTERS.map((c) => (
             <option key={c} value={c}>
-              {c === 'All' ? 'Company' : c}
+              {c === 'All' ? 'All companies' : c}
             </option>
           ))}
         </Select>
         <Select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)}>
-          <option value="All">Department</option>
+          <option value="All">All departments</option>
           {DEPARTMENTS.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -197,59 +202,35 @@ export function StaffMediaView({
         </Select>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Pills label="Photo" value={photo} options={PHOTO_FILTERS} counts={photoCounts} onChange={setPhoto} />
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={activeOnly}
-              onChange={(e) => setActiveOnly(e.target.checked)}
-              className="size-4 accent-primary"
-            />
-            <span>Active only</span>
-          </label>
+          <Pills label="Photo" value={photo} options={PHOTO_FILTERS} counts={photoCounts} labels={PHOTO_LABEL} onChange={setPhoto} />
+          {switchedOff ? (
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm text-ink">
+              <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} className="size-4 accent-primary" />
+              <span className="tabular-nums">Hide {switchedOff} switched off</span>
+            </label>
+          ) : null}
         </div>
       </div>
 
       {picking ? (
-        <section
-          aria-label="Bulk PVC print selection"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line-strong bg-surface p-3.5 shadow-contact"
-        >
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 font-semibold text-ink">
-              <input
-                type="checkbox"
-                checked={allShownSelected}
-                onChange={(e) =>
-                  setSelected((prev) => {
-                    const next = new Set(prev);
-                    for (const p of shown) {
-                      if (e.target.checked) next.add(p.id);
-                      else next.delete(p.id);
-                    }
-                    return next;
-                  })
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 self-start text-sm font-semibold text-ink">
+          <input
+            type="checkbox"
+            checked={allShownSelected}
+            onChange={(e) =>
+              setSelected((prev) => {
+                const next = new Set(prev);
+                for (const p of shown) {
+                  if (e.target.checked) next.add(p.id);
+                  else next.delete(p.id);
                 }
-                className="size-4 accent-primary"
-              />
-              Select all shown ({shown.length})
-            </label>
-            <span className="text-muted tabular-nums">
-              {selected.size} selected
-              {selectedPrintPeople.filter((p) => !p.avatarUrl).length
-                ? ` · ${selectedPrintPeople.filter((p) => !p.avatarUrl).length} missing photo`
-                : ''}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} disabled={!selected.size}>
-              Clear
-            </Button>
-            <Button onClick={() => setExportOpen(true)} disabled={!selectedPrintPeople.length}>
-              <Download aria-hidden /> Export {selectedPrintPeople.length ? `${selectedPrintPeople.length} ` : ''}ID{selectedPrintPeople.length === 1 ? '' : 's'}
-            </Button>
-          </div>
-        </section>
+                return next;
+              })
+            }
+            className="size-4 accent-primary"
+          />
+          Select all shown ({shown.length})
+        </label>
       ) : null}
 
       {shown.length ? (
@@ -318,6 +299,25 @@ export function StaffMediaView({
           }
         />
       )}
+
+      {picking ? (
+        <TaskBar
+          status={
+            <p className="text-ink-2 tabular-nums">
+              {selectedPrintPeople.length ? `${selectedPrintPeople.length} chosen` : 'Choose at least one person'}
+              {noPhoto ? <span className="text-gold-ink"> · {noPhoto === 1 ? '1 person has no photo' : `${noPhoto} people have no photo`}</span> : null}
+              {noEmblem ? <span className="text-gold-ink"> · Vinmore emblem is missing from their QR code</span> : null}
+            </p>
+          }
+        >
+          <Button className="max-sm:flex-1" onClick={() => setExportOpen(true)} disabled={!selectedPrintPeople.length}>
+            <Download aria-hidden /> Print {selectedPrintPeople.length ? `${selectedPrintPeople.length} ` : ''}ID card{selectedPrintPeople.length === 1 ? '' : 's'}
+          </Button>
+          <Button variant="ghost" onClick={stopPrintMode}>
+            Cancel
+          </Button>
+        </TaskBar>
+      ) : null}
 
       <NewRequestSheet
         open={adding}

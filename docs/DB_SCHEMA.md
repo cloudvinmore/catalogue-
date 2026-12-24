@@ -850,3 +850,17 @@ Run after 061, as one query. Idempotent. Needs 048, 055 and 057 on the database.
 | `public.order_status_counts(uuid, timestamptz, timestamptz)` | Single-pass status counts replacing 5 head queries (`app.sees_all_sales_data()` + `048` scoping preserved) |
 | `public.customer_pill_counts(timestamptz)` | Single-pass `total`, `newThisWeek`, `incomplete` counts replacing 3 head queries. RLS is the gate and the function repeats the `048` own-customer rule (`app.sees_all_sales_data()`, creator, assigned salesperson, `app.my_customer_ids()`) |
 | `public.count_products_missing_details()` | Single-pass count of live products missing colour photos, MOQ, packing, or availability over price-free views. A detail counts under its field name in any capitalisation, as `readMissingDetails` does |
+
+## 063_complaint_tasks_alerts_and_dealer_facts.sql
+
+Run after 062, as one query. Idempotent. Run again after 033, 036, 040, 043, 045, 046, 047, 050, 054 or 055. `001` carries the `063:schema` block and `002` the `063:access` block, verbatim.
+
+| Object | What it is |
+| --- | --- |
+| `app.settle_complaint_tasks` | Closes VIEW tasks unless an OWNER task other than ACCOUNTS is open. Stuck rows are repaired once |
+| `app.resolve_complaint_alerts(uuid)` + triggers `dealer_complaints_alerts_follow`, `complaint_tasks_alerts_follow_new`, `complaint_tasks_alerts_follow` | Mark a work alert read once its work is done |
+| `app.supersede_notification` + trigger `user_notifications_supersede` | A repeat alert marks the earlier unread one read. Nothing is deleted |
+| index `user_notifications_entity_unread_idx` | Unread alerts by record |
+| `ops_list_tasks` | Adds `registered_at`, `decided_at`, `approved_by_name`, `open_with`, `service_contacts` (dispatch rows of a repair or spare supply; only Service staff whose phone is on their card). No cost field |
+| `ops_recommend_triage` | Returns `changed`, so the warehouse is told once |
+| `admin_list_dealers`, `sales_list_my_pending_dealers` | Add `gstin`, `city`, `address` (the salesperson list reads a customer only where the 048 rule allows) |

@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { dbMessage } from '@/lib/db-messages';
 import type { ActionResult } from '@/lib/utils';
 
-const tokenSchema = z.string().trim().toLowerCase().regex(/^[0-9a-f]{48}$/, 'Invalid card token.');
+const tokenSchema = z.string().trim().toLowerCase().regex(/^[0-9a-f]{48}$/, 'That card could not be found. Reload the page.');
 const uuidSchema = z.string().uuid();
 
 function refreshCardRoutes() {
@@ -22,7 +22,7 @@ export async function setCardPaused(token: string, status: 'ACTIVE' | 'PAUSED', 
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsedToken = tokenSchema.safeParse(token);
-  if (!parsedToken.success) return { ok: false, error: 'Invalid card token.' };
+  if (!parsedToken.success) return { ok: false, error: 'That card could not be found. Reload the page.' };
   if (status !== 'ACTIVE' && status !== 'PAUSED') return { ok: false, error: 'Invalid status.' };
 
   const supabase = await createClient();
@@ -70,7 +70,7 @@ export async function restoreStaffCard(token: string): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsedToken = tokenSchema.safeParse(token);
-  if (!parsedToken.success) return { ok: false, error: 'Invalid card token.' };
+  if (!parsedToken.success) return { ok: false, error: 'That card could not be found. Reload the page.' };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc('owner_restore_staff_card', { p_token: parsedToken.data });
@@ -111,7 +111,7 @@ export async function updateStaffCardMeta(input: {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsedToken = tokenSchema.safeParse(input.token);
-  if (!parsedToken.success) return { ok: false, error: 'Invalid card token.' };
+  if (!parsedToken.success) return { ok: false, error: 'That card could not be found. Reload the page.' };
 
   const redirectUrl = input.redirectUrl?.trim() || '';
   if (redirectUrl) {

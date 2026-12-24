@@ -36,6 +36,7 @@ import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from 
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
 import { cn, upperCaseInput } from '@/lib/utils';
 import { PageBackLink } from '@/components/page-back-link';
+import { staffCount } from '@/lib/auth/staff-count';
 import { CardScansHeader } from '@/components/staff/card-scans-sheet';
 import type { CardScanSummary } from '@/lib/staff-card-scans-shared';
 import { ScreenshotInspector } from '../dealers/screenshot-inspector';
@@ -201,7 +202,8 @@ export function EmployeesView({
     setPicking(false);
     setSelected(new Set());
   };
-  const activeCount = employees.filter((e) => e.is_active).length;
+  const active = employees.filter((e) => e.is_active);
+  const owners = active.filter((e) => e.role === 'super_admin').length;
   const chips = [
     { key: 'role', label: role, on: role !== 'All', clear: () => setRole('All') },
     { key: 'dept', label: dept, on: dept !== 'All', clear: () => setDept('All') },
@@ -233,7 +235,7 @@ export function EmployeesView({
     <div className="flex flex-col gap-4">
       <CardScansHeader
         title="Staff"
-        subtitle={`${activeCount} active${employees.length - activeCount ? `, ${employees.length - activeCount} switched off` : ''}`}
+        subtitle={`${staffCount(active.length - owners, owners)}${employees.length - active.length ? `, ${employees.length - active.length} switched off` : ''}`}
         summary={scanSummary}
         scopeLabel="Every scan of a staff ID card, and what people tapped."
         alertSeen={cardAlertSeen}

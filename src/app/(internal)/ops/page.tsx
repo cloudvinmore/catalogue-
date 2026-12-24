@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { ChevronRight, QrCode, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, QrCode, ShieldAlert, TriangleAlert } from 'lucide-react';
 import Link from '@/components/app-link';
 import { AssignedPickups } from '@/components/ops/assigned-pickups';
 import { FindShortcuts } from '@/components/ops/find-shortcuts';
 import { buttonVariants } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { canHandleReturnPickup, isOpsDriver, opsFunctions, type OpsDuty } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
@@ -139,6 +140,13 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           </div>
           {profile.role === 'ops_staff' ? <AssignedPickups quiet /> : null}
         </section>
+      ) : null}
+
+      {/* Production and Support have no queue of their own: say so rather than leave the page looking unfinished. */}
+      {!duties.length && !pickup ? (
+        <EmptyState as="section" icon={<ClipboardCheck />} title="No tasks for you today">
+          Work assigned to you appears here.
+        </EmptyState>
       ) : null}
 
       {finds ? <FindShortcuts /> : null}

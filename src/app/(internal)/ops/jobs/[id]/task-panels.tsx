@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import type { DriverOption } from '@/lib/ops/tasks';
@@ -107,10 +108,16 @@ export function CompleteForm({ id }: { id: string }) {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [asking, setAsking] = useState(false);
 
-  function save(e: React.FormEvent) {
+  function ask(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setAsking(true);
+  }
+
+  function save() {
+    setAsking(false);
     start(async () => {
       const r = await runSafeAction(() => completeTask({ id, note }));
       if (!r.ok) return setError(r.error);
@@ -119,7 +126,7 @@ export function CompleteForm({ id }: { id: string }) {
   }
 
   return (
-    <form onSubmit={save} aria-labelledby="task-finish" className={card}>
+    <form onSubmit={ask} aria-labelledby="task-finish" className={card}>
       <h2 id="task-finish" className={heading}>
         Complete task
       </h2>
@@ -132,6 +139,9 @@ export function CompleteForm({ id }: { id: string }) {
           {pending ? 'Saving…' : 'Mark complete'}
         </Button>
       </div>
+      <ConfirmDialog open={asking} onClose={() => setAsking(false)} onConfirm={save} title="Mark this task complete?" confirmLabel="Mark complete">
+        <p>Do this only once the work is done. It cannot be reopened.</p>
+      </ConfirmDialog>
     </form>
   );
 }

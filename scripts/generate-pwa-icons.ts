@@ -76,12 +76,32 @@ function legacyMonogramSvg() {
 </svg>`;
 }
 
-/** White-on-transparent push notification badge (96x96). */
-const BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="126 126 260 260" width="512" height="512" fill="#ffffff">
-  <rect x="142" y="146" width="34" height="220"/><rect x="212" y="146" width="34" height="220"/>
-  <rect x="212" y="146" width="110" height="34"/><rect x="212" y="240" width="86" height="32"/>
-  <rect x="336" y="332" width="34" height="34"/>
-</svg>`;
+/**
+ * The push notification badge (96x96): the INDFURN emblem's silhouette, white on transparent. Android draws only the alpha
+ * channel, so a badge with a background would show as a solid square.
+ */
+async function buildBadge(emblemPath: string, outPath: string) {
+  const { data, info } = await sharp(emblemPath)
+    .ensureAlpha()
+    .trim()
+    .resize(84, 84, { fit: 'inside', kernel: 'lanczos3' })
+    .toColourspace('srgb')
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 255;
+  await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .extend({
+      top: Math.floor((96 - info.height) / 2),
+      bottom: Math.ceil((96 - info.height) / 2),
+      left: Math.floor((96 - info.width) / 2),
+      right: Math.ceil((96 - info.width) / 2),
+      background: { r: 255, g: 255, b: 255, alpha: 0 },
+    })
+    .png({ compressionLevel: 9 })
+    .toFile(outPath);
+  console.log(`  ${path.relative(process.cwd(), outPath)}  96x96`);
+}
 
 async function resolveSourcePath(dir: string, base: string): Promise<string> {
   for (const ext of ['.png', '.jpg', '.jpeg']) {
@@ -573,10 +593,11 @@ async function main() {
   await buildFaviconAssets(path.join(icons, 'qr-emblem-indfurn.png'), path.join(root, 'src', 'app'));
   await removeIfExists(path.join(pub, 'icon.svg'));
 
-  // Preserved legacy assets (QR center mark, push notification badge).
+  await buildBadge(path.join(icons, 'qr-emblem-indfurn.png'), path.join(icons, 'badge-96.png'));
+
+  // Preserved legacy asset (the old QR center mark).
   const markSvg = legacyMonogramSvg();
   await renderSvgPng(markSvg, 192, path.join(icons, 'qr-mark.png'));
-  await renderSvgPng(BADGE_SVG, 96, path.join(icons, 'badge-96.png'));
 
   // Remove obsolete legacy icon filenames replaced by the 3-app set.
   for (const stale of ['owner-192.png', 'owner-512.png', 'owner-maskable-512.png', 'owner-apple-touch-icon.png', 'team-apple-touch-icon.png', 'partner-apple-touch-icon.png', 'maskable-512.png']) {

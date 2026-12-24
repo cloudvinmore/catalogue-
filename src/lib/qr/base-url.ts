@@ -52,15 +52,19 @@ export function getPermanentCardOrigin(opts?: { originOverride?: string }): Card
   return { origin: parsed.origin, isProductionSafe: true, reason: null };
 }
 
+/** What a person reads when the address is wrong: the reason itself is for developers (`getPermanentCardOrigin`). */
+export const UNSAFE_CARD_ADDRESS = 'Do not print cards yet. The web address needs fixing. Contact support.';
+
 /** Strict permanent card QR URL (`HTTPS://<HOST>/I/<48-HEX>`). Throws if token is missing or origin is unsafe without draft opt-in. */
 export function buildPermanentCardQrUrl(token: string | null | undefined, opts?: { allowUnsafeOrigin?: boolean; originOverride?: string }): string {
   const clean = (token ?? '').trim().toLowerCase();
   if (!/^[0-9a-f]{48}$/.test(clean)) {
-    throw new Error('Cannot generate a permanent QR without a valid 48-character card token.');
+    throw new Error('This person has no card yet. Contact support.');
   }
   const status = getPermanentCardOrigin({ originOverride: opts?.originOverride });
   if (!status.isProductionSafe && !opts?.allowUnsafeOrigin) {
-    throw new Error(`Blocked PVC card export: ${status.reason ?? 'Unsafe QR origin.'} Set NEXT_PUBLIC_APP_URL to https://catalogue.indfurn.in before printing.`);
+    console.error('[card-print] unsafe address:', status.reason);
+    throw new Error(UNSAFE_CARD_ADDRESS);
   }
   return `${status.origin.toUpperCase()}/I/${clean.toUpperCase()}`;
 }

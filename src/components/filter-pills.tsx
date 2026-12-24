@@ -11,8 +11,9 @@ import { cn } from '@/lib/utils';
  * A scrolling row of single-choice filter buttons, with optional counts. The active fill glides to the tapped pill (the same
  * spring as every other pill row); each row gets its own layoutId so two rows on one screen never trade fills.
  * `wrap` is for a row with more choices than fit: it still scrolls on a phone and wraps from 768px, where a mouse has no scrollbar.
+ * `labels` gives the visible words where an option's key is not what people should read.
  */
-export function Pills<T extends string>({ label, value, options, counts, onChange, wrap = false }: { label: string; value: T; options: readonly T[]; counts?: Record<string, number>; onChange: (v: T) => void; wrap?: boolean }) {
+export function Pills<T extends string>({ label, value, options, counts, labels, onChange, wrap = false }: { label: string; value: T; options: readonly T[]; counts?: Record<string, number>; labels?: Partial<Record<T, string>>; onChange: (v: T) => void; wrap?: boolean }) {
   const rowId = useId();
   const rail = useRef<HTMLDivElement>(null);
   useScrollFade(rail);
@@ -33,7 +34,7 @@ export function Pills<T extends string>({ label, value, options, counts, onChang
               )}
             >
               {on ? <m.span layoutId={`pills-${rowId}`} transition={GLIDE} className={FILTER_FILL} aria-hidden /> : null}
-              {o}
+              {labels?.[o] ?? o}
               {counts ? <span className={cn('tabular-nums transition-colors duration-200', on ? 'text-ink-2' : 'text-muted')}>{counts[o] ?? 0}</span> : null}
             </button>
           );

@@ -39,6 +39,7 @@ export function SettingsDialogRow({
   footer = true,
   focusSelector = null,
   bodyClassName,
+  trigger,
   children,
 }: {
   icon?: React.ReactNode;
@@ -55,6 +56,8 @@ export function SettingsDialogRow({
   /** What takes focus on open; nothing by default, so no phone keyboard opens by itself. */
   focusSelector?: string | null;
   bodyClassName?: string;
+  /** Opens the same dialog from something other than a settings row. */
+  trigger?: (open: () => void) => React.ReactNode;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -70,7 +73,7 @@ export function SettingsDialogRow({
   return (
     // One wrapper per row, so the group's hairlines count rows, not the dialog element.
     <div>
-      <SettingsRow icon={icon} label={label} value={value} badge={badge} aria-expanded={open} onClick={() => setOpen(true)} />
+      {trigger ? trigger(() => setOpen(true)) : <SettingsRow icon={icon} label={label} value={value} badge={badge} aria-expanded={open} onClick={() => setOpen(true)} />}
       <FloatingDialog open={open} onClose={close} title={title ?? label} note={note} size={size} busy={busy} focusSelector={focusSelector} footer={footer ? slot : undefined} bodyClassName={bodyClassName}>
         <DialogContext.Provider value={ctx}>{children}</DialogContext.Provider>
       </FloatingDialog>

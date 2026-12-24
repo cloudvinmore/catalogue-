@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PageBackLink } from '@/components/page-back-link';
 import { Alert } from '@/components/ui/card';
 import { requireRole } from '@/lib/auth/session';
+import { staffCount } from '@/lib/auth/staff-count';
 import { getPermanentCardOrigin } from '@/lib/qr/base-url';
 import type { CardPrintExportRow, StaffCardRegistryRow } from '@/lib/staff-cards-shared';
 import { createClient } from '@/lib/supabase/server';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export default async function PermanentCardsPage() {
   await requireRole(['super_admin']);
   const supabase = await createClient();
-  const [cardsRes, exportsRes, staffRes, settingRes] = await Promise.all([
+  const [cardsRes, exportsRes, staffRes, settingRes, owners] = await Promise.all([
     supabase.rpc('owner_list_staff_cards'),
     supabase.rpc('owner_list_card_print_exports', { p_limit: 80 }),
     supabase
@@ -23,6 +24,7 @@ export default async function PermanentCardsPage() {
       .in('role', INTERNAL_ROLES.filter((r) => r !== 'super_admin'))
       .order('employee_code'),
     supabase.from('app_settings').select('value').eq('key', 'allow_media_print_card_details').maybeSingle(),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_active', true).eq('role', 'super_admin'),
   ]);
 
   const missingMigration = cardsRes.error?.code === 'PGRST202' || exportsRes.error?.code === 'PGRST202';
@@ -37,14 +39,15 @@ export default async function PermanentCardsPage() {
       <div>
         <PageBackLink href="/admin" label="Admin" />
         <h1 className="page-title">Permanent ID cards</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">
-          Control physical 5–6+ year PVC QR tokens independently of Staff IDs, roles, photos, or names. Pause temporarily without breaking the printed card, restore mistakes, reassign tokens, or inspect print-export audit logs.
-        </p>
+        <p className="mt-1 max-w-2xl text-sm text-muted">Pause, replace or print staff ID cards.</p>
+        {staffRes.error ? null : (
+          <p className="mt-1 text-sm text-muted tabular-nums">{staffCount(staffOptions.filter((s) => s.is_active).length, owners.count)}</p>
+        )}
       </div>
 
       {missingMigration ? (
         <Alert tone="info" className="border-gold/45 bg-gold/[0.1] text-ink">
-          Database migration <strong>061_permanent_staff_cards.sql</strong> has not been applied yet. Paste it into the Supabase SQL Editor to enable card pause/restore, reassignment, future redirects, and export audit logs.
+          This page is waiting for a system update. Contact support.
         </Alert>
       ) : cardsRes.error ? (
         <Alert tone="error">Unable to load the permanent card registry. Please try again.</Alert>

@@ -77,9 +77,10 @@ export async function recommendTriage(input: z.input<typeof Triage>): Promise<Ac
   if (!auth.ok) return auth;
   const p = Triage.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
-  const { error } = await (await createClient()).rpc('ops_recommend_triage', { p_complaint_id: p.data.complaintId, p_bucket: p.data.bucket, p_note: p.data.note || null });
+  const { data, error } = await (await createClient()).rpc('ops_recommend_triage', { p_complaint_id: p.data.complaintId, p_bucket: p.data.bucket, p_note: p.data.note || null });
   if (error) return refusal('ops_recommend_triage', error);
-  after(() => notifyReturnTriageReady(p.data.complaintId, auth.profile.id));
+  // The warehouse is told once: saving the same choice again is not news (063 says so; before it, every save counts).
+  if ((data as { changed?: boolean }).changed !== false) after(() => notifyReturnTriageReady(p.data.complaintId, auth.profile.id));
   refresh();
   return { ok: true };
 }

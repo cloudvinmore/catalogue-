@@ -2,7 +2,7 @@
 
 import { strToU8, zipSync } from 'fflate';
 import { entityOf } from '@/lib/entities';
-import { buildPermanentCardQrUrl, getPermanentCardOrigin } from '@/lib/qr/base-url';
+import { buildPermanentCardQrUrl, getPermanentCardOrigin, UNSAFE_CARD_ADDRESS } from '@/lib/qr/base-url';
 import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { barcodeSvg, portraitDataUrl, staffQrDataUrl, staffQrSvg, type EmergencyPrintPolicy } from '@/lib/qr/id-card';
 import { csvCell, uniqueCardFileStem, type CardPrintPerson } from '@/lib/staff-cards-shared';
@@ -124,7 +124,8 @@ export async function buildDesignerPrintPack(
 
   const originStatus = getPermanentCardOrigin();
   if (!originStatus.isProductionSafe && !allowUnsafeOrigin) {
-    throw new Error(`Blocked Designer Pack export: ${originStatus.reason ?? 'Unsafe QR origin.'} Set NEXT_PUBLIC_APP_URL to https://catalogue.indfurn.in before printing.`);
+    console.error('[card-print] unsafe address:', originStatus.reason);
+    throw new Error(UNSAFE_CARD_ADDRESS);
   }
 
   // Validate every token upfront before doing heavy rendering work.

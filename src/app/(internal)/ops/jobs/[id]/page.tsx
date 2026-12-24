@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { Phone, QrCode } from 'lucide-react';
+import { MapPin, Phone, QrCode } from 'lucide-react';
 import Link from '@/components/app-link';
 import { VoucherButton } from '@/components/complaints/voucher-button';
 import { MarkRead } from '@/components/mark-read';
@@ -8,8 +8,9 @@ import { PageBackLink } from '@/components/page-back-link';
 import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, telHref } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, PRIORITY_LABEL, telHref } from '@/lib/complaints/shared';
 import { nowWithTeams } from '@/lib/ops/now-with';
+import { officePhone } from '@/lib/ops/office-phone';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
 import { CreditNoteForm } from './credit-form';
@@ -40,11 +41,20 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const now = t.role === 'VIEW' && open ? ((await nowWithTeams([t])).get(t.complaint_id) ?? null) : null;
   const terms = decisionTerms(t.service_mode, t.charge_mode);
   const place = [t.address, t.city].filter(Boolean).join(', ');
+  const dispatches = t.duty === 'ops_dispatch';
+  const mapHref = dispatches && t.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([t.firm, place].join(', '))}` : null;
+  // Dispatch may need the Service person on a repair or a spare part (063). No number published: the office.
+  const service = dispatches && open ? (t.service_contacts ?? null) : null;
+  const office = service && !service.length ? await officePhone(profile.id) : null;
+  // What else is still being worked on, for the accounts question "does this close the complaint?" (063)
+  const stillOpen = t.open_with ? [...new Set(t.open_with.filter((w) => w.kind !== 'ACCOUNTS').map((w) => dutyName(w.duty)))].join(' and ') : null;
 
   const facts: [string, string | null][] = [
-    ['Product', t.item],
+    ['Product', t.item ?? 'No product chosen'],
     ['Decision', t.decision ? [DECISION_LABEL[t.decision], terms].filter(Boolean).join(', ') : null],
     ['Priority', t.priority === 'HIGH' ? PRIORITY_LABEL.HIGH : null],
+    ['Complaint registered', t.registered_at ? complaintStamp(t.registered_at) : null],
+    ['Approved by', t.approved_by_name ? [t.approved_by_name, t.decided_at ? complaintStamp(t.decided_at) : null].filter(Boolean).join(', ') : null],
     // Dispatch edits these below; everyone else with the job reads them.
     ['Driver', assigns ? null : t.driver_name],
     ['Vehicle number', assigns ? null : t.vehicle_no],
@@ -58,10 +68,10 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 lg:pb-10">
       <MarkRead entityId={t.complaint_id} />
       <header>
-        <PageBackLink href={`/ops/jobs?duty=${slug}`} label={PERMISSION_LABEL[t.duty].label} />
+        <PageBackLink href={`/ops/jobs?duty=${slug}`} label="Tasks" />
         <h1 className="page-title text-balance">{creditDone ? 'Credit note recorded' : taskTitle(t.kind, t.duty)}</h1>
         <p className="mt-2 text-sm text-muted tabular-nums">
-          <TicketNo no={t.token_no} />, created {complaintStamp(t.created_at)}
+          <TicketNo no={t.token_no} />, {PERMISSION_LABEL[t.duty].label} task opened {complaintStamp(t.created_at)}
         </p>
       </header>
 
@@ -97,15 +107,25 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
           {t.firm}
         </h2>
         {place ? <p className="mt-1 text-sm break-words text-ink-2">{place}</p> : null}
+        {dispatches && !t.address ? <p className="mt-1 text-sm text-gold-ink">No address on file. Call the dealer for directions.</p> : null}
         {t.contact_name ? (
           <p className="mt-2 text-sm text-ink-2">
             Dealer contact: <span className="font-medium text-ink">{t.contact_name}</span>
           </p>
         ) : null}
-        {t.contact_mobile ? (
-          <a href={telHref(t.contact_mobile)} className={buttonVariants({ variant: 'outline', className: 'mt-3' })}>
-            <Phone aria-hidden /> Call {t.contact_name ?? 'the dealer'}
-          </a>
+        {t.contact_mobile || mapHref ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {t.contact_mobile ? (
+              <a href={telHref(t.contact_mobile)} className={buttonVariants({ variant: 'outline' })}>
+                <Phone aria-hidden /> Call {t.contact_name ?? 'the dealer'}
+              </a>
+            ) : null}
+            {mapHref ? (
+              <a href={mapHref} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'outline' })}>
+                <MapPin aria-hidden /> Open in Maps
+              </a>
+            ) : null}
+          </div>
         ) : null}
       </section>
 
@@ -123,8 +143,33 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
               </div>
             ))}
         </dl>
-        {t.description ? <p className="mt-4 text-sm leading-relaxed break-words whitespace-pre-line">{t.description}</p> : null}
+        {t.description ? (
+          <>
+            <h3 className="mt-4 text-sm text-muted">Reported problem</h3>
+            <p className="mt-1 text-sm leading-relaxed break-words whitespace-pre-line">{t.description}</p>
+          </>
+        ) : null}
       </section>
+
+      {service && (service.length || office) ? (
+        <section aria-labelledby="task-service" className={card}>
+          <h2 id="task-service" className="text-lg font-semibold">
+            Service
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {service.map((s) => (
+              <a key={s.phone} href={telHref(s.phone)} className={buttonVariants({ variant: 'outline' })}>
+                <Phone aria-hidden /> Call {s.name}
+              </a>
+            ))}
+            {office ? (
+              <a href={telHref(office)} className={buttonVariants({ variant: 'outline' })}>
+                <Phone aria-hidden /> Call the office
+              </a>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       {assigns ? <AssignForm complaintId={t.complaint_id} drivers={drivers} driverName={t.driver_name} vehicleNo={t.vehicle_no} /> : null}
 
@@ -138,7 +183,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
           </div>
         </div>
       ) : owns && t.kind === 'ACCOUNTS' ? (
-        <CreditNoteForm complaintId={t.complaint_id} />
+        <CreditNoteForm complaintId={t.complaint_id} stillOpen={stillOpen} />
       ) : owns ? (
         <CompleteForm id={t.id} />
       ) : null}

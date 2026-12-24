@@ -94,10 +94,10 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
         ) : null}
         <span className="flex min-w-0 flex-1 flex-col">
           {/* A staff card leads with the firm; a dealer's own list leads with the piece. */}
-          <span className="truncate text-[15px] font-semibold">{t.contact ? t.firm : (t.item ?? 'Product not given')}</span>
+          <span className="truncate text-[15px] font-semibold">{t.contact ? t.firm : (t.item ?? 'No product chosen')}</span>
           {t.contact ? (
             <span className="truncate text-[13px] text-muted">
-              {t.item ?? 'Product not given'}
+              {t.item ?? 'No product chosen'}
             </span>
           ) : null}
           {t.waitingOn ? (

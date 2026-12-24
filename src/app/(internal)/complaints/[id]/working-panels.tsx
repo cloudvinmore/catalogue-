@@ -3,8 +3,9 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { EyeOff } from 'lucide-react';
+import { EyeOff, TriangleAlert } from 'lucide-react';
 import { EASE_ARCH } from '@/components/motion/presets';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { Button } from '@/components/ui/button';
@@ -242,6 +243,7 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
   const needsCharge = answer === 'REPAIR_SERVICE' || answer === 'SPARE_SUPPLY';
   const creditRequired = credit ?? answer === 'RETURN';
   const paid = needsCharge && chargeMode === 'PAID';
+  const chargedAndCredited = paid && creditRequired;
   const cost = parseCost(approvedCost);
 
   function ask(e: React.FormEvent) {
@@ -344,6 +346,12 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
               </Field>
             )}
             <Checkbox checked={creditRequired} onChange={(e) => setCredit(e.target.checked)} disabled={pending} label="A credit note is needed" />
+            {chargedAndCredited ? (
+              <p role="status" className="flex items-start gap-2 text-sm text-pretty text-gold-ink">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                The dealer is charged for this and also gets a credit note. Untick it unless both are right.
+              </p>
+            ) : null}
           </>
         )}
         <Field label="Management note" hint="Optional. Visible only to management.">
@@ -386,6 +394,16 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
         ) : (
           <p className="text-sm text-ink-2">The complaint is closed to the dealer as not approved.</p>
         )}
+        {!rejecting && creditRequired ? (
+          chargedAndCredited ? (
+            <p className="mt-3 flex items-start gap-2 text-sm font-medium text-pretty text-gold-ink">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              Chargeable, and a credit note too: Accounts will be asked to record one.
+            </p>
+          ) : (
+            <p className="mt-3 text-sm text-ink-2">Accounts will be asked to record a credit note.</p>
+          )
+        ) : null}
       </FloatingDialog>
     </form>
   );
@@ -395,23 +413,27 @@ export function CloseButton({ id }: { id: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const close = () => {
+    setAsking(false);
+    setError(null);
+    start(async () => {
+      const r = await runSafeAction(() => closeComplaint({ id }));
+      if (!r.ok) return setError(r.error);
+      router.refresh();
+    });
+  };
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <Button
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const r = await runSafeAction(() => closeComplaint({ id }));
-              if (!r.ok) return setError(r.error);
-              router.refresh();
-            })
-          }
-        >
+        <Button disabled={pending} onClick={() => setAsking(true)}>
           {pending ? 'Closing…' : 'Close complaint'}
         </Button>
       </div>
       <Err text={error} />
+      <ConfirmDialog open={asking} onClose={() => setAsking(false)} onConfirm={close} title="Close this complaint?" confirmLabel="Close complaint">
+        <p>Closing is final. The complaint cannot be reopened.</p>
+      </ConfirmDialog>
     </div>
   );
 }

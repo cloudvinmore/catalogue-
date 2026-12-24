@@ -5,7 +5,7 @@ import { can } from '@/lib/auth/roles';
 import { getComplaintCounts } from '@/lib/complaints/queue';
 import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
 import { countBlockedSignInsToday } from '@/lib/device/owner-reads';
-import { istDay, formatDay } from '@/lib/ist-date';
+import { istDay, formatDay, formatDayShort } from '@/lib/ist-date';
 import { canOpen } from '@/lib/nav';
 import type { BellState, InboxAlert, InboxQueue } from '@/lib/notifications/shared';
 import { loadOpsWork } from '@/lib/ops/work';
@@ -135,7 +135,12 @@ export async function recentAlerts(profileId: string, profile: SessionProfile | 
     return null;
   }
   const today = istDay();
-  const rows = (data ?? []) as { id: string; title: string; body: string; href: string; created_at: string; read_at: string | null }[];
+  // The same words about the same thing are one row, the newest.
+  const seen = new Set<string>();
+  const rows = ((data ?? []) as { id: string; title: string; body: string; href: string; created_at: string; read_at: string | null }[]).filter((r) => {
+    const key = JSON.stringify([r.title, r.body, r.href]);
+    return !seen.has(key) && !!seen.add(key);
+  });
   return {
     unread,
     alerts: rows.map((r) => {
@@ -146,7 +151,7 @@ export async function recentAlerts(profileId: string, profile: SessionProfile | 
         title: r.title,
         body: r.body,
         href: !profile || canOpen(profile, r.href) ? r.href : null,
-        when: day === today ? TIME.format(at) : formatDay(day),
+        when: `${day.slice(0, 4) === today.slice(0, 4) ? formatDayShort(day) : formatDay(day)}, ${TIME.format(at)}`,
         today: day === today,
         unread: !r.read_at,
       };

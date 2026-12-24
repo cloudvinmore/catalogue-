@@ -1,13 +1,17 @@
 import type { Metadata } from 'next';
 import { NavIcon } from '@/components/nav-links';
 import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
-import { Building2, Inbox, Landmark } from 'lucide-react';
+import { cookies } from 'next/headers';
+import { Building2, IdCard, Inbox, Landmark } from 'lucide-react';
 import { requireRole } from '@/lib/auth/session';
+import { staffCount } from '@/lib/auth/staff-count';
+import { CARD_ALERT_SEEN } from '@/lib/card-alert-seen';
 import { HERO_BANNERS_KEY, BRAND_VIEWS, normalizeHeroBanners } from '@/lib/catalogue-shared';
 import { ADMIN_HUB, canOpen } from '@/lib/nav';
 import { getDeviceOverview } from '@/lib/device/owner-reads';
 import { dealerCounts, getPendingCounts } from '@/lib/pending';
 import { isOutOfStock, stockSummary } from '@/lib/specs';
+import { getCardScanSummary } from '@/lib/staff-card-scans';
 import { createClient } from '@/lib/supabase/server';
 import { INTERNAL_ROLES } from '@/lib/types';
 
@@ -47,7 +51,7 @@ export default async function AdminHubPage() {
   const profile = await requireRole(['super_admin']);
   const supabase = await createClient();
   const published = () => supabase.from('products').select('id', { count: 'exact', head: true }).eq('publish_status', 'PUBLISHED');
-  const [live, hidden, stock, staff, settings, counts, dealers, devices] = await Promise.all([
+  const [live, hidden, stock, staff, settings, counts, dealers, devices, owners, scans, jar] = await Promise.all([
     published().eq('is_active', true),
     published().eq('is_active', false),
     stockOut(supabase),
@@ -56,7 +60,12 @@ export default async function AdminHubPage() {
     getPendingCounts(profile),
     dealerCounts(supabase).catch(() => null),
     getDeviceOverview(supabase),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_active', true).eq('role', 'super_admin'),
+    getCardScanSummary(),
+    cookies(),
   ]);
+  // The same rule as Home: shown until the person marks that scan as seen.
+  const cancelledScan = !!scans?.revoked_7d && !!scans.latest_revoked_at && decodeURIComponent(jar.get(CARD_ALERT_SEEN)?.value ?? '') !== scans.latest_revoked_at;
   const setting = (key: string) => (settings.data ?? []).find((r) => r.key === key)?.value as Record<string, unknown> | undefined;
   const bank = setting('company_bank_details') as { account_number?: string; upi_id?: string } | undefined;
   const noBank = !settings.error && !bank?.account_number?.trim() && !bank?.upi_id?.trim();
@@ -68,8 +77,7 @@ export default async function AdminHubPage() {
   const now: Record<string, React.ReactNode> = {
     '/admin/products': live.error || live.count === null ? null : [`${live.count} live`, hidden.count ? `${hidden.count} hidden` : '', ...outParts].filter(Boolean).join(', '),
     '/admin/products/banners': settings.error ? null : slideCount ? count(slideCount, 'slide', 'slides') : 'No slides yet',
-    '/admin/employees': staff.error || staff.count === null ? null : `${staff.count} active staff`,
-    '/admin/cards': 'Manage permanent QR tokens & export audit log',
+    '/admin/employees': staff.error || staff.count === null ? null : staffCount(staff.count, owners.count),
     '/admin/staff-media': counts.staffNeedPhoto ? `${count(counts.staffNeedPhoto, 'staff photo', 'staff photos')} missing` : 'Every active person has a photo',
     '/admin/dealers': dealers ? [`${dealers.active} active`, dealersWaiting ? `${dealersWaiting} waiting` : ''].filter(Boolean).join(', ') : null,
     '/admin/devices': devices ? { off: 'Lock is off', audit: 'Watch only', enforce: 'Lock is on' }[devices.mode] : null,
@@ -78,15 +86,16 @@ export default async function AdminHubPage() {
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
       <h1 className="page-title">Admin</h1>
-      {counts.decisions || noBank ? (
+      {counts.decisions || noBank || cancelledScan ? (
         <SettingsGroup title="Needs attention">
           {counts.decisions ? <SettingsRow href="/pending" prefetch={false} icon={<Inbox />} label={`${count(counts.decisions, 'decision', 'decisions')} waiting for you`} value="Dealers, products, staff and complaints" /> : null}
+          {cancelledScan ? <SettingsRow href="/admin/employees?scans=cancelled" prefetch={false} icon={<IdCard />} label="Cancelled ID card scanned" value={warn('See who scanned it and where.')} /> : null}
           {noBank ? <SettingsRow href="/account#company" prefetch={false} icon={<Landmark />} label="Bank & UPI details" value={warn('Not set. Customers cannot see where to pay.')} /> : null}
         </SettingsGroup>
       ) : null}
-          <div className="grid items-start gap-6 md:grid-cols-2">
+      <div className="grid items-start gap-6 md:grid-cols-2">
         {ADMIN_HUB.map((group) => {
-            const items = group.items.filter((i) => canOpen(profile, i.href));
+          const items = group.items.filter((i) => canOpen(profile, i.href));
             return items.length ? (
               <SettingsGroup key={group.title} title={group.title}>
                 {items.map((i) => (

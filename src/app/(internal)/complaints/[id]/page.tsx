@@ -118,7 +118,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
         photos={files(c.photos)}
         summary={
           <>
-            <span className="truncate font-semibold text-ink">{c.product_name ?? c.product_text ?? 'Product not given'}</span>
+            <span className="truncate font-semibold text-ink">{c.product_name ?? c.product_text ?? 'No product chosen'}</span>
             {cut ? <span className="line-clamp-1">{cut}</span> : null}
             <span className="text-xs text-muted">
               {[plural(c.photos.length, 'photo'), c.voice_path ? 'voice note' : null, complaintStamp(c.created_at)].filter(Boolean).join(', ')}

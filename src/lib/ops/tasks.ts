@@ -37,6 +37,14 @@ export type OpsTask = {
   received_at?: string | null;
   /** Accounts jobs only: the credit note number recorded (054). A number, never an amount. */
   credit_note_ref?: string | null;
+  /** All five below arrive with 063; before it they are missing, and each screen does without. */
+  registered_at?: string | null;
+  decided_at?: string | null;
+  approved_by_name?: string | null;
+  /** The teams that still have work on this ticket. Names of work only, nothing about it. */
+  open_with?: { duty: OpsDuty; kind: string }[] | null;
+  /** Dispatch only: Service people who publish a phone number on their own ID card. */
+  service_contacts?: { name: string; phone: string }[] | null;
 };
 
 /** Open tasks of the duties this person holds, high priority first. Row visibility is decided in Postgres. */
