@@ -1,5 +1,6 @@
 import 'server-only';
 import { cachedSignedUrls, forgetSignedUrls, type MediaBucket } from '@/lib/signed-url-cache';
+import type { ImagePreset } from '@/lib/image-presets';
 import { createClient } from '@/lib/supabase/server';
 
 export type { MediaBucket };
@@ -10,8 +11,8 @@ export type { MediaBucket };
  * Callers pass only paths they read through the viewer's own session (RLS decided who sees the path).
  */
 
-/** Path → signed URL. At most one createSignedUrls call, none when every link is already cached. `small`: list tiles (off by default). */
-export async function signMediaPaths(bucket: MediaBucket, paths: string[], opts?: { small?: boolean }): Promise<Record<string, string>> {
+/** Path → signed URL. At most one createSignedUrls call, none when every link is already cached. `preset`: a smaller copy (image-presets.ts, off by default). */
+export async function signMediaPaths(bucket: MediaBucket, paths: string[], opts?: { preset?: ImagePreset }): Promise<Record<string, string>> {
   if (!paths.some(Boolean)) return {};
   // Created here, not inside the cached read: cookies() cannot be called there.
   const supabase = await createClient();

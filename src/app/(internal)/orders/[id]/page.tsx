@@ -31,7 +31,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const profile = await requirePermission('create_orders'); // everyone else is sent home before anything is read
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  const [order, activeCustomer] = await Promise.all([loadOrder(id), getActiveCustomer()]);
+  const [order, activeCustomer] = await Promise.all([loadOrder(id, { thumbs: true }), getActiveCustomer()]);
   if (!order) notFound();
 
   const steps = nextSteps(order.status);

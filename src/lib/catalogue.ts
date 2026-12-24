@@ -13,7 +13,9 @@ import { canAccess } from '@/lib/auth/permissions';
 import { guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { logPriceAudit } from '@/lib/price-audit';
 import { round2 } from '@/lib/money';
-import { sanitizeSearch, signImagePaths, signThumbPaths } from '@/lib/products';
+import { bannerSizes } from '@/lib/banner-sizes';
+import { bannerPresets, imageTransformsOn, type ImagePreset } from '@/lib/image-presets';
+import { PRODUCT_IMAGES_BUCKET, sanitizeSearch, signImagePaths, signThumbPaths } from '@/lib/products';
 import { staffRefFor } from '@/lib/staff-trace';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { SEARCH_POOL, SEARCH_RANK_LIMIT, alternateSearch, rankHits, searchFilter } from '@/lib/search-normalize';
@@ -786,6 +788,9 @@ export type HeroSlide = {
   url: string;
   kind: 'image' | 'video';
   posterUrl: string | null;
+  /** Smaller copies of the picture (or poster) for a phone and from 768px. Absent = the original (image-presets.ts). */
+  phoneUrl?: string;
+  wideUrl?: string;
   w: number;
   h: number;
   fx: number;
@@ -844,15 +849,20 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
     const { WESTLA: a, WONDERWOOD: b } = normalized;
     stored = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean).slice(0, MAX_HERO_SLIDES);
   }
-  const [signed, links] = await Promise.all([signHeroSlides(stored), heroProductLinks(stored)]);
+  const [signed, links, sizes] = await Promise.all([signHeroSlides(stored), heroProductLinks(stored), bannerSizes(stored, signBannerPaths)]);
+  const sizeOf = new Map(stored.map((s, i) => [s.path, sizes[i]]));
   const slides = signed.map(({ path, url, kind, posterUrl, w, h, fx, fy, productSku }): HeroSlide => {
     const link = productSku ? links.get(productSku) : undefined;
-    return { url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path), ...(link ? { link } : {}) };
+    return { url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path), ...sizeOf.get(path), ...(link ? { link } : {}) };
   });
   return { slides, delayMs: normalized.delayMs };
 }
 
-export type BrandArt = { url: string; fx: number; fy: number };
+/** Smaller copies of banner pictures, for paths this request may already sign. Off = the ordinary links. */
+const signBannerPaths = (paths: string[], preset: ImagePreset) => signMediaPaths(PRODUCT_IMAGES_BUCKET, paths, { preset });
+
+/** `url` is for a phone's tile, `wideUrl` for the larger one from 768px. The same link while the image switch is off. */
+export type BrandArt = { url: string; wideUrl: string; fx: number; fy: number };
 
 /**
  * One picture per brand for the catalogue's brand strip: its first Home banner (a video's poster), through the same cached
@@ -864,8 +874,15 @@ export async function getBrandStripArt(viewer: Viewer): Promise<Partial<Record<B
   const picks = brandsForView('BOTH').flatMap((brand) => {
     const slide = banners[brand].find((s) => s.kind !== 'video' || s.posterPath);
     if (!slide) return [];
-    return [{ brand, path: slide.kind === 'video' ? (slide.posterPath as string) : slide.path, fx: slide.fx, fy: slide.fy }];
+    return [{ brand, path: slide.kind === 'video' ? (slide.posterPath as string) : slide.path, resize: bannerPresets(slide).includes('banner-phone'), fx: slide.fx, fy: slide.fy }];
   });
-  const urls = await signImagePaths(picks.map((p) => p.path));
-  return Object.fromEntries(picks.flatMap((p) => (urls[p.path] ? [[p.brand, { url: urls[p.path], fx: p.fx, fy: p.fy }]] : [])));
+  const paths = picks.map((p) => p.path);
+  // Off: one link for both sizes. Signing the same file twice at once could give two links, and so two downloads.
+  const [urls, wide] = imageTransformsOn()
+    ? await Promise.all([
+        signThumbPaths(paths),
+        Promise.all([signBannerPaths(picks.filter((p) => p.resize).map((p) => p.path), 'banner-phone'), signImagePaths(picks.filter((p) => !p.resize).map((p) => p.path))]).then(([a, b]) => ({ ...b, ...a })),
+      ])
+    : await signImagePaths(paths).then((same) => [same, same]);
+  return Object.fromEntries(picks.flatMap((p) => (urls[p.path] ? [[p.brand, { url: urls[p.path], wideUrl: wide[p.path] ?? urls[p.path], fx: p.fx, fy: p.fy }]] : [])));
 }

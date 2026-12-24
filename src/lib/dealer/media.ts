@@ -1,5 +1,6 @@
 import 'server-only';
 import { cachedSignedUrls, type MediaBucket } from '@/lib/signed-url-cache';
+import type { ImagePreset } from '@/lib/image-presets';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 /*
@@ -14,12 +15,14 @@ import { createAdminClient } from '@/lib/supabase/admin';
  * Same shared cache as the staff screens (signed-url-cache.ts), so a photo keeps one URL and a phone downloads it once. A link
  * already handed out keeps working for up to 12 hours, even after a firm's access ends.
  */
-const sign = async (bucket: MediaBucket, paths: string[], opts?: { small?: boolean }): Promise<Record<string, string>> =>
+const sign = async (bucket: MediaBucket, paths: string[], opts?: { preset?: ImagePreset }): Promise<Record<string, string>> =>
   paths.some(Boolean) ? cachedSignedUrls(bucket, paths, createAdminClient().storage.from(bucket), opts) : {};
 
 export const signDealerImages = (paths: string[]) => sign('product-images', paths);
-/** The same photos for list tiles and thumbnails: smaller files once SMALL_PRODUCT_PHOTOS is on, the ordinary link until then. */
-export const signDealerThumbs = (paths: string[]) => sign('product-images', paths, { small: true });
+/** The same photos for list tiles and thumbnails: smaller files once SUPABASE_IMAGE_TRANSFORMS is on, the ordinary link until then. */
+export const signDealerThumbs = (paths: string[]) => sign('product-images', paths, { preset: 'thumb' });
+/** Smaller copies of Home banners, for paths `dealerHeroPick` already allowed. */
+export const signDealerBanners = (paths: string[], preset: ImagePreset) => sign('product-images', paths, { preset });
 export const signDealerVideos = (paths: string[]) => sign('hero-videos', paths);
 /** Product video, assembly guide (057) and 3D model (064). The bucket has no dealer policy at all. */
 export const signDealerFiles = (paths: string[]) => sign('product-files', paths);

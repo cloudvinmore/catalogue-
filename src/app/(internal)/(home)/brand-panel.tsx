@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { loadHeroSlides } from '@/app/(internal)/actions';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
-import { HomeHero } from '@/components/home-hero';
+import { HomeHero, pictureOnThisScreen } from '@/components/home-hero';
 import type { HeroSlide } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
 import { runSafeAction } from '@/lib/net-action';
@@ -14,7 +14,7 @@ const CHOICES: BrandView[] = ['BOTH', 'WESTLA', 'WONDERWOOD'];
 
 /** Waits (at most 1.5 s) until a deck's first picture can be drawn, so the change of collection never shows an empty frame. */
 async function firstPictureReady(slides: HeroSlide[]): Promise<void> {
-  const src = slides[0]?.kind === 'video' ? slides[0].posterUrl : slides[0]?.url;
+  const src = slides[0] ? pictureOnThisScreen(slides[0]) : null;
   if (!src) return;
   const img = new Image();
   img.src = src;

@@ -1,11 +1,12 @@
 import 'server-only';
 import { BRAND_VIEW_LABEL, bannerBrand, DEFAULT_BANNER_DELAY_MS, HERO_BANNERS_KEY, brandSlug, normalizeHeroBanners, type HeroSlideMeta } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
+import { bannerSizes } from '@/lib/banner-sizes';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { HERO_BANNERS_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
 import { dealerHeroPick } from './hero-pick';
-import { signDealerImages, signDealerVideos } from './media';
+import { signDealerBanners, signDealerImages, signDealerVideos } from './media';
 import type { DealerViewer } from './viewer';
 
 /**
@@ -39,17 +40,18 @@ export async function getDealerHero(viewer: DealerViewer): Promise<{ slides: Her
     );
     const banners = normalizeHeroBanners(raw);
     const picked = dealerHeroPick(banners, viewer.visibleBrands);
-    const [images, videos, links] = await Promise.all([
+    const [images, videos, links, sizes] = await Promise.all([
       signDealerImages(picked.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]))),
       signDealerVideos(picked.filter((s) => s.kind === 'video').map((s) => s.path)),
       dealerLinks(picked, viewer),
+      bannerSizes(picked, signDealerBanners),
     ]);
     // A file that has gone missing is left out, so there is never a broken picture.
     const slides = picked.flatMap((s, i): HeroSlide[] => {
       const url = s.kind === 'video' ? videos[s.path] : images[s.path];
       if (!url) return [];
       const posterUrl = s.kind === 'video' && s.posterPath ? (images[s.posterPath] ?? null) : null;
-      return [{ url, kind: s.kind ?? 'image', posterUrl, w: s.w, h: s.h, fx: s.fx, fy: s.fy, ...(links[i] ? { link: links[i] } : {}) }];
+      return [{ url, kind: s.kind ?? 'image', posterUrl, w: s.w, h: s.h, fx: s.fx, fy: s.fy, ...sizes[i], ...(links[i] ? { link: links[i] } : {}) }];
     });
     return { slides, delayMs: banners.delayMs };
   } catch (e) {

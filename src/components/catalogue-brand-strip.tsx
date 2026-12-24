@@ -30,7 +30,10 @@ export function CatalogueBrandStrip({ art, hrefs }: { art: Partial<Record<Brand,
             {picture ? (
               <>
                 {/* A signed Storage link. Low priority: the product photos under it come first. */}
-                <img src={picture.url} alt="" decoding="async" fetchPriority="low" className="absolute inset-0 -z-20 size-full object-cover" style={{ objectPosition: focalPosition(picture) }} />
+                <picture className="contents">
+                  {picture.wideUrl !== picture.url ? <source media="(min-width: 768px)" srcSet={picture.wideUrl} /> : null}
+                  <img src={picture.url} alt="" decoding="async" fetchPriority="low" className="absolute inset-0 -z-20 size-full object-cover" style={{ objectPosition: focalPosition(picture) }} />
+                </picture>
                 <span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-scrim/75 via-scrim/20 to-transparent" />
               </>
             ) : null}

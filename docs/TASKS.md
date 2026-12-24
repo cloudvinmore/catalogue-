@@ -1502,7 +1502,7 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] **Home banner**: changing collection keeps the current picture until the new one is ready and says so when it cannot be loaded; Pause stays on a video slide that waits for a tap; attending a customer from Home shows that customer's deck.
 - [x] **Search suggestions**: exact code, then name starts with it, then in stock, then newest (staff and dealer), picked from up to 100 matches.
 - [x] **Lists**: an older spelling of the stock field is read again on `/admin/products`; `/admin/qr-studio` loads every cover shown and retries a failed lot; a colour photo that failed to load is asked for again.
-- [x] **Small list photos**: `SMALL_PRODUCT_PHOTOS`, off. Batch 4 (after the Pro plan): switch on, compare 400 and 480 px on a phone.
+- [x] **Small list photos**: `SUPABASE_IMAGE_TRANSFORMS` (was `SMALL_PRODUCT_PHOTOS`), off. Batch 4 (after the Pro plan): switch on, compare 400 and 480 px on a phone.
 
 ### Pre-launch Batch 1: trust, complaints, Bell, ID cards and privacy (2026-12-24, migration 063)
 - [x] **063**: a watch-only task closes when the real work ends (the CMP-2026-0003 Dispatch row is repaired; its credit note row is left as it is); tickets return registered date, approver, teams still working and Service phone numbers; a repeat alert replaces the earlier unread one and a work alert is read once the work is done; dealer approval lists return GSTIN, town and address. Mirrored into `001` / `002`, Cloud bundle regenerated.
@@ -1580,4 +1580,6 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Upload tools and the slideshow's form checker are out of every first load; `scripts/check-bundle.ts` holds it.
 - [x] Early connection to the photo server; brand tiles at low priority; the other Home banner slides wait for the first.
 - [x] Side-by-side reads on dealer pages, quotation, customer, Pending, staff photos and Operations task pages.
+- [x] Smaller photo copies for lists, order lines, brand tiles and Home banners behind `SUPABASE_IMAGE_TRANSFORMS`, off; `scripts/check-image-presets.ts`.
 - [ ] Supabase Pro: change compute from Nano to Micro, decide on the Spend Cap, switch on leaked password protection.
+- [ ] Then Storage > Settings > Enable Image Transformations, set `SUPABASE_IMAGE_TRANSFORMS=true` on a Vercel preview, compare 400 and 480 px on a phone, then production.

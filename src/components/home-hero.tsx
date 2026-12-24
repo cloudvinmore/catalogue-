@@ -40,6 +40,15 @@ const DRAG_START_PX = 8;
 const SETTLE_MS = 340;
 const REST_AFTER_MS = 1500;
 
+/** Phones take the smaller copy of a banner, when there is one (image-presets.ts). */
+const PHONE = '(max-width: 767px)';
+const fullPicture = (slide: HeroSlide) => slide.wideUrl ?? (slide.kind === 'video' ? slide.posterUrl : slide.url);
+
+/** The very file this screen will show for a slide. Whoever loads a banner ahead of time must ask for this one, or it downloads twice. */
+export function pictureOnThisScreen(slide: HeroSlide): string | null {
+  return (slide.phoneUrl && window.matchMedia(PHONE).matches ? slide.phoneUrl : null) ?? fullPicture(slide);
+}
+
 const heroName = (view: BrandView, title?: string) => title ?? (view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view]);
 
 /** The hero has no button: this link covers the picture, so a tap anywhere on it opens the page. Controls sit above it. */
@@ -408,7 +417,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
       >
         {slides.map((slide, i) => {
           const focal = { '--focal': focalPosition(slide) } as React.CSSProperties;
-          const picture = slide.kind === 'video' ? slide.posterUrl : slide.url;
+          const picture = fullPicture(slide);
           const playing = videoAt === i;
           return (
             <div
@@ -421,21 +430,24 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
               className="hero-slide overflow-hidden bg-tint"
             >
               {picture && (i === 0 || i === current || loadRest) ? (
-                <img
-                  ref={i === 0 ? firstImage : undefined}
-                  onLoad={i === 0 ? () => setLoadRest(true) : undefined}
-                  onError={i === 0 ? () => setLoadRest(true) : undefined}
-                  src={picture}
-                  alt={playing ? '' : alt(i)}
-                  width={slide.w}
-                  height={slide.h}
-                  style={focal}
-                  draggable={false}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  fetchPriority={i === 0 ? 'high' : i === current ? 'auto' : 'low'}
-                  className={cn('size-full object-cover [object-position:var(--focal)]', slide.kind !== 'video' && 'hero-settle')}
-                />
+                <picture className="contents">
+                  {slide.phoneUrl ? <source media={PHONE} srcSet={slide.phoneUrl} /> : null}
+                  <img
+                    ref={i === 0 ? firstImage : undefined}
+                    onLoad={i === 0 ? () => setLoadRest(true) : undefined}
+                    onError={i === 0 ? () => setLoadRest(true) : undefined}
+                    src={picture}
+                    alt={playing ? '' : alt(i)}
+                    width={slide.w}
+                    height={slide.h}
+                    style={focal}
+                    draggable={false}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    fetchPriority={i === 0 ? 'high' : i === current ? 'auto' : 'low'}
+                    className={cn('size-full object-cover [object-position:var(--focal)]', slide.kind !== 'video' && 'hero-settle')}
+                  />
+                </picture>
               ) : playing ? null : (
                 <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
               )}

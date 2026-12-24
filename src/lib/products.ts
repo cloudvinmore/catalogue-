@@ -69,9 +69,9 @@ export function signImagePaths(paths: string[]): Promise<Record<string, string>>
   return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths);
 }
 
-/** The same photos for list tiles and thumbnails: smaller files once SMALL_PRODUCT_PHOTOS is on, the ordinary link until then. */
+/** The same photos for list tiles and thumbnails: smaller files once SUPABASE_IMAGE_TRANSFORMS is on, the ordinary link until then. */
 export function signThumbPaths(paths: string[]): Promise<Record<string, string>> {
-  return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths, { small: true });
+  return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths, { preset: 'thumb' });
 }
 
 /** Sign paths of private documents (visiting cards). Never cached across requests; everything else: signMediaPaths. */

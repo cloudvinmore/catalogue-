@@ -580,7 +580,8 @@ async function findOutdatedOrders(supabase: Sb, orders: { id: string; tier: Tier
 
 /* ----------------------------------------------------------------------------- reading */
 
-export async function loadOrder(id: string): Promise<OrderView | null> {
+/** `thumbs`: the line photos are for a screen, not a PDF, so they may be the smaller copies. */
+export async function loadOrder(id: string, { thumbs = false }: { thumbs?: boolean } = {}): Promise<OrderView | null> {
   const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
   let query = supabase
     .from('orders_quotes')
@@ -640,7 +641,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   const linePaths = itemRows.map(
     (i) => (i.image_snapshot as string | null) || (i.variant_id ? variantImg.get(i.variant_id as string) : undefined) || (i.product_id ? productImg.get(i.product_id as string) : undefined) || null,
   );
-  const urls = await signImagePaths(linePaths.filter((p): p is string => Boolean(p))).catch(() => ({} as Record<string, string>));
+  const urls = await (thumbs ? signThumbPaths : signImagePaths)(linePaths.filter((p): p is string => Boolean(p))).catch(() => ({} as Record<string, string>));
   // A draft on dealer price shows today's loose-piece rule, which the next write stores. An issued document shows what was
   // stored. Before 058 the column is absent and nothing is charged (the database would not count it).
   const liveCartons = status === 'DRAFT' && order.pricing_tier === 'DP' && itemRows.some((i) => 'loose_surcharge' in i);
