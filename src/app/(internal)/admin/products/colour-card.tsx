@@ -17,6 +17,7 @@ import { AutoSkuContext } from './use-auto-sku';
 import { VariantImages } from './variant-images';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
+const boxLabel = 'text-xs font-semibold text-ink-2';
 const iconButton = 'flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink';
 
 /** The row of finish swatches, shared with "Add colour" on the price-free editor. */
@@ -168,41 +169,50 @@ export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, 
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 py-5 first:pt-0 last:pb-0">
       <legend className="sr-only">Colour {index + 1}</legend>
-      <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+      <div className="flex flex-wrap items-end gap-2 md:flex-nowrap">
         <Swatch prefix={prefix} onHex={fromHex} />
-        <Input
-          aria-label={`Colour ${index + 1} name`}
-          placeholder="Colour name"
-          maxLength={60}
-          autoComplete="off"
-          className="min-w-0 flex-1 font-semibold"
-          aria-invalid={!!nameError}
-          {...register(`${prefix}.color_name`, { onChange: fromName, onBlur: () => sku?.colour(prefix) })}
-        />
-        <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto">
-          {fixed ? (
-            <span className="min-w-0 flex-1 truncate text-xs text-muted tabular-nums">{fixed.variantSku}</span>
-          ) : (
-            <Input
-              aria-label={`Colour ${index + 1} code`}
-              placeholder="Colour code"
-              maxLength={50}
-              autoCapitalize="characters"
-              autoComplete="off"
-              className="min-w-0 flex-1 px-3 text-[13px] uppercase tabular-nums md:w-48 md:flex-none"
-              aria-invalid={!!skuError}
-              {...register(`${prefix}.variant_sku`)}
-            />
-          )}
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={boxLabel}>Colour name</span>
           <Input
-            aria-label={`Colour ${index + 1} code`}
-            placeholder="Colour value"
-            maxLength={7}
+            aria-label={`Colour ${index + 1} name`}
+            placeholder="Walnut"
+            maxLength={60}
             autoComplete="off"
-            className="w-22 shrink-0 rounded-full px-2.5 text-[13px] uppercase tabular-nums"
-            aria-invalid={!!hexError}
-            {...register(`${prefix}.color_hex`, { onChange: (e) => fromHex(e.target.value) })}
+            className="font-semibold"
+            aria-invalid={!!nameError}
+            {...register(`${prefix}.color_name`, { onChange: fromName, onBlur: () => sku?.colour(prefix) })}
           />
+        </label>
+        <div className="order-last flex w-full min-w-0 items-end gap-2 md:order-none md:w-auto">
+          <label className="flex min-w-0 flex-1 flex-col gap-1 md:w-48 md:flex-none">
+            <span className={boxLabel}>Colour code</span>
+            {fixed ? (
+              <span className="flex min-h-11 items-center truncate text-[13px] text-ink-2 tabular-nums">{fixed.variantSku}</span>
+            ) : (
+              <Input
+                aria-label={`Colour ${index + 1} code`}
+                placeholder="From the name"
+                maxLength={50}
+                autoCapitalize="characters"
+                autoComplete="off"
+                className="px-3 text-[13px] uppercase tabular-nums"
+                aria-invalid={!!skuError}
+                {...register(`${prefix}.variant_sku`)}
+              />
+            )}
+          </label>
+          <label className="flex shrink-0 flex-col gap-1">
+            <span className={boxLabel}>Shade (#)</span>
+            <Input
+              aria-label={`Colour ${index + 1} shade value`}
+              placeholder="#5C3A21"
+              maxLength={7}
+              autoComplete="off"
+              className="w-24 rounded-full px-2.5 text-[13px] uppercase tabular-nums"
+              aria-invalid={!!hexError}
+              {...register(`${prefix}.color_hex`, { onChange: (e) => fromHex(e.target.value) })}
+            />
+          </label>
           <button type="button" aria-label="Common finishes" aria-expanded={palette} onClick={() => setPalette((p) => !p)} className={cn(iconButton, palette && 'bg-tint text-ink')}>
             <Palette className="size-4.5" aria-hidden />
           </button>

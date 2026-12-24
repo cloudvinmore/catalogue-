@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronRight, FileText, Play } from 'lucide-react';
 import { FloatingDialog } from '@/components/floating-dialog';
 import { ProductPhoto } from '@/components/product-photo';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import type { MtoShade, ProductExtras } from '@/lib/product-extras-shared';
+import { cn } from '@/lib/utils';
 
 /*
  * Migration 057 on the product page, staff and dealer alike. View only: nothing here adds to a quotation or a cart, and
@@ -63,12 +65,6 @@ function MadeToOrder({ shades, priced }: { shades: MtoShade[]; priced: boolean }
   );
 }
 
-/** A metered or slow line: the person presses play in the player themselves, so nothing starts by surprise. */
-function onSlowLine(): boolean {
-  const line = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  return Boolean(line?.saveData || (line?.effectiveType && line.effectiveType !== '4g'));
-}
-
 /**
  * Video slide rendered inside the product gallery carousel (staff and dealer alike).
  * Not mounted until Play is tapped, so zero video bytes are fetched on page load or while swiping past it.
@@ -96,8 +92,9 @@ export function ProductVideoSlide({
   /** Fired once Play is tapped and the inline `<video>` element mounts, so the gallery can leave native controls unobstructed. */
   onActivate?: () => void;
 }) {
-  // null = not asked for yet; otherwise whether it may start by itself.
-  const [play, setPlay] = useState<{ auto: boolean } | null>(null);
+  const [mounted, setMounted] = useState(false);
+  // The letterbox stays light behind the cover until pictures move, so a tap never flashes a black box.
+  const [started, setStarted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -106,28 +103,34 @@ export function ProductVideoSlide({
 
   return (
     <div className="relative flex size-full items-center justify-center overflow-hidden bg-tint">
-      {play ? (
+      {mounted ? (
         <video
           ref={videoRef}
           src={src}
+          poster={poster ?? undefined}
           controls
           playsInline
           preload="none"
-          autoPlay={play.auto}
           aria-label={`${name} video`}
           controlsList={protect ? 'nodownload noremoteplayback' : undefined}
           disablePictureInPicture={protect}
           onContextMenu={protect ? (e) => e.preventDefault() : undefined}
           // One player at a time.
           onPlay={(e) => document.querySelectorAll('video').forEach((v) => v !== e.currentTarget && v.pause())}
-          className="size-full bg-scrim object-contain"
+          onPlaying={() => setStarted(true)}
+          className={cn('size-full object-contain', started ? 'bg-scrim' : 'bg-tint')}
         />
       ) : (
         <button
           type="button"
           onClick={() => {
-            setPlay({ auto: !onSlowLine() });
-            onActivate?.();
+            // Mounted and started inside the tap itself: a phone only lets a video with sound start from a gesture.
+            flushSync(() => {
+              setMounted(true);
+              onActivate?.();
+            });
+            // Refused (rare): the player's own Play button is there over the cover.
+            videoRef.current?.play().catch(() => {});
           }}
           aria-label={`Play the ${name} video`}
           className="group relative flex size-full items-center justify-center focus-visible:-outline-offset-4"

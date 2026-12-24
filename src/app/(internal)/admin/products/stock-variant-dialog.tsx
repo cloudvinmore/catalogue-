@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useState, useTransition } from 'react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
@@ -201,7 +202,7 @@ export function StockVariantDialog({
                 <span
                   aria-hidden
                   className="size-10 shrink-0 rounded-full ring-1 ring-ink/20"
-                  style={{ background: v.color_hex ?? 'var(--tint)' }}
+                  style={{ background: swatchBackground(v.color_hex, v.color_name) }}
                 />
               )}
 

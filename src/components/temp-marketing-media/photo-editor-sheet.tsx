@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { Lock } from 'lucide-react';
 import { discardUploads } from '@/app/(internal)/admin/products/actions';
@@ -253,7 +254,7 @@ export function TempPhotoEditorSheet({
                       <span
                         aria-hidden
                         className="size-3.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset"
-                        style={{ background: v.color_hex ?? 'var(--tint)' }}
+                        style={{ background: swatchBackground(v.color_hex, v.color_name) }}
                       />
                       <h3 className="truncate text-sm font-semibold text-ink">{v.color_name || v.variant_sku}</h3>
                       <span className="hidden truncate font-mono text-xs text-muted sm:inline">{v.variant_sku}</span>

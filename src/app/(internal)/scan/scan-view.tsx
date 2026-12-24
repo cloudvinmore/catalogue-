@@ -193,7 +193,7 @@ export function ScanView({
                         {h.thumbUrl ? <img src={h.thumbUrl} alt="" className="size-full object-cover" /> : <ImageOff className="size-4 text-muted" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-ink">{h.name}</span>
+                        <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-ink">{h.name}</span>
                         <span className="block text-xs text-muted tabular-nums">
                           {h.matchedVariant ?? h.sku_code} · {formatBrandLabel(h.brand)}
                         </span>

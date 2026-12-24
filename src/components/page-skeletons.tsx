@@ -1,3 +1,4 @@
+import { STAGE_PHONE } from '@/lib/gallery-stage';
 import { LoadingRegion, Skeleton, SkeletonChips, SkeletonHeader, SkeletonListPanel } from '@/components/ui/skeleton';
 import { TaskBarPending } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
@@ -82,30 +83,45 @@ export function CardListSkeleton({ label }: { label: string }) {
   );
 }
 
-/** Product detail screen: back link, square gallery photo, colour dots, title and action buttons. Zero prices or text. */
+/** Product detail screen, spaced like `ProductShowcase` so nothing jumps when it arrives. Zero prices or text. */
 export function ProductDetailSkeleton({ label = 'Loading product' }: { label?: string }) {
   return (
-    <LoadingRegion label={label} className="mx-auto flex max-w-6xl flex-col gap-6 pb-24 lg:pb-10">
-      <Skeleton className="h-6 w-28 rounded-tag" />
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] md:gap-10">
-        <div className="flex flex-col gap-3">
-          <Skeleton className="aspect-square w-full rounded-gallery" />
-          <div className="hidden gap-2 sm:flex">
+    <LoadingRegion label={label} className="mx-auto flex max-w-6xl flex-col gap-8">
+      <div className="-mt-3 -mb-5 flex min-h-11 items-center md:m-0">
+        <Skeleton className="h-5 w-28 rounded-tag" />
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 md:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] md:gap-8 lg:gap-10 xl:gap-14">
+        <div className="flex flex-col gap-2 md:gap-3">
+          <Skeleton className={cn('rounded-gallery', STAGE_PHONE)} />
+          <div className="hidden gap-2 sm:flex max-md:[@media(max-height:40rem)]:hidden">
             {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="size-14 shrink-0 rounded-field" />
+              <Skeleton key={i} className="size-12 shrink-0 rounded-card md:size-16" />
             ))}
           </div>
         </div>
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-4 w-24 rounded-tag" />
-          <Skeleton className="h-9 w-4/5 rounded-panel" />
-          <Skeleton className="h-6 w-36 rounded-tag" />
-          <SkeletonChips count={4} />
-          <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
-            <Skeleton className="h-11 w-full rounded-full sm:w-44" />
-            <Skeleton className="h-11 w-full rounded-full sm:w-44" />
+        <div className="flex flex-col gap-2.5 md:gap-6 md:pt-1">
+          <div className="flex flex-col gap-1 md:gap-2.5">
+            <Skeleton className="h-4 w-32 rounded-tag md:h-5" />
+            <Skeleton className="h-7 w-4/5 rounded-field sm:h-10 lg:h-11" />
           </div>
-          <Skeleton className="mt-4 h-36 w-full rounded-card" />
+          <div className="border-y border-line py-2.5 md:py-4">
+            <Skeleton className="h-6 w-40 rounded-tag md:h-8" />
+          </div>
+          <div className="flex flex-col gap-1.5 md:gap-3">
+            <Skeleton className="h-5 w-28 rounded-tag" />
+            <div className="-m-1 flex gap-x-1.5 p-1">
+              {Array.from({ length: 3 }, (_, i) => (
+                <span key={i} className="flex size-11 items-center justify-center">
+                  <Skeleton className="size-8 rounded-tag" />
+                </span>
+              ))}
+            </div>
+          </div>
+          {/* On a phone the actions are the bar on the bottom edge, not in the page. */}
+          <div className="hidden gap-2.5 md:flex">
+            <Skeleton className="h-12 w-40 rounded-full" />
+            <Skeleton className="h-12 w-40 rounded-full" />
+          </div>
         </div>
       </div>
     </LoadingRegion>

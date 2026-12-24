@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
-import { FormProvider, useFieldArray, useForm, useFormContext, useWatch } from 'react-hook-form';
+import { FormProvider, useFieldArray, useForm, useFormContext, useFormState, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
@@ -33,7 +33,7 @@ import type { EditExtras } from '@/lib/product-extras-shared';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, useFieldError } from './details-fields';
 import { AutoSkuContext, useAutoSku } from './use-auto-sku';
 
-const newColour = (is_hero: boolean) => ({ variant_sku: '', color_name: '', color_hex: '#8B5A2B', price_delta: 0, images: [], is_hero, is_active: true });
+const newColour = (is_hero: boolean) => ({ variant_sku: '', color_name: '', color_hex: '', price_delta: 0, images: [], is_hero, is_active: true });
 
 const EMPTY: ProductInput = {
   sku_code: '',
@@ -577,8 +577,8 @@ function VariantExtra({ prefix }: { prefix: string }) {
           <span className="font-normal text-muted">added to both prices</span>
         </label>
       ) : (
-        <Button variant="ghost" size="sm" className="-ml-4 hit-44" onClick={() => setPriced(true)}>
-          Extra price for this colour
+        <Button variant="outline" size="sm" className="h-11" onClick={() => setPriced(true)}>
+          <Plus aria-hidden /> Add extra price for this colour
         </Button>
       )}
     </>
@@ -632,6 +632,9 @@ function SaveBar({
   onCancel: () => void;
 }) {
   const hasPhoto = useHasPhoto();
+  const { control } = useFormContext<ProductInput>();
+  const { isDirty } = useFormState({ control });
+  const unsaved = isDirty && !isNew ? <span className="font-medium text-gold-ink">Unsaved changes</span> : null;
   const publish = waiting && hasPhoto;
   const forPhotos = isNew && !hasPhoto;
   const label = useBusyLabel(saving, 'Saving…', 'Save product');
@@ -652,7 +655,7 @@ function SaveBar({
     );
   }
   return (
-    <ActionBar status={status}>
+    <ActionBar status={status ?? unsaved}>
       <Button type="submit" disabled={saving} onClick={() => onIntent(publish || (isNew && hasPhoto) ? 'PUBLISHED' : forPhotos ? 'PENDING_MEDIA' : undefined, false)}>
         {saving ? (
           label

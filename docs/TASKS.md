@@ -1513,3 +1513,14 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] **Close complaint** asks for confirmation first.
 - [ ] After 063, live: take one chargeable repair and one return through every role; check the Bell for Dispatch, Accounts and Warehouse.
 - [ ] Not done here: photos and voice note on the dispatch ticket (Operations has no access to complaint media); the dealer approval screens do not show GSTIN and address yet (Batch 3).
+
+### Pre-launch Batch 2: product, search, catalogue, editing, banners, QR (2026-12-24, no SQL)
+- [x] Video starts on the first tap, with the poster showing until it plays.
+- [x] Product page skeleton matches the real spacing; codes break at hyphens, not mid-word.
+- [x] "Measurements coming soon" has a call button (staff: office; dealers: WhatsApp and salesperson).
+- [x] Colour dots never show a blank or an unchosen default brown.
+- [x] Search results ranked and names shown on two lines; Wonderwud header no longer collides.
+- [x] Phone product list has more room for names beside the A to Z rail; Restore wording.
+- [x] Edit product: labelled colour boxes, clearer extra price button, "Unsaved changes" note.
+- [x] Banners: the Add tile is first on a phone. QR Studio: simpler button, copies box can be cleared.
+- [ ] Check on a phone: video first tap, Wonderwud header at 375px, product list, edit product colour boxes.

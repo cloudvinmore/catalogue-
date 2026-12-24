@@ -25,7 +25,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
   if (theme === 'wonderwud') {
     return (
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WONDERWOOD'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
-        <BrandWordmark brand="WONDERWOOD" className="[--wm-h:16px] min-[440px]:[--wm-h:19px]" decorative />
+        <BrandWordmark brand="WONDERWOOD" className="max-w-full [--wm-h:14px] min-[400px]:[--wm-h:16px] min-[440px]:[--wm-h:19px]" decorative />
         <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', 'sm:inline')}>
           Natural character
         </span>

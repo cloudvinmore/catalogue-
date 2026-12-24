@@ -3,6 +3,7 @@
 // The stock sheet of /admin/products: a multi-colour product's row switch opens it (full managers only). Chosen over the inline
 // accordion on 2026-12-21; the A/B switcher is gone.
 
+import { swatchBackground } from '@/lib/color-presets';
 import { ImageOff } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
@@ -133,7 +134,7 @@ export function StockOverlay({
                     <span
                       aria-hidden
                       className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface"
-                      style={{ background: v.color_hex ?? 'var(--tint)' }}
+                      style={{ background: swatchBackground(v.color_hex, v.color_name) }}
                     />
                   </span>
                   <div className="min-w-0 flex-1">

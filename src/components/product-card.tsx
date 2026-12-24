@@ -116,7 +116,7 @@ export function ProductCard({
             </span>
           )
         ) : showCode ? (
-          <span className="text-[13px] font-medium break-all text-ink-2 tabular-nums" translate="no">
+          <span className="text-[13px] font-medium break-words text-ink-2 tabular-nums" translate="no">
             Code {card.sku_code}
           </span>
         ) : null}

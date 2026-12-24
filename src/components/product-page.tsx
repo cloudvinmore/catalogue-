@@ -21,7 +21,8 @@ import { recordProductView } from '@/lib/product-views';
 import { canAccess } from '@/lib/auth/permissions';
 import { canUseTempMarketingMedia } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 import { TempPhotoEditButton } from '@/components/temp-marketing-media/product-photo-edit-button'; // TEMP_MARKETING_MEDIA
-import { stockSummary } from '@/lib/specs';
+import { hasDetailedSpecs, stockSummary } from '@/lib/specs';
+import { CallOffice } from '@/components/call-office';
 import { ProductSpecsSection } from '@/components/product-specs-section';
 import { SimilarProducts } from '@/components/similar-products';
 import { SimilarSkeleton } from '@/components/similar-strip';
@@ -143,6 +144,13 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         manufacturerInfo={detail.manufacturer_info}
         categories={detail.categories}
         order={extras}
+        contact={
+          presenting || hasDetailedSpecs(detail.specs, detail.description, detail.manufacturer_info) ? undefined : (
+            <Suspense fallback={null}>
+              <CallOffice profileId={viewer.profile.id} />
+            </Suspense>
+          )
+        }
       />
 
       {/* Below everything, and streamed: the product itself never waits for it. */}

@@ -69,7 +69,7 @@ export function LifecycleDialog({
           </p>
         ) : (
           <p className="text-pretty">
-            It leaves every catalogue. Its details and photos are kept, and you can show it again at any time.
+            It leaves every catalogue. Its details and photos are kept, and you can restore it at any time.
           </p>
         )}
       </div>

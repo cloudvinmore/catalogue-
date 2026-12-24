@@ -24,8 +24,11 @@ export function ProductSpecsSection({
   manufacturerInfo,
   categories,
   order,
+  contact,
 }: {
   audience: SpecsAudience;
+  /** Call or WhatsApp buttons for the "Measurements coming soon" card. */
+  contact?: React.ReactNode;
   piecesPerSet: number;
   specs: Record<string, unknown>;
   description: string | null;
@@ -80,7 +83,7 @@ export function ProductSpecsSection({
             </tbody>
           </table>
         ) : null}
-        {detailed ? null : <SpecsUpdatingCard audience={audience} className={facts ? 'mt-5' : undefined} />}
+        {detailed ? null : <SpecsUpdatingCard audience={audience} contact={contact} className={facts ? 'mt-5' : undefined} />}
       </details>
 
       {description || manufacturerInfo ? (

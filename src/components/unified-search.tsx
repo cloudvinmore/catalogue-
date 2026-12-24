@@ -280,7 +280,7 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
                           <Thumb key={h.thumbUrl} src={h.thumbUrl} />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-ink">{h.name}</span>
+                          <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-ink">{h.name}</span>
                           <span className="block truncate text-[13px] text-muted tabular-nums">
                             {formatBrandLabel(h.brand)}
                             {h.stock ? <span className={cn(h.stock === 'Unavailable' && 'font-medium text-danger')}>, {h.stock}</span> : null}

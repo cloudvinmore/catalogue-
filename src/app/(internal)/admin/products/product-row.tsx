@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { memo } from 'react';
 import { Check, Ellipsis, EyeOff, ImageOff, RotateCcw, Trash2 } from 'lucide-react';
 import Link from '@/components/app-link';
@@ -36,12 +37,12 @@ export const canActOn = (p: ProductListRow) => p.publish_status === 'PUBLISHED';
 export const isHiddenRow = (p: ProductListRow) => p.publish_status === 'PUBLISHED' && !p.is_active;
 
 /** Compact colour swatch dot: always the true colour (stock state is said in words, never drawn over the colour). */
-function SwatchDot({ hex, size = 'sm' }: { hex: string | null; size?: 'xs' | 'sm' }) {
+function SwatchDot({ hex, name, size = 'sm' }: { hex: string | null; name: string; size?: 'xs' | 'sm' }) {
   return (
     <span
       aria-hidden
       className={cn('inline-block shrink-0 rounded-full ring-1 ring-ink/20', size === 'xs' ? 'size-2.5' : 'size-3')}
-      style={{ background: hex ?? 'var(--tint)' }}
+      style={{ background: swatchBackground(hex, name) }}
     />
   );
 }
@@ -163,7 +164,7 @@ function ProductRowView({
           {hidden ? (
             <button type="button" disabled={saving} onClick={fromTray(() => api.restore(p.id))} className={cn(TRAY_BUTTON, 'bg-soft text-ink disabled:opacity-60')}>
               <RotateCcw aria-hidden className="size-5" />
-              Show
+              Restore
             </button>
           ) : (
             <button type="button" onClick={fromTray(() => api.ask(p.id, 'hide'))} className={cn(TRAY_BUTTON, 'bg-soft text-ink')}>
@@ -205,7 +206,7 @@ function ProductRowView({
                 aria-hidden={pickable || undefined}
                 className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-2 pl-3 hover:bg-paper/45 focus-visible:-outline-offset-2"
               >
-                <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint ring-1 ring-ink/8">
+                <span className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-field sm:size-16 bg-tint ring-1 ring-ink/8">
                   {p.hero ? (
                     <img src={p.hero} alt="" loading="lazy" draggable={false} className="size-full object-cover object-[50%_82%]" />
                   ) : (
@@ -263,7 +264,7 @@ function ProductRowView({
                                 title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name}
                                 className={cn('inline-flex min-w-0 items-center gap-1 text-xs leading-tight', vOut ? 'text-muted' : 'text-ink-2')}
                               >
-                                <SwatchDot hex={v.color_hex} size="xs" />
+                                <SwatchDot hex={v.color_hex} name={v.color_name} size="xs" />
                                 <span className="max-w-[5.5rem] truncate">{v.color_name}</span>
                                 {vOut ? <span className="shrink-0 text-xs font-semibold text-danger">Out</span> : null}
                               </span>
@@ -276,7 +277,7 @@ function ProductRowView({
                             const vOut = fullOut || oos.has(v.id.toLowerCase());
                             return (
                               <span key={v.id} title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name} className="inline-flex">
-                                <SwatchDot hex={v.color_hex} size="sm" />
+                                <SwatchDot hex={v.color_hex} name={v.color_name} size="sm" />
                               </span>
                             );
                           })}
@@ -337,16 +338,16 @@ function ProductRowView({
 
             {/* One trailing column, the same width on every row. While selecting it stays in place and takes no taps. */}
             {actionable ? (
-              <div data-no-swipe inert={selecting} className={cn('flex w-[5.25rem] shrink-0 flex-col items-center justify-center py-1.5 pr-2 transition-opacity', selecting && 'opacity-35')}>
+              <div data-no-swipe inert={selecting} className={cn('flex w-20 shrink-0 flex-col items-center justify-center py-1.5 pr-1 transition-opacity sm:w-[5.25rem] sm:pr-2', selecting && 'opacity-35')}>
                 {hidden ? (
                   <button
                     type="button"
                     disabled={saving}
                     onClick={() => api.restore(p.id)}
-                    aria-label={`Show ${p.name} again`}
+                    aria-label={`Restore ${p.name}`}
                     className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full border border-line bg-surface px-1 text-center text-xs leading-tight font-semibold text-ink transition-colors hover:bg-tint disabled:text-muted"
                   >
-                    Show again
+                    Restore
                   </button>
                 ) : (
                   <RowStockControl

@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
@@ -87,7 +88,7 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
   const at = shownLetter ? LETTERS.indexOf(shownLetter as (typeof LETTERS)[number]) : -1;
 
   return (
-    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-8">
+    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-6 sm:w-8">
       <div className="sticky top-[4.5rem] h-[min(34rem,calc(100dvh-11.5rem))]">
         <div
           ref={ref}
@@ -177,7 +178,7 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
  */
 export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRow[]; full: boolean }) {
   const [overrides, setOverrides] = useState<Record<string, StockOverride>>({});
-  // Hide / Retrieve / Delete (full managers): applied at once, the revalidated list then replaces them.
+  // Hide / Restore / Delete (full managers): applied at once, the revalidated list then replaces them.
   const [activeOverrides, setActiveOverrides] = useState<Record<string, boolean>>({});
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   // Name and code travel with it, so the dialog can finish closing after its row has gone.
@@ -561,7 +562,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     );
   }
 
-  /** Hide (from Out of stock), Retrieve (from Hidden) and Delete: one confirmation for hide and delete, a single tap for retrieve. */
+  /** Hide (from Out of stock), Restore (from Hidden) and Delete: one confirmation for hide and delete, a single tap for retrieve. */
   async function retrieveRow(p: ProductListRow) {
     if (inFlight.current.has(p.id)) return;
     inFlight.current.add(p.id);
@@ -980,7 +981,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                     <span
                       aria-hidden
                       className={cn('size-2.5 shrink-0 rounded-full ring-1', on ? 'ring-on-primary/50' : 'ring-ink/25')}
-                      style={{ background: c.hex ?? 'var(--tint)' }}
+                      style={{ background: swatchBackground(c.hex, c.name) }}
                     />
                     <span>{c.name}</span>
                     <span className={cn('tabular-nums', on ? 'text-ink-2' : 'text-muted')}>{c.count}</span>
@@ -1025,7 +1026,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         </EmptyState>
       ) : (
         <div className="relative">
-          <div className={cn(railOn && 'pr-9')}>
+          <div className={cn(railOn && 'pr-7 sm:pr-9')}>
             <div className="overflow-clip rounded-card border border-line bg-surface shadow-contact">
               {groups.map((g) => (
                 <section key={g.letter ?? 'all'} id={g.letter ? `az-${g.letter === '#' ? 'other' : g.letter}` : undefined} className="-scroll-mt-6">
@@ -1112,7 +1113,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           onClose={() => setMenu(null)}
           items={[
             isHiddenRow(menuRow)
-              ? { key: 'restore', label: 'Show again', icon: <RotateCcw aria-hidden />, onSelect: () => api.restore(menuRow.id) }
+              ? { key: 'restore', label: 'Restore', icon: <RotateCcw aria-hidden />, onSelect: () => api.restore(menuRow.id) }
               : { key: 'hide', label: 'Hide', icon: <EyeOff aria-hidden />, onSelect: () => askLifecycle(menuRow.id, 'hide') },
             { key: 'delete', label: 'Delete', icon: <Trash2 aria-hidden />, tone: 'danger', onSelect: () => askLifecycle(menuRow.id, 'delete') },
           ]}
@@ -1236,7 +1237,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         >
           <Button onClick={() => askBulk(restoring ? 'restore' : 'hide')} disabled={!picked.length}>
             {restoring ? <RotateCcw aria-hidden /> : <EyeOff aria-hidden />}
-            {restoring ? 'Show again' : 'Hide'}
+            {restoring ? 'Restore' : 'Hide'}
           </Button>
           <Button variant="outline" className="text-danger" onClick={() => askBulk('delete')} disabled={!picked.length}>
             <Trash2 aria-hidden />

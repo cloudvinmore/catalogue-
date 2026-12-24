@@ -17,6 +17,10 @@ import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerProductRef } from '@/lib/dealer/trace-code';
 import { recordProductView } from '@/lib/product-views';
 import type { DealerViewer } from '@/lib/dealer/viewer';
+import { MessageCircle, Phone } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
+import { telHref } from '@/lib/complaints/shared';
+import { whatsappLink } from '@/lib/money';
 import { stockSummary } from '@/lib/specs';
 
 /** Shared body of /dealer/products/[id] and /dealer/p/[sku]. `product` is already projected for this login. */
@@ -97,6 +101,23 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       <ProductSpecsSection
         order={extras}
         audience="dealer"
+        contact={
+          phone ? (
+            <>
+              <a
+                href={whatsappLink(phone, `Hello, please share the measurements of ${product.name} (code ${product.sku_code}).\n${me.full_name}, ${org.firm}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
+              >
+                <MessageCircle aria-hidden /> WhatsApp
+              </a>
+              <a href={telHref(phone)} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+                <Phone aria-hidden /> Call salesperson
+              </a>
+            </>
+          ) : undefined
+        }
         piecesPerSet={product.pieces_per_set}
         specs={product.specs}
         description={product.description}

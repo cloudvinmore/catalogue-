@@ -87,7 +87,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           {/* One brand on screen: its official wordmark is the title (the heading still reads "VESLA" / "Wonderwud" to screen readers). */}
           <h1 translate="no" className={cn('page-title', heading === BRAND_VIEW_LABEL.GENERAL && listView === 'GENERAL' && 'face-general font-bold')}>
             {heading === BRAND_VIEW_LABEL[listView] && hasWordmark(listView) ? (
-              <BrandWordmark brand={listView} className={listView === 'WESTLA' ? 'py-1.5 [--wm-h:24px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:30px] md:[--wm-h:48px]'} />
+              <BrandWordmark brand={listView} className={cn('max-w-full min-w-0 shrink', listView === 'WESTLA' ? 'py-1.5 [--wm-h:24px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:23px] min-[420px]:[--wm-h:30px] md:[--wm-h:48px]')} />
             ) : (
               heading
             )}

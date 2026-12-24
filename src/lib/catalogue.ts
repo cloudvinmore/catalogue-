@@ -16,7 +16,7 @@ import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths, signThumbPaths } from '@/lib/products';
 import { staffRefFor } from '@/lib/staff-trace';
 import { signMediaPaths } from '@/lib/storage-urls';
-import { SEARCH_POOL, alternateSearch, rankHits, searchFilter } from '@/lib/search-normalize';
+import { SEARCH_POOL, SEARCH_RANK_LIMIT, alternateSearch, rankHits, searchFilter } from '@/lib/search-normalize';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import {
   BRAND_COOKIE,
@@ -325,6 +325,17 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
     };
+    // A search in the default order: the code and the names that match come first, then the rest, newest first as before.
+    if (term && sort === 'newest') {
+      const pool = await matching('id, sku_code, name, availability:specs->>availability').order('created_at', { ascending: false }).order('name').order('id').limit(SEARCH_RANK_LIMIT);
+      if (pool.error) throw new Error(pool.error.message);
+      const ranked = rankHits((pool.data ?? []) as unknown as { id: string; sku_code: string; name: string; availability: string | null }[], term, matches);
+      const ids = ranked.slice(offset, offset + query.limit + 1).map((r) => r.id);
+      const picked = ids.length ? await matching(cols).in('id', ids) : null;
+      if (picked?.error) throw new Error(picked.error.message);
+      const rows = ((picked?.data ?? []) as unknown as (Record<string, unknown> & { id: string })[]).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      return { rows: rows as unknown as (Record<string, unknown> & { id: string })[], total: query.withTotal ? ranked.length : null };
+    }
     let slice = matching(cols);
     if (sort === 'newest') slice = slice.order('created_at', { ascending: false });
     else if (sort === 'updated') slice = slice.order('updated_at', { ascending: false }).order('created_at', { ascending: false });

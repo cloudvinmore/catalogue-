@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Loader2, Play, RotateCcw } from 'lucide-react';
 import { previewSlideshowAction, startSlideshowAction } from '@/app/kiosk/actions';
@@ -480,7 +481,7 @@ export function SlideshowSetupDialog({ open, onClose, onStarted }: Props) {
                           'size-3.5 shrink-0 rounded-full ring-1',
                           active ? 'ring-on-primary/60' : 'ring-ink/20',
                         )}
-                        style={{ backgroundColor: c.hex ?? 'var(--tint)' }}
+                        style={{ background: swatchBackground(c.hex, c.name) }}
                         aria-hidden
                       />
                       <span className="max-w-[10rem] truncate">{c.name}</span>

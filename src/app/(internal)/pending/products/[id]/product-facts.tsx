@@ -1,4 +1,5 @@
 import { ImageOff } from 'lucide-react';
+import { swatchBackground } from '@/lib/color-presets';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { specRows } from '@/lib/specs';
 
@@ -24,7 +25,7 @@ export function ProductFacts({ product, signedUrls, extra = [] }: { product: Fac
           {product.variants.map((v) => (
             <div key={v.id} className="min-w-0">
               <p className="flex items-center gap-2 text-sm font-semibold">
-                <span className="size-3.5 shrink-0 rounded-full border border-line" style={{ background: v.color_hex || 'var(--tint)' }} />
+                <span className="size-3.5 shrink-0 rounded-full border border-line" style={{ background: swatchBackground(v.color_hex, v.color_name) }} />
                 {v.color_name}
                 <span className="truncate font-normal text-muted" translate="no">
                   {v.variant_sku}

@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ImageOff, Search, X } from 'lucide-react';
 import { m } from 'motion/react';
@@ -960,7 +961,7 @@ function ModelRow({
                       : 'border-line bg-tint/60 text-muted hover:border-line-strong',
                 )}
               >
-                <span className="size-4 shrink-0 rounded-full ring-1 ring-ink/15" style={{ background: v.color_hex ?? 'var(--tint)' }} aria-hidden />
+                <span className="size-4 shrink-0 rounded-full ring-1 ring-ink/15" style={{ background: swatchBackground(v.color_hex, v.color_name) }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-medium">{v.color_name}</span>
                 <span className={cn('shrink-0 text-[11px] font-semibold', !withinLimit ? 'text-muted' : active ? 'text-ok' : 'text-muted')}>{statusLabel}</span>
               </button>

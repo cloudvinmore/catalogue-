@@ -1,3 +1,4 @@
+import { swatchBackground } from '@/lib/color-presets';
 import { cn } from '@/lib/utils';
 
 /** Tile size and corner. The corners stay square enough to read as a finish sample at every size, never as a dot. */
@@ -20,12 +21,15 @@ const SIZE = {
  */
 export function ColourSwatch({
   hex,
+  name,
   image,
   unavailable = false,
   size = 'dot',
   className,
 }: {
   hex: string | null;
+  /** The colour's name: it fills a sample that has no value of its own. */
+  name?: string;
   /** A texture photo (a made-to-order shade); the hex shows underneath while it loads. */
   image?: string | null;
   unavailable?: boolean;
@@ -43,7 +47,7 @@ export function ColourSwatch({
         SIZE[size],
         className,
       )}
-      style={{ background: hex ?? 'var(--tint)' }}
+      style={{ background: swatchBackground(hex, name) }}
     >
       {image ? (
         <img src={image} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />

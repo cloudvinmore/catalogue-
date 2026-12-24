@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
+import { FormProvider, useForm, useFormContext, useFormState, useWatch } from 'react-hook-form';
 import { Plus } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
@@ -315,8 +315,9 @@ function SaveBar({
 }) {
   const { control } = useFormContext<Values>();
   const colours = useWatch({ control, name: 'colours' });
+  const { isDirty } = useFormState({ control });
   const hasPhoto = variants.some((v) => (v.is_active ?? true) && ((colours?.[v.id]?.images ?? v.images).length ?? 0) > 0);
-  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : files ? 'Save photos and files' : 'Save photos');
+  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : files ? 'Save photos and files' : 'Save changes');
   return (
     <ActionBar
       status={
@@ -328,6 +329,8 @@ function SaveBar({
           </span>
         ) : next && !hasPhoto ? (
           <span className="text-muted">Add at least one photo first.</span>
+        ) : isDirty ? (
+          <span className="font-medium text-gold-ink">Unsaved changes</span>
         ) : null
       }
     >

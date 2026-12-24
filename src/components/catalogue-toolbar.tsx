@@ -144,7 +144,7 @@ export function CatalogueToolbar({
 
         {colours.length || chosenColour ? (
           <button type="button" aria-haspopup="dialog" onClick={() => setColourOpen(true)} className={cn(PILL, chosenColour ? ON : QUIET)}>
-            {chosenColour ? <ColourSwatch hex={chosenColour.hex} className="size-3.5 ring-ink/30" /> : <Palette aria-hidden className="size-3.5 text-ink-2" />}
+            {chosenColour ? <ColourSwatch hex={chosenColour.hex} name={chosenColour.name} className="size-3.5 ring-ink/30" /> : <Palette aria-hidden className="size-3.5 text-ink-2" />}
             <span className="max-w-28 truncate">{chosenColour ? chosenColour.name : 'Colour'}</span>
             <ChevronDown aria-hidden className="size-3.5 opacity-70" />
           </button>
@@ -185,7 +185,7 @@ export function CatalogueToolbar({
                   aria-current={on ? 'true' : undefined}
                   className={cn('press-sm flex min-h-12 items-center gap-2.5 rounded-field border px-3 text-sm', on ? 'border-primary bg-tint font-semibold text-ink' : 'border-line bg-surface font-medium text-ink-2 hover:border-line-strong')}
                 >
-                  <ColourSwatch hex={c.hex} size="chip" />
+                  <ColourSwatch hex={c.hex} name={c.name} size="chip" />
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
                   <span className="text-xs text-muted tabular-nums">{c.products}</span>
                 </Link>

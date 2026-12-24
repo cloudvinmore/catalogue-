@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { ChevronDown, FileText, ImageOff, MessageCircle, Share2, ShoppingBag, Trash2, X } from 'lucide-react';
@@ -336,7 +337,7 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
       </span>
       {l.colour ? (
         <span className="mt-1 flex items-center gap-1.5 text-xs text-ink-2">
-          <span className="size-3 shrink-0 rounded-full ring-1 ring-ink/25" style={{ background: detail?.colourHex ?? 'var(--tint)' }} aria-hidden />
+          <span className="size-3 shrink-0 rounded-full ring-1 ring-ink/25" style={{ background: swatchBackground(detail?.colourHex, l.colour) }} aria-hidden />
           <span className="truncate">{l.colour}</span>
         </span>
       ) : null}

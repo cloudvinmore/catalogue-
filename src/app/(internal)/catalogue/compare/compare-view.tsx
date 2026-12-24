@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -190,7 +191,7 @@ export function CompareView({
                     <div className="flex flex-wrap gap-1.5">
                       {p.swatches.map((s, i) => (
                         <span key={`${s.name}-${i}`} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs text-ink">
-                          <span className="size-2.5 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: s.hex ?? 'var(--tint)' }} aria-hidden />
+                          <span className="size-2.5 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: swatchBackground(s.hex, s.name) }} aria-hidden />
                           {s.name}
                         </span>
                       ))}

@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Download, ImageOff, Loader2, SearchX } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
@@ -264,7 +265,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
                             onChange={(e) => toggle([`v:${v.id}`], e.target.checked)}
                             label={
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="size-3.5 rounded-tag border border-line-strong" style={{ background: v.color_hex ?? 'var(--tint)' }} />
+                                <span className="size-3.5 rounded-tag border border-line-strong" style={{ background: swatchBackground(v.color_hex, v.color_name) }} />
                                 {v.color_name}
                               </span>
                             }
@@ -330,7 +331,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
                 <p className="text-sm text-muted">Visitors who scan this with a phone camera land on the sign-in page. Use it for staff-only cards.</p>
               )}
               <Field label="Copies">
-                <Input type="number" min={1} max={20} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
+                <Input type="number" min={1} max={20} value={copies || ''} inputMode="numeric" onChange={(e) => setCopies(Number(e.target.value))} onBlur={() => setCopies(tentCopies)} />
               </Field>
             </>
           ) : (
@@ -351,7 +352,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
               </Select>
             </Field>
             <Field label="Copies" hint="Extra copies for displays, boxes or spares">
-              <Input type="number" min={1} max={100} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
+              <Input type="number" inputMode="numeric" min={1} max={100} value={copies || ''} onChange={(e) => setCopies(Number(e.target.value))} onBlur={() => setCopies((c) => Math.min(Math.max(1, c || 1), 100))} />
             </Field>
             <Checkbox label="Add set label (e.g. Set of 6 pcs)" checked={setLabel} onChange={(e) => setSetLabel(e.target.checked)} />
             <Field label="Extra line (optional)" hint="Such as Box 1 of 2">
@@ -382,7 +383,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
         )}
         {step === 'choose' ? (
           <Button disabled={!n} onClick={() => go('print')}>
-            {n ? 'Continue' : 'Choose products first'}
+            Continue
           </Button>
         ) : (
           <Button className="flex-1" onClick={tent ? generateTent : generate} disabled={busy || !n}>

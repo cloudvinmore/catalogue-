@@ -28,7 +28,7 @@ export function ColourAvailability({
       <span className="flex shrink-0 items-center gap-1" aria-hidden>
         {shown.map((s, i) => (
           <span key={`${s.name}-${i}`} title={s.outOfStock ? `${s.name}, out of stock` : s.name} className="flex">
-            <ColourSwatch hex={s.hex} unavailable={s.outOfStock} />
+            <ColourSwatch hex={s.hex} name={s.name} unavailable={s.outOfStock} />
           </span>
         ))}
         {extra > 0 ? <span className="ml-0.5 tabular-nums">+{extra}</span> : null}

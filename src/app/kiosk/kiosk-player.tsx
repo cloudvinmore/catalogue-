@@ -1,5 +1,6 @@
 'use client';
 
+import { swatchBackground } from '@/lib/color-presets';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, SlidersHorizontal, X } from 'lucide-react';
@@ -825,7 +826,7 @@ function KioskSlideView({
                 <li key={c.name} className="inline-flex items-center gap-2 text-xs font-medium text-ink-2 sm:text-sm">
                   <span
                     className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 sm:size-4"
-                    style={{ backgroundColor: c.hex ?? 'var(--tint)' }}
+                    style={{ background: swatchBackground(c.hex, c.name) }}
                     aria-hidden
                   />
                   <span className="max-w-[11rem] truncate">{c.name}</span>

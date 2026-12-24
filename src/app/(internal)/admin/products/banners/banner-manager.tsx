@@ -499,7 +499,8 @@ export function BannerManager({
             );
           })}
           {full ? null : (
-            <li className="w-[148px] shrink-0 snap-start">
+            // First on a phone, where the end of the strip is off the screen.
+            <li className="w-[148px] shrink-0 snap-start max-sm:order-first">
               <button
                 type="button"
                 disabled={!!busy}

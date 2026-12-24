@@ -18,6 +18,7 @@ import { formatINR } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
 import { revealGallery } from '@/lib/reveal-gallery';
 import { useScrollFade } from '@/lib/use-scroll-fade';
+import { STAGE_PHONE } from '@/lib/gallery-stage';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { PINNED_ON_PHONE } from '@/components/ui/task-bar';
@@ -25,14 +26,6 @@ import { cn } from '@/lib/utils';
 
 /** Most colours that wrap as a plain row of swatches; one more and a phone gets a single sideways-scrolling row instead. */
 const SWATCH_ROW_MAX = 6;
-
-/**
- * The photo frame is square at the column's full width, and on a phone at most 46% of the visible height (never under 15rem), so
- * the name, price, stock status and colours stay above the fold without jumping height across products. On standard phones
- * (e.g. 375×812, 390×844) `aspect-square w-full` stays exact 1:1 with zero blur layer on square photos; `w-full` keeps the frame
- * full width instead of shrinking horizontally when capped on shorter phones. The whole photo shows (`object-contain`).
- */
-const STAGE_PHONE = 'aspect-square w-full max-h-[max(46svh,15rem)] md:max-h-none';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
 type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
@@ -254,6 +247,7 @@ export function ProductShowcase({
                     >
                       <ColourSwatch
                         hex={v.color_hex}
+                        name={v.color_name}
                         unavailable={vOut}
                         size="tile"
                         className={cn(

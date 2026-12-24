@@ -11,19 +11,22 @@ import { cn } from '@/lib/utils';
 export type SpecsAudience = 'staff' | 'dealer' | 'present';
 
 const ASK: Record<SpecsAudience, string | null> = {
-  staff: 'Ask the product team for exact sizes.',
+  staff: 'Ask the office for exact sizes.',
   dealer: 'Ask your INDFURN salesperson for exact sizes.',
   // Facing a customer: nothing about internal desks.
   present: null,
 };
 
-export function SpecsUpdatingCard({ audience, className }: { audience: SpecsAudience; className?: string }) {
+export function SpecsUpdatingCard({ audience, contact, className }: { audience: SpecsAudience; /** Who to reach, as buttons. Never on a presented screen. */ contact?: React.ReactNode; className?: string }) {
   return (
-    <p className={cn('flex items-start gap-3 rounded-card border border-line bg-tint/55 px-4 py-3 text-sm text-ink-2', className)}>
+    <div className={cn('flex items-start gap-3 rounded-card border border-line bg-tint/55 px-4 py-3 text-sm text-ink-2', className)}>
       <Ruler className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-      <span>
-        <span className="font-semibold text-ink">Measurements coming soon.</span> {ASK[audience]}
-      </span>
-    </p>
+      <div className="min-w-0 flex-1">
+        <p>
+          <span className="font-semibold text-ink">Measurements coming soon.</span> {ASK[audience]}
+        </p>
+        {contact ? <div className="mt-2.5 flex flex-wrap gap-2 empty:hidden">{contact}</div> : null}
+      </div>
+    </div>
   );
 }
