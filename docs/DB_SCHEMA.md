@@ -894,3 +894,22 @@ Run after 064, as one query. Idempotent. Run again after re-running 033, 046, 04
 | `public.ops_list_returns(uuid)` | Adds `incoming`: approved complaints with open `PICKUP` tasks awaiting collection (no dates) |
 
 The check row expects: `resolved_column_expect_1 = 1`, `finished_alerts_left_expect_0 = 0`, `resolved_but_unread_expect_0 = 0`, `people_can_resolve_expect_false = false`, `functions_updated_expect_4 = 4`, `ops_functions_reading_cost_expect_0 = 0`, `closed_doors_open_expect_false = false`, `signed_in_execute_expect_true = true`.
+
+## 066_mcp_read_only_tokens.sql
+
+Run after 065, as one query. Idempotent. Run again after re-running 002, 003, 008-011, 013, 014, 018, 020-022, 025-031 or any file with `grant execute on all functions in schema app to authenticated`. `001` carries the `066:schema` block and `002` the `066:access` block, verbatim. Safe before or after the matching app deploy.
+
+| Object | What it is |
+| --- | --- |
+| `public.mcp_access_tokens` | Access keys for AI assistants: `label`, `scope` (`catalogue_stock` / `owner_briefing`), `token_prefix`, `token_hash` (SHA-256; the key itself is never stored), `created_by`, `created_at`, `last_used_at`, `revoked_at`, `revoked_by` |
+| Its access | RLS on. Policies for the owner only: select, insert, and an update that can only revoke. `token_hash` is not selectable by anyone signed in. No delete. The service role has no table grant and works through the functions |
+| `public.products.visual_tags` | Optional words about how a product looks (500 characters). Added at the end of `products_public` |
+| `app.mcp_scope`, `app.mcp_require` | The scope of a live key (its creator must still be an active owner); raise `28000` for a bad key and `42501` for the wrong scope |
+| `app.mcp_spec`, `app.mcp_availability`, `app.mcp_product` | One spec value, the stock status in use, and one product with no price column |
+| `mcp_verify_token`, `mcp_touch_token` | Look up a key by its hash; stamp `last_used_at` at most every 5 minutes (the only function that writes) |
+| `mcp_catalogue_taxonomy`, `mcp_catalogue_search`, `mcp_catalogue_products` | Any key: counts, search, product details |
+| `mcp_sales_briefing`, `mcp_pending_summary`, `mcp_complaints_summary`, `mcp_demand_summary` | `owner_briefing` keys only. Counts and short lists: no price, phone, GSTIN, address or customer |
+
+All nine `mcp_*` functions are executable by the service role only.
+
+The check row expects: `visual_tags_in_view_expect_1 = 1`, `price_columns_in_view_expect_0 = 0`, `keys_rls_on_expect_true = true`, `key_policies_expect_insert_select_update = INSERT,SELECT,UPDATE`, `hash_or_delete_open_expect_false = false`, `server_functions_expect_9 = 9`, `functions_open_to_people_expect_0 = 0`, `functions_reading_prices_or_contacts_expect_0 = 0`, `functions_that_can_write_expect_1 = 1`.

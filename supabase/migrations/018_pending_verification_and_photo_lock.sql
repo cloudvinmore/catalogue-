@@ -11,6 +11,7 @@
 --   * get_pending_verification_counts(): the badge numbers, scoped to the caller.
 -- =====================================================================
 
+alter table public.products add column if not exists visual_tags text; -- (066) the view below shows it
 -- >>> 018:schema
 -- Graphics / Digital Marketing: media rights without product pricing; never the owner or a manager.
 create or replace function app.is_graphics() returns boolean
@@ -837,7 +838,7 @@ create policy staff_requests_select on public.staff_requests for select to authe
 create or replace view public.products_public with (security_invoker = false) as
   select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
          p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
-         p.created_at, p.updated_at, p.search_text
+         p.created_at, p.updated_at, p.search_text, p.visual_tags
     from public.products p
    where (select auth.uid()) is not null
      and p.is_active = true

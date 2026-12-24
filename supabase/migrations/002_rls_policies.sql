@@ -103,7 +103,7 @@ create policy dealer_orgs_owner_update on public.dealer_orgs for update to authe
 create or replace view public.products_public with (security_invoker = false) as
   select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
          p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
-         p.created_at, p.updated_at, p.search_text
+         p.created_at, p.updated_at, p.search_text, p.visual_tags
     from public.products p
    where (select auth.uid()) is not null
      and p.is_active = true
@@ -839,7 +839,7 @@ create policy staff_requests_select on public.staff_requests for select to authe
 create or replace view public.products_public with (security_invoker = false) as
   select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
          p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
-         p.created_at, p.updated_at, p.search_text
+         p.created_at, p.updated_at, p.search_text, p.visual_tags
     from public.products p
    where (select auth.uid()) is not null
      and p.is_active = true
@@ -4700,3 +4700,63 @@ grant execute on function public.ops_my_assigned_pickups() to authenticated;
 revoke all on function public.ops_list_returns(uuid) from public, anon;
 grant execute on function public.ops_list_returns(uuid) to authenticated;
 -- <<< 065:access
+
+-- >>> 066:access
+-- Same columns and rules as 018, visual_tags appended (CREATE OR REPLACE may only append).
+create or replace view public.products_public with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text, p.visual_tags
+    from public.products p
+   where (select auth.uid()) is not null
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and (select app.is_internal());
+revoke all on public.products_public from public, anon, authenticated;
+grant select on public.products_public to authenticated;
+
+-- The owner sees, creates and revokes keys. Nobody reads a hash through the API, nobody deletes a row.
+alter table public.mcp_access_tokens enable row level security;
+revoke all on public.mcp_access_tokens from public, anon, authenticated, service_role;
+grant select (id, label, scope, token_prefix, created_by, created_at, last_used_at, revoked_at, revoked_by)
+  on public.mcp_access_tokens to authenticated;
+grant insert (label, scope, token_prefix, token_hash, created_by) on public.mcp_access_tokens to authenticated;
+grant update (revoked_at, revoked_by) on public.mcp_access_tokens to authenticated;
+
+drop policy if exists mcp_access_tokens_owner_select on public.mcp_access_tokens;
+create policy mcp_access_tokens_owner_select on public.mcp_access_tokens for select to authenticated
+  using ((select app.role())::text = 'super_admin');
+drop policy if exists mcp_access_tokens_owner_insert on public.mcp_access_tokens;
+create policy mcp_access_tokens_owner_insert on public.mcp_access_tokens for insert to authenticated
+  with check ((select app.role())::text = 'super_admin' and created_by = (select auth.uid()) and revoked_at is null);
+-- Revoke only: a live key can be stamped, a revoked one can never be touched again.
+drop policy if exists mcp_access_tokens_owner_revoke on public.mcp_access_tokens;
+create policy mcp_access_tokens_owner_revoke on public.mcp_access_tokens for update to authenticated
+  using ((select app.role())::text = 'super_admin' and revoked_at is null)
+  with check ((select app.role())::text = 'super_admin' and revoked_at is not null and revoked_by = (select auth.uid()));
+
+revoke all on function app.mcp_scope(text) from public, anon, authenticated;
+revoke all on function app.mcp_require(text, boolean) from public, anon, authenticated;
+revoke all on function app.mcp_spec(jsonb, text[]) from public, anon, authenticated;
+revoke all on function app.mcp_availability(uuid, jsonb) from public, anon, authenticated;
+revoke all on function app.mcp_product(uuid) from public, anon, authenticated;
+
+revoke all on function public.mcp_verify_token(text) from public, anon, authenticated;
+revoke all on function public.mcp_touch_token(text) from public, anon, authenticated;
+revoke all on function public.mcp_catalogue_taxonomy(text) from public, anon, authenticated;
+revoke all on function public.mcp_catalogue_search(text, text[], text, text, text, text, text, boolean, int, int) from public, anon, authenticated;
+revoke all on function public.mcp_catalogue_products(text, uuid[], text) from public, anon, authenticated;
+revoke all on function public.mcp_sales_briefing(text, date, date) from public, anon, authenticated;
+revoke all on function public.mcp_pending_summary(text) from public, anon, authenticated;
+revoke all on function public.mcp_complaints_summary(text) from public, anon, authenticated;
+revoke all on function public.mcp_demand_summary(text) from public, anon, authenticated;
+grant execute on function public.mcp_verify_token(text) to service_role;
+grant execute on function public.mcp_touch_token(text) to service_role;
+grant execute on function public.mcp_catalogue_taxonomy(text) to service_role;
+grant execute on function public.mcp_catalogue_search(text, text[], text, text, text, text, text, boolean, int, int) to service_role;
+grant execute on function public.mcp_catalogue_products(text, uuid[], text) to service_role;
+grant execute on function public.mcp_sales_briefing(text, date, date) to service_role;
+grant execute on function public.mcp_pending_summary(text) to service_role;
+grant execute on function public.mcp_complaints_summary(text) to service_role;
+grant execute on function public.mcp_demand_summary(text) to service_role;
+-- <<< 066:access

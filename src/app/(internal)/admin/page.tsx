@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { NavIcon } from '@/components/nav-links';
 import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
 import { cookies } from 'next/headers';
-import { Building2, IdCard, Inbox, Landmark } from 'lucide-react';
+import { Building2, IdCard, Inbox, KeyRound, Landmark } from 'lucide-react';
 import { requireRole } from '@/lib/auth/session';
 import { staffCount } from '@/lib/auth/staff-count';
 import { CARD_ALERT_SEEN } from '@/lib/card-alert-seen';
@@ -106,6 +106,8 @@ export default async function AdminHubPage() {
           })}
         <SettingsGroup title="Company">
           <SettingsRow href="/account#company" prefetch={false} icon={<Building2 />} label="Company & rules" value="Quotation details, bank, terms and discount limits" />
+          {/* Linked from here only: ADMIN_HUB also feeds the More menu, and no other screen names this page. */}
+          <SettingsRow href="/admin/ai-access" prefetch={false} icon={<KeyRound />} label="AI assistant access" value="Read-only keys for Claude or Antigravity" />
         </SettingsGroup>
       </div>
     </div>

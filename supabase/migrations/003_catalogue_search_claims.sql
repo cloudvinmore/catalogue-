@@ -43,10 +43,11 @@ create index if not exists products_search_trgm on public.products using gin (se
 create index if not exists product_variants_sku_trgm on public.product_variants using gin (variant_sku extensions.gin_trgm_ops);
 
 -- Same columns/order as 002, search_text appended (CREATE OR REPLACE may only append).
+alter table public.products add column if not exists visual_tags text; -- (066) the view below shows it
 create or replace view public.products_public with (security_invoker = false) as
   select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
          p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
-         p.created_at, p.updated_at, p.search_text
+         p.created_at, p.updated_at, p.search_text, p.visual_tags
     from public.products p
    where (select auth.uid()) is not null
      and p.is_active = true

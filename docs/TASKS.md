@@ -1567,3 +1567,11 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
   - `/admin/staff-media`: Owner `"Add staff"` (`/admin/employees?add=1`, reserving `"New staff request"` for non-owners), full-width mobile selects avoiding `"All departmen..."` truncation, `"All"` photo filter label, and unified `<Printer />` icon.
   - `/admin/products/banners`: linked product thumbnail + name on slide card (price-free views) and highlighted active `Photo position` (`Top | Centre | Bottom`) preset.
   - `/admin`, `lib/nav.ts`, `/demand`: distinct icons for `Permanent ID cards` (`idcard`) vs `Staff photos & IDs` (`account`/`UserRound`), Demand subtitle `"N saves of M products from K dealers"`, and unified `telHref`/phone formatting.
+
+### AI assistant access: read-only MCP server (2026-12-24, migration 066)
+- [x] `/api/mcp`: hashed access keys, two scopes, 4 catalogue tools, 4 owner briefings, the supplier PDF prompt. Read-only, price-free.
+- [x] Migration 066: key table, owner-only policies, nine service-only functions, `visual_tags`, mirrored in 001 / 002.
+- [x] `/admin/ai-access`: create, copy once, setup steps, revoke.
+- [x] `scripts/check-mcp.ts` and docs.
+- [x] `066_mcp_read_only_tokens.sql` applied on Supabase Cloud: all 10 check-row columns matched (confirmed by the owner, 2026-12-24).
+- [ ] After deploy: create a key, connect Claude, run one real supplier PDF, then revoke a test key and see it stop.

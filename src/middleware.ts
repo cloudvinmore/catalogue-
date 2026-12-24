@@ -21,8 +21,9 @@ const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 // /auth/device-check signs out a session the device lock refused; /api/devices/pair checks a one-time code itself (029).
 // The dealer door, invite link and activation check their own codes and the registered phone (030).
 // /api/cron/sla is called by the scheduler and checks its own bearer secret (CRON_SECRET, fail closed) (047).
+// /api/mcp answers AI assistants and checks its own bearer key on every request (066, fail closed): exact address, no cookie is read.
 // /dealer/legal/* is the partner contract text only (no session, no database), read before the first sign-in too.
-const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/id-card/event', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/id-card/event', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/api/mcp', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
@@ -133,6 +134,13 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     const card = NextResponse.next({ request });
     card.headers.set('Cache-Control', 'private, no-store');
     return card;
+  }
+  // AI assistants (066): the route refuses everything without a valid key. A browser session is neither read nor refreshed here.
+  if (request.nextUrl.pathname === '/api/mcp') {
+    const mcp = NextResponse.next({ request });
+    mcp.headers.set('Cache-Control', 'private, no-store');
+    mcp.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return mcp;
   }
   // A paired showroom tablet never sees the owner door or its installable app, whoever is signed in on it. This is the one
   // database read middleware makes, and only on these two paths. A POST goes on to the sign-in action, which refuses with words.
