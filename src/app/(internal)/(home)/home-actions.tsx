@@ -96,23 +96,26 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
   }
 
   return (
-    <nav aria-label="Quick actions" className="grid min-w-0 auto-cols-auto grid-flow-col gap-2 sm:auto-cols-fr sm:gap-3">
-      {addCustomer ? (
-        <button type="button" aria-haspopup="dialog" onClick={() => setAttending(true)} className={cn(ACTION, LEAD)}>
-          <UserRoundCheck aria-hidden /> Attend customer
-        </button>
-      ) : null}
-      {newQuote ? (
-        <NewQuotationButton attending={null} className={cn(ACTION, QUIET)}>
-          <FilePlus2 aria-hidden /> New quotation
-        </NewQuotationButton>
-      ) : null}
-      {addCustomer ? (
-        <Link href="/customers/new" className={cn(ACTION, QUIET)}>
-          <UserPlus aria-hidden /> New customer
-        </Link>
-      ) : null}
-      {addCustomer ? <QuickAttendDialog open={attending} onClose={() => setAttending(false)} purpose="attend" canQuote={newQuote} /> : null}
-    </nav>
+    <div className="flex min-w-0 flex-col gap-2">
+      <nav aria-label="Quick actions" className="grid min-w-0 auto-cols-auto grid-flow-col gap-2 sm:auto-cols-fr sm:gap-3">
+        {addCustomer ? (
+          <button type="button" aria-haspopup="dialog" onClick={() => setAttending(true)} className={cn(ACTION, LEAD)}>
+            <UserRoundCheck aria-hidden /> Attend customer
+          </button>
+        ) : null}
+        {newQuote ? (
+          <NewQuotationButton attending={null} className={cn(ACTION, QUIET)}>
+            <FilePlus2 aria-hidden /> New quotation
+          </NewQuotationButton>
+        ) : null}
+        {addCustomer ? (
+          <Link href="/customers/new" className={cn(ACTION, QUIET)}>
+            <UserPlus aria-hidden /> New customer
+          </Link>
+        ) : null}
+        {addCustomer ? <QuickAttendDialog open={attending} onClose={() => setAttending(false)} purpose="attend" canQuote={newQuote} /> : null}
+      </nav>
+      {addCustomer ? <p className="px-1 text-[13px] text-muted">Attend: choose a customer, then show them the catalogue.</p> : null}
+    </div>
   );
 }

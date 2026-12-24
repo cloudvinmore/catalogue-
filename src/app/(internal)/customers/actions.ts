@@ -13,7 +13,7 @@ import { getGstProfile } from '@/lib/gst/adapter';
 import { saveSearch } from '@/lib/search-cookie';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
-import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, visitLockMessage, type Segment, type CustomerSearchRow, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
+import { isB2B, SESSION_BRANDS, takesGstin, VISIT_CHANNELS, visitLockMessage, type Segment, type CustomerSearchRow, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { getPresentMode } from '@/lib/present';
 import { firstNameOf, readMyCard } from '@/lib/my-card';
 import { cardPathFor, completeProfileSchema, editCustomerSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
@@ -363,8 +363,7 @@ export async function updateCustomerDetails(customerId: string, input: unknown):
     }
   }
 
-  const takesGstin = customer.segment === 'B2B_REGISTERED' || customer.segment === 'ARCHITECT_DESIGNER';
-  const gstinChanged = takesGstin && f.gstin !== (customer.gstin ?? '');
+  const gstinChanged = takesGstin(customer.segment as Segment) && f.gstin !== (customer.gstin ?? '');
   let health = 'NOT_CHECKED';
   if (gstinChanged && f.gstin) {
     health = await getGstProfile(f.gstin).then(

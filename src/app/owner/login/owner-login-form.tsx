@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { Fingerprint, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/form';
@@ -8,6 +8,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { DeviceHintField } from '@/components/device-hint-field';
 import { Alert } from '@/components/ui/card';
 import { normalizeEmployeeCode } from '@/lib/auth/employee';
+import { EMPTY_PASSWORD, hasPassword } from '@/lib/auth/messages';
 import { runSafeAction } from '@/lib/net-action';
 import { biometricsAvailable, biometricsBlockedReason, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from '@/app/login/actions';
@@ -20,7 +21,11 @@ export function OwnerLoginForm({ next }: { next: string }) {
     return 'ok' in res ? { error: res.error } : res;
   }, {});
   const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
-  const passwordError = state.error && typedAfter !== state ? state.error : null;
+  /** The box that was empty when Sign in was tapped. */
+  const [empty, setEmpty] = useState<'id' | 'password' | null>(null);
+  const passwordError = empty === 'password' ? EMPTY_PASSWORD : state.error && typedAfter !== state ? state.error : null;
+  const idRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState(false);
   // Looks as it does on the other doors until both boxes are filled, but is never disabled: a password manager can fill them unseen.
@@ -64,13 +69,25 @@ export function OwnerLoginForm({ next }: { next: string }) {
         <p className="text-sm text-muted">{blocked}</p>
       ) : null}
 
-      <form action={formAction} className="flex flex-col gap-4">
+      <form
+        action={formAction}
+        noValidate
+        onSubmit={(e) => {
+          const missing = !idRef.current?.value.trim() ? 'id' : hasPassword(e.currentTarget) ? null : 'password';
+          setEmpty(missing);
+          if (!missing) return;
+          e.preventDefault();
+          (missing === 'id' ? idRef : passwordRef).current?.focus();
+        }}
+        className="flex flex-col gap-4"
+      >
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <input type="hidden" name="portal" value="owner" />
         <DeviceHintField />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="employee_code">Owner ID</Label>
           <Input
+            ref={idRef}
             id="employee_code"
             name="employee_code"
             autoComplete="username"
@@ -78,14 +95,25 @@ export function OwnerLoginForm({ next }: { next: string }) {
             spellCheck={false}
             placeholder="Owner ID"
             value={code}
-            onChange={(e) => setCode(upperCaseInput(e))}
+            onChange={(e) => {
+              setCode(upperCaseInput(e));
+              setEmpty(null);
+            }}
             required
+            aria-invalid={empty === 'id' ? true : undefined}
+            aria-describedby={empty === 'id' ? 'employee-code-error' : undefined}
             className="h-12 text-base tracking-wide uppercase tabular-nums placeholder:tracking-normal placeholder:normal-case"
           />
+          {empty === 'id' ? (
+            <p id="employee-code-error" role="alert" className="text-[13px] font-medium text-danger">
+              Enter your ID.
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>
           <PasswordInput
+            ref={passwordRef}
             id="password"
             name="password"
             autoComplete="current-password"
@@ -94,6 +122,7 @@ export function OwnerLoginForm({ next }: { next: string }) {
             onChange={(e) => {
               setTyped(e.target.value !== '');
               setTypedAfter(state);
+              setEmpty(null);
             }}
             aria-invalid={passwordError ? true : undefined}
             aria-describedby={passwordError ? 'password-error' : undefined}

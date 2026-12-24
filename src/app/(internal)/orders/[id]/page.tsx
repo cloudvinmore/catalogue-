@@ -12,10 +12,11 @@ import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
-import { formatMobile } from '@/lib/customer-shared';
+import { formatMobile, takesGstin } from '@/lib/customer-shared';
+import { formatDay, istDay } from '@/lib/ist-date';
 import { formatINR } from '@/lib/money';
 import { getOrderSettings, loadOrder, loadPriceDrift } from '@/lib/orders';
-import { isLockedStatus, nextSteps, usesVerifiedQty, type OrderView } from '@/lib/orders-shared';
+import { isLockedStatus, nextSteps, usesVerifiedQty, validityState, type OrderView } from '@/lib/orders-shared';
 import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
 import { EditableLines, ReadOnlyLines } from './order-lines';
 import { AddProduct } from './add-product';
@@ -50,6 +51,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const qrItems: QrPrintItem[] = lockedPi
     ? order.items.map((i) => ({ key: i.id, label: labelFor(i.sku, labelInfo, { name: i.name, color: i.color }), orderQty: i.verifiedQty ?? i.requestedQty }))
     : [];
+
+  const validity = order.validUntil ? validityState(order.validUntil) : null;
 
   const drift = await loadPriceDrift(order, canAccess(profile, 'view_dp')); // earlier PIs return nothing: they keep their own prices
 
@@ -91,6 +94,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {order.madeBy ? (
             <span>
               {order.status === 'DRAFT' ? 'Prepared by' : 'Quoted by'} {order.madeBy}
+            </span>
+          ) : null}
+          {order.validUntil ? (
+            <span className={cn('tabular-nums', validity === 'expired' ? 'font-medium text-danger' : validity === 'soon' ? 'font-medium text-gold-ink' : 'text-ink-2')}>
+              {validity === 'expired' ? 'Expired on' : 'Valid until'} {formatDay(istDay(new Date(order.validUntil)))}
             </span>
           ) : null}
           {order.revisionOfId ? (
@@ -156,7 +164,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ) : null}
           <CustomerCard order={order} />
           <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 lg:p-6">
-            <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} addGstinHref={canOpen(profile, '/customers') && (c.segment === 'B2B_REGISTERED' || c.segment === 'ARCHITECT_DESIGNER') ? `/customers/${c.id}?edit=1` : undefined} />
+            <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} addGstinHref={canOpen(profile, '/customers') && takesGstin(c.segment) ? `/customers/${c.id}?edit=1` : undefined} />
             {steps.canEditNotes ? <NotesField orderId={order.id} notes={order.notes} /> : order.notes ? <p className="text-sm whitespace-pre-line break-words text-ink-2">{order.notes}</p> : null}
           </div>
         </aside>

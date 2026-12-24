@@ -30,6 +30,7 @@ import {
   nextSteps,
   PRE_LOCK_STATUSES,
   QUOTE_VALIDITY_DAYS,
+  quoteValidUntil,
   type PriceDrift,
   type DocType,
   type LineColour,
@@ -584,7 +585,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   let query = supabase
     .from('orders_quotes')
     .select(
-      `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, created_at, updated_at, locked_at, revision_of_id,
+      `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, created_at, updated_at, quoted_at, locked_at, revision_of_id,
        subtotal, item_discount_total, gst_amount, grand_total, advance_paid, advance_discount_rate, advance_discount_amount, balance_payable,
        customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, gstin, billing_address, shipping_address, segment),
        maker:profiles!created_by(full_name)`,
@@ -737,6 +738,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
     createdAt: order.created_at,
     updatedAt: order.updated_at,
     lockedAt: order.locked_at ?? null,
+    validUntil: status === 'QUOTATION_SENT' && order.quoted_at ? quoteValidUntil(order.quoted_at as string) : null,
     revisionOfId: order.revision_of_id ?? null,
     revisionOfNumber: (revision.data as Row | null)?.doc_number ?? null,
     madeBy: (order.maker as { full_name?: string | null } | null)?.full_name ?? null,
@@ -910,7 +912,7 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
     whatsapp: r.customer?.whatsapp_number ?? null,
     town: townOf(r.customer?.billing_address), // the address itself stays on the server
     issuedAt: r.quoted_at ?? r.locked_at ?? null,
-    validUntil: r.status === 'QUOTATION_SENT' && r.quoted_at ? new Date(new Date(r.quoted_at).getTime() + QUOTE_VALIDITY_DAYS * DAY).toISOString() : null,
+    validUntil: r.status === 'QUOTATION_SENT' && r.quoted_at ? quoteValidUntil(r.quoted_at) : null,
     outdatedPrices: outdated.has(r.id as string),
     blocked: blocked.get(r.id as string) ?? 0,
     imageUrl: photos[covers.get(r.id as string) ?? ''] ?? null,

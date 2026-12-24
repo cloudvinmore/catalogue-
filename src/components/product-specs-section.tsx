@@ -4,7 +4,7 @@ import { categoryHref } from '@/lib/catalogue-shared';
 import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updating-card';
 import { packLabel, type ProductExtras } from '@/lib/product-extras-shared';
 import { cn } from '@/lib/utils';
-import { shownSpecRows } from '@/lib/specs';
+import { isOutOfStock, shownSpecRows } from '@/lib/specs';
 
 const panelTitle = 'mb-3 text-xl font-bold tracking-[-0.02em] text-ink';
 
@@ -25,11 +25,14 @@ export function ProductSpecsSection({
   categories,
   order,
   contact,
+  unavailableColours = [],
 }: {
   audience: SpecsAudience;
   /** Call or WhatsApp buttons for the "Measurements coming soon" card. */
   contact?: React.ReactNode;
   piecesPerSet: number;
+  /** Colours that cannot be had while others can: said in the Availability row, so it never contradicts the colour on screen. */
+  unavailableColours?: readonly string[];
   specs: Record<string, unknown>;
   description: string | null;
   manufacturerInfo: string | null;
@@ -44,7 +47,9 @@ export function ProductSpecsSection({
     ...(order?.moqQty ? [{ key: 'moq', label: 'MOQ', value: String(order.moqQty) }] : []),
     ...(order?.packQty ? [{ key: 'packing', label: 'Packing', value: packLabel(order.packQty, piecesPerSet) }] : []),
   ];
-  const rows = [...numbers, ...shown.rows.filter((r) => !numbers.some((n) => n.key === r.key))];
+  const rows = [...numbers, ...shown.rows.filter((r) => !numbers.some((n) => n.key === r.key))].map((r) =>
+    r.key === 'availability' && unavailableColours.length ? { ...r, value: `${isOutOfStock(r.value) ? 'In stock' : r.value}, except ${unavailableColours.join(', ')} (unavailable)` } : r,
+  );
   const facts = (categories?.length ? 1 : 0) + (piecesPerSet > 1 ? 1 : 0) + rows.length;
 
   return (

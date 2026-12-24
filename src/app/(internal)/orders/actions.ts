@@ -9,8 +9,8 @@ import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { closeVisit, startVisit } from '@/lib/visit-lock';
 import { isB2B, SESSION_BRANDS, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, loadOrder, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
-import { nextSteps, type OrderPreview } from '@/lib/orders-shared';
+import { addItemToDraft, findOpenDraft, getOrderSettings, loadOrder, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
+import { hasPaymentDetails, nextSteps, type OrderPreview } from '@/lib/orders-shared';
 import { saveSearch } from '@/lib/search-cookie';
 import { createClient } from '@/lib/supabase/server';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
@@ -44,6 +44,7 @@ export async function loadOrderPreview(orderId: unknown): Promise<ActionResult<O
   const order = parsed.success ? await loadOrder(parsed.data) : null; // own orders only for a salesperson (048)
   if (!order) return { ok: false, error: 'This quotation could not be found. Refresh the page and try again.' };
   const c = order.customer;
+  const { bank } = await getOrderSettings();
   return {
     ok: true,
     data: {
@@ -54,6 +55,8 @@ export async function loadOrderPreview(orderId: unknown): Promise<ActionResult<O
       items: order.items,
       totals: order.totals,
       gstType: order.gstType,
+      askDelivery: !c.gstin,
+      bankMissing: hasPaymentDetails(bank) ? null : auth.profile.role === 'super_admin' ? 'owner' : 'ask',
       notes: order.notes,
       blocked: order.items.filter((l) => l.unavailable || l.outOfStock).length,
     },

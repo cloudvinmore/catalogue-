@@ -1,6 +1,7 @@
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { cn } from '@/lib/utils';
 import type { Swatch } from '@/lib/catalogue-shared';
+import { isStandInColour } from '@/lib/color-presets';
 
 /**
  * Catalogue tile colour hint: up to five finish squares (`ColourSwatch`, always the true colour, a slash on an unavailable one)
@@ -14,7 +15,7 @@ export function ColourAvailability({
   swatches: readonly Swatch[];
   className?: string;
 }) {
-  if (swatches.length === 0) return null;
+  if (swatches.length === 0 || (swatches.length === 1 && isStandInColour(swatches[0].hex, swatches[0].name))) return null;
   const total = swatches.length;
   const gone = swatches.filter((s) => s.outOfStock).length;
   const partial = gone > 0 && gone < total;

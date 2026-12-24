@@ -20,6 +20,9 @@ export type CustomerType = (typeof CUSTOMER_TYPES)[number];
 export const CUSTOMER_TYPE_LABEL: Record<CustomerType, string> = { dealer: 'Dealer', retail: 'Retail buyer', architect: 'Architect / designer' };
 export const TYPE_SEGMENTS: Record<CustomerType, Segment[]> = { dealer: ['B2B_REGISTERED', 'B2B_UNREGISTERED'], retail: ['RETAIL'], architect: ['ARCHITECT_DESIGNER'] };
 /** Saved as a dealer with GST, but without the number. */
+/** Who may have a GST number saved: everyone but a retail buyer. Saving one never changes the customer type, which decides prices. */
+export const takesGstin = (segment: Segment) => segment !== 'RETAIL';
+
 export const isGstMissing = (segment: Segment, gstin: string | null | undefined) => segment === 'B2B_REGISTERED' && !gstin;
 
 /** Only a dealer (B2B) customer is ever shown or quoted dealer price (DP). */

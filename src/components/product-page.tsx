@@ -19,7 +19,7 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { recordProductView } from '@/lib/product-views';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, isShowroomClosed } from '@/lib/auth/permissions';
 import { canUseTempMarketingMedia } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 import { TempPhotoEditButton } from '@/components/temp-marketing-media/product-photo-edit-button'; // TEMP_MARKETING_MEDIA
 import { hasDetailedSpecs, stockSummary } from '@/lib/specs';
@@ -60,6 +60,9 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const oosIds = detail.outOfStockVariantIds ?? [];
   const soldOut = stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
+  const unavailableColours = soldOut ? [] : detail.variants.filter((v) => oosIds.some((id) => id.toLowerCase() === v.id.toLowerCase())).map((v) => v.color_name);
+  // Digital Marketing and Operations do not sell: they read that measurements are missing, with nobody to call.
+  const audience = presenting ? 'present' : isShowroomClosed(viewer.profile) ? 'internal' : 'staff';
   // Out of stock items cannot be quoted: the showcase also hides the quote button for the whole product or the chosen colour.
   const quote = soldOut ? undefined : await quoteTargetFor(viewer, detail.id);
   // An anonymous daily count (059). A presented screen is the customer looking, not counted.
@@ -158,7 +161,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
       {/* Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z: the same
           table for every role, since specs never hold prices. A product with no details yet shows `SpecsUpdatingCard` instead. */}
       <ProductSpecsSection
-        audience={presenting ? 'present' : 'staff'}
+        audience={audience}
+        unavailableColours={unavailableColours}
         piecesPerSet={detail.pieces_per_set}
         specs={detail.specs}
         description={detail.description}
@@ -166,7 +170,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         categories={detail.categories}
         order={extras}
         contact={
-          presenting || hasDetailedSpecs(detail.specs, detail.description, detail.manufacturer_info) ? undefined : (
+          audience !== 'staff' || hasDetailedSpecs(detail.specs, detail.description, detail.manufacturer_info) ? undefined : (
             <Suspense fallback={null}>
               <CallOffice profileId={viewer.profile.id} />
             </Suspense>

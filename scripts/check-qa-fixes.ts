@@ -118,13 +118,13 @@ check('first visit adopts picks made before it', !scopeShortlistToVisit('visit-a
 check('same visit again: nothing changes', !scopeShortlistToVisit('visit-a') && readShortlist().length === 1);
 check('another visit clears the list', scopeShortlistToVisit('visit-b') && readShortlist().length === 0 && store.get(SHORTLIST_OWNER_KEY) === 'visit-b');
 
-/* 7. Search suggestions: exact code, then name starts with it, then in stock, else newest first as read */
+/* 7. Search suggestions: exact code, then available before out of stock, then name starts with it, else newest first as read */
 const hit = (id: string, name: string, availability: string | null = 'Ready stock') => ({ id, sku_code: `GN-${id}`, name, availability });
 const order = (term: string, matches: { product_id: string; variant_sku: string }[] = []) =>
   rankHits([hit('1', 'New Alexa side', 'Out of stock'), hit('2', 'Grand Alexa'), hit('3', 'Alexa lounge', 'Out of stock'), hit('4', 'Alexa'), hit('5', 'Old Alexa', null)], term, matches)
     .map((h) => h.id)
     .join('');
-check('search order: name first, then stock, then newest', order('alexa') === '43251', order('alexa'));
+check('search order: available first, then name, then newest', order('alexa') === '42531', order('alexa'));
 check('search order: an exact product code comes first', order('gn-1').startsWith('1'), order('gn-1'));
 check('search order: an exact colour code comes first', order('gn-5-blk', [{ product_id: '5', variant_sku: 'GN-5-BLK' }]).startsWith('5'));
 

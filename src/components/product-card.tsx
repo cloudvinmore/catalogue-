@@ -95,10 +95,10 @@ export function ProductCard({
       <Link href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
-          <span className="line-clamp-2 min-h-[2.6em] text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary">{card.name}</span>
+          <span className={cn('line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary', price && 'min-h-[2.6em]')}>{card.name}</span>
         </span>
 
-        {/* Fixed name slot keeps price and finish status aligned on one horizontal datum across each row, including narrow mobile columns. */}
+        {/* With a price, the fixed name slot keeps the figures on one line across a row. Without one it would only leave a gap. */}
         <span className="flex min-w-0 flex-col gap-1.5">
         {price ? (
           price.dp != null ? (

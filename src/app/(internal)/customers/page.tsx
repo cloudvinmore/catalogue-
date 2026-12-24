@@ -193,7 +193,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               { key: 'all', label: 'All', count: total, href: href(NO_FILTERS), on: !filtered },
               { key: 'week', label: 'Added this week', count: newThisWeek, href: href({ ...NO_FILTERS, added: 'week' }), on: added === 'week' && !type && !gst && !details && !town && !range },
               ...(incomplete || details === 'missing'
-                ? [{ key: 'incomplete', label: 'Details to add', count: incomplete, href: href({ ...NO_FILTERS, details: 'missing' }), on: details === 'missing' && !type && !gst && !added && !town && !range }]
+                ? [{ key: 'incomplete', label: 'Incomplete profile', count: incomplete, href: href({ ...NO_FILTERS, details: 'missing' }), on: details === 'missing' && !type && !gst && !added && !town && !range }]
                 : []),
             ]}
             end={
@@ -218,11 +218,16 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           {rows.length ? (
             <section aria-label="Customer list" className="flex flex-col gap-3">
               {filtered || q ? (
-                <p className="text-sm text-ink-2 tabular-nums">
-                  {found} {found === 1 ? 'customer' : 'customers'}
-                  {q ? ` for “${q}”` : ''}
-                  {range ? `, visited ${range}` : ''}
-                </p>
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <p role="status" className="min-w-0 text-sm break-words text-ink-2 tabular-nums">
+                    {found} {found === 1 ? 'customer' : 'customers'}
+                    {q ? ` for “${q}”` : ''}
+                    {range ? `, visited ${range}` : ''}
+                  </p>
+                  <Link href={href({ ...NO_FILTERS, s: undefined })} replace scroll={false} className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-ink underline underline-offset-4">
+                    Clear all
+                  </Link>
+                </div>
               ) : null}
               <ul className="grid gap-3 xl:grid-cols-2">
                 {rows.map((c) => (

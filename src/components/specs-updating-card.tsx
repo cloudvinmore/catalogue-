@@ -6,12 +6,13 @@ import { cn } from '@/lib/utils';
  * `lib/specs.ts` decides, and flips by itself once a description or any spec is saved). Calm, no alarm colour: the photos, colours,
  * availability and prices are real; only the measurements, materials and packing are still being written up.
  *
- * `audience` only changes who to ask. No price, customer detail or stock figure here, so it is safe for every role.
+ * `audience` only changes who to ask; `internal` (Digital Marketing, Operations) is told the fact alone, since they do not sell. No price, customer detail or stock figure here, so it is safe for every role.
  */
-export type SpecsAudience = 'staff' | 'dealer' | 'present';
+export type SpecsAudience = 'staff' | 'internal' | 'dealer' | 'present';
 
 const ASK: Record<SpecsAudience, string | null> = {
   staff: 'Ask the office for exact sizes.',
+  internal: null,
   dealer: 'Ask your INDFURN salesperson for exact sizes.',
   // Facing a customer: nothing about internal desks.
   present: null,
@@ -23,7 +24,7 @@ export function SpecsUpdatingCard({ audience, contact, className }: { audience: 
       <Ruler className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
         <p>
-          <span className="font-semibold text-ink">Measurements coming soon.</span> {ASK[audience]}
+          <span className="font-semibold text-ink">{audience === 'internal' ? 'Measurements not added yet.' : 'Measurements coming soon.'}</span> {ASK[audience]}
         </p>
         {contact ? <div className="mt-2.5 flex flex-wrap gap-2 empty:hidden">{contact}</div> : null}
       </div>

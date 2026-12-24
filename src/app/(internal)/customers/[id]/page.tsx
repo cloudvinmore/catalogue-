@@ -24,7 +24,7 @@ import { formatHumanDay, istDay } from '@/lib/ist-date';
 import { formatINR } from '@/lib/money';
 import { countBlockedLines } from '@/lib/orders';
 import type { OrderStatus } from '@/lib/orders-shared';
-import { CHANNEL_LABEL, SESSION_BRAND_LABEL, formatMobile, isB2B, isGstMissing, whatsappHref, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { CHANNEL_LABEL, SESSION_BRAND_LABEL, formatMobile, isB2B, isGstMissing, takesGstin, whatsappHref, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HandoverSheet } from '@/components/handover-sheet';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { listSalesExecutives } from '@/lib/customers';
@@ -260,7 +260,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <h2 className="text-lg leading-tight font-semibold">Contact</h2>
           <EditCustomer
             customerId={c.id}
-            takesGstin={c.segment === 'B2B_REGISTERED' || c.segment === 'ARCHITECT_DESIGNER'}
+            takesGstin={takesGstin(c.segment as Segment)}
+            typeStays={c.segment === 'B2B_UNREGISTERED'}
             executives={assignable}
             openOnLoad={sp.edit === '1'}
             initial={{

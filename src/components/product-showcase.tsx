@@ -17,6 +17,7 @@ import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail, type ShortlistItem } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
+import { isStandInColour } from '@/lib/color-presets';
 import { revealGallery } from '@/lib/reveal-gallery';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { STAGE_PHONE } from '@/lib/gallery-stage';
@@ -137,6 +138,9 @@ export function ProductShowcase({
   // What decides the sale, in words beside the colour: can it be had, and how.
   const stockWord = activeOos ? 'Unavailable' : availability ? (isOutOfStock(availability) ? 'In stock' : availability) : null;
 
+  // One stand-in colour ("Standard", no finish): nothing to choose and nothing to show, only whether the product can be had.
+  const standIn = product.variants.length === 1 && isStandInColour(product.variants[0].color_hex, product.variants[0].color_name);
+
   // Seven or more colours would wrap to a second row of swatches under the photo on a phone: they scroll sideways instead.
   const swatchRail = product.variants.length > SWATCH_ROW_MAX;
   useScrollFade(railRef);
@@ -211,17 +215,21 @@ export function ProductShowcase({
 
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
-          {product.variants.length > 0 ? (
+          {product.variants.length > 0 && !(standIn && !stockWord) ? (
             <div className="flex flex-col gap-1.5 md:gap-3">
               {/* The one place that says a colour is unavailable, beside its name. The photo stays clear and the swatches never move. */}
               <p aria-live="polite" className="flex min-w-0 items-baseline gap-1.5 text-[14px] leading-5 md:text-[15px] md:leading-normal">
-                <span className="sr-only">Colour</span>
-                <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
-                  {active?.color_name}
-                </span>
+                {standIn ? null : (
+                  <>
+                    <span className="sr-only">Colour</span>
+                    <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
+                      {active?.color_name}
+                    </span>
+                  </>
+                )}
                 {stockWord ? (
                   <span className={cn('shrink-0', activeOos ? 'font-medium text-danger' : 'text-ink-2')}>
-                    <span aria-hidden>· </span>
+                    {standIn ? null : <span aria-hidden>· </span>}
                     {stockWord}
                   </span>
                 ) : null}
@@ -233,6 +241,7 @@ export function ProductShowcase({
                 aria-label="Colours"
                 className={cn(
                   'relative -m-1 flex flex-wrap gap-x-1.5 gap-y-1 p-1',
+                  standIn && 'hidden',
                   swatchRail && 'no-scrollbar scroll-fade-x max-md:-mx-4 max-md:-my-3 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:py-3',
                 )}
               >
@@ -281,8 +290,10 @@ export function ProductShowcase({
               actions
             ) : (
               <>
-                {/* Unavailable (product or this colour): viewing only. No shortlist, no quotation. */}
-                {activeOos ? null : (
+                {/* Unavailable (product or this colour): no shortlist, no quotation. It can still be shared, and the way on is a colour that can be had. */}
+                {activeOos ? (
+                  <UnavailableActions productId={product.id} onAvailable={!allColoursOos && firstInStock >= 0 ? () => pick(firstInStock) : null} />
+                ) : (
                   <ProductActions
                     item={{
                       id: product.id,
@@ -343,6 +354,21 @@ function ProductActions({ item, quote }: { item: ShortlistItem; quote: ReactNode
         {quote}
       </div>
     </>
+  );
+}
+
+/** What is left while the colour on screen cannot be had: Share, and a way to one that can. The same people as `ProductActions`. */
+function UnavailableActions({ productId, onAvailable }: { productId: string; /** Null when no colour can be had. */ onAvailable: (() => void) | null }) {
+  if (!useShortlist()) return null;
+  const share = <SendLookbook key={productId} productIds={[productId]} customerName={null} label="Share" short className="shrink-0" />;
+  if (!onAvailable) return share;
+  return (
+    <div data-task-bar="phone" className={PINNED_ACTIONS}>
+      {share}
+      <Button type="button" size="lg" onClick={onAvailable} className="min-w-0 px-3 max-md:flex-1 md:px-6">
+        See available colours
+      </Button>
+    </div>
   );
 }
 

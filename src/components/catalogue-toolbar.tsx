@@ -28,7 +28,7 @@ const ON = FILTER_ON;
 
 /**
  * The catalogue's "ledger line": one quiet row under the category chips, shared by `/catalogue` and `/dealer/catalogue`.
- * Brand (phones only; from 768px the page's brand rail does it), order, colour, In stock and the search being shown. Every choice is
+ * Brand (phones only; from 768px the page's brand rail does it), order, colour, Available to order and the search being shown. Every choice is
  * a link or a push to the same address with one filter changed ("Show more" starts again: `resetKey` is dropped), so Back and shared
  * links keep working. What may be chosen comes from the server: `sorts` never holds a price order for a screen without prices.
  * Never carries a price.
@@ -83,6 +83,7 @@ export function CatalogueToolbar({
   const chosenColour = colour ? (colours.find((c) => c.name.toLowerCase() === colour.toLowerCase()) ?? { name: colour, hex: null, products: 0 }) : null;
   const brand = brands && brands.length > 1 ? (brands.find((b) => b.value === brandValue) ?? brands[0]) : null;
 
+  // Leaves out only what cannot be ordered: ready, limited and made-to-order products all stay, so it never says "In stock".
   // Near the front: the filter people reach for must not sit past the edge of a phone.
   const stockPill = (
     <button
@@ -92,7 +93,7 @@ export function CatalogueToolbar({
       className={cn(PILL, inStock ? ON : QUIET)}
     >
       {inStock ? <Check aria-hidden className="size-3.5" /> : null}
-      In stock
+      Available to order
     </button>
   );
 

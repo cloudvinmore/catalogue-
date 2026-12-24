@@ -1,6 +1,7 @@
 // Shared (client + server) order types and labels. No server imports here. Digital Marketing never receives any of this.
 import type { DiscountType, GstType, OrderTotals } from '@/lib/money';
 import type { Segment } from '@/lib/customer-shared';
+import { istDay } from '@/lib/ist-date';
 
 export const ORDER_STATUSES = ['DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED', 'PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID', 'CANCELLED'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -33,6 +34,16 @@ export const effectiveQty = (requested: number, verified: number | null, status:
 
 /** How long a quotation's prices hold, counted from the day it was issued. Printed on the PDF. */
 export const QUOTE_VALIDITY_DAYS = 15;
+/** The last day of an issued quotation, as an instant. */
+export const quoteValidUntil = (quotedAt: string): string => new Date(Date.parse(quotedAt) + QUOTE_VALIDITY_DAYS * 86_400_000).toISOString();
+/** How a validity date reads: past it, within three days of it, or neither. Whole days in India. */
+export function validityState(until: string, now = Date.now()): 'expired' | 'soon' | 'ok' {
+  const last = istDay(new Date(until));
+  if (last < istDay(new Date(now))) return 'expired';
+  return last <= istDay(new Date(now + 3 * 86_400_000)) ? 'soon' : 'ok';
+}
+/** A customer can only pay with an account number or a UPI ID; a bank name alone prints nothing on a quotation. */
+export const hasPaymentDetails = (bank: { accountNumber: string; upiId: string }): boolean => Boolean(bank.accountNumber.trim() || bank.upiId.trim());
 
 /** A colour a stuck line can change to. No price: the server reads that when it is chosen. */
 export type LineColour = { id: string; name: string; hex: string | null };
@@ -92,6 +103,8 @@ export type OrderView = {
   createdAt: string;
   updatedAt: string;
   lockedAt: string | null;
+  /** Issued quotations: the last day of their validity. */
+  validUntil?: string | null;
   revisionOfId: string | null;
   revisionOfNumber: string | null;
   customer: OrderCustomer;
@@ -141,6 +154,10 @@ export type OrderPreview = {
   items: OrderLine[];
   totals: OrderTotals;
   gstType: GstType;
+  /** No GST number: nothing says which state they are in, so whoever finalises it chooses. */
+  askDelivery: boolean;
+  /** Nothing to pay into would be printed. Only the fact, never the details: `owner` can fill it in, `ask` tells the owner. */
+  bankMissing: 'owner' | 'ask' | null;
   notes: string | null;
   /** Lines that must be removed first: no longer in the catalogue, or out of stock. */
   blocked: number;

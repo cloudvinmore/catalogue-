@@ -160,7 +160,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
       ) : (
         <EmptyState
           icon={<SearchX />}
-          title={q ? `No products match “${q}”` : colour || inStock ? `No ${colour ? `${colour} ` : ''}products${inStock ? ' in stock' : ''}` : letter ? `No products starting with “${letter}”` : 'No products available'}
+          title={q ? `No products match “${q}”` : colour || inStock ? `No ${colour ? `${colour} ` : ''}products${inStock ? ' available to order' : ''}` : letter ? `No products starting with “${letter}”` : 'No products available'}
           actions={
             letter && !q ? (
               <Link href={href({ letter: '', n: '' })} className={buttonVariants({ variant: 'outline' })}>

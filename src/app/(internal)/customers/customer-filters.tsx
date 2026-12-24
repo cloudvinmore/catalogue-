@@ -74,12 +74,12 @@ export function CustomerFilterButton({ values, keep }: { values: CustomerFilterV
           )}
           <RadioPills
             name="details"
-            legend="Contact details"
+            legend="Profile"
             value={values.details}
             options={[
               { value: '', label: 'Any' },
               { value: 'complete', label: 'Complete' },
-              { value: 'missing', label: 'To complete' },
+              { value: 'missing', label: 'Incomplete' },
             ]}
           />
           <RadioPills

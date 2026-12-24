@@ -5,7 +5,7 @@ import { Monogram } from '@/components/monogram';
 import { SEGMENT_SHORT } from '@/lib/customer-shared';
 import { formatHumanDay, istDay } from '@/lib/ist-date';
 import { formatINR } from '@/lib/money';
-import { isLockedStatus, nextSteps, type OrderListRow } from '@/lib/orders-shared';
+import { isLockedStatus, nextSteps, validityState, type OrderListRow } from '@/lib/orders-shared';
 import { cn } from '@/lib/utils';
 import { OrderCardActions } from './order-card-actions';
 
@@ -36,7 +36,8 @@ export function OrderCard({ row, followup, showMaker }: { row: OrderListRow; /**
   ];
   const today = istDay();
   const until = row.validUntil ? day(row.validUntil) : null;
-  const lapsed = until != null && until < today;
+  const validity = row.validUntil ? validityState(row.validUntil) : null;
+  const lapsed = validity === 'expired';
   const payment = row.status === 'FULLY_PAID' ? 'Paid in full' : row.status === 'ADVANCE_PAID' ? 'Advance paid' : 'Not recorded';
 
   return (
@@ -91,9 +92,9 @@ export function OrderCard({ row, followup, showMaker }: { row: OrderListRow; /**
             <CalendarDays className="size-4 shrink-0" aria-hidden />
             {draft ? 'Next follow-up' : until ? 'Valid until' : pi ? 'Payment' : 'Last updated'}
           </dt>
-          <dd className={cn('mt-0.5 text-sm tabular-nums', draft && !followup ? 'text-muted' : lapsed || (draft && followup && followup < today) ? 'font-medium text-danger' : 'font-medium text-ink')}>
+          <dd className={cn('mt-0.5 text-sm tabular-nums', draft && !followup ? 'text-muted' : lapsed || (draft && followup && followup < today) ? 'font-medium text-danger' : validity === 'soon' ? 'font-medium text-gold-ink' : 'font-medium text-ink')}>
             {draft ? (followup ? formatHumanDay(followup) : 'None planned') : until ? formatHumanDay(until) : pi ? payment : formatHumanDay(day(row.updatedAt))}
-            {lapsed ? <span className="sr-only">, expired</span> : null}
+            {lapsed ? <span className="sr-only">, expired</span> : validity === 'soon' ? <span className="sr-only">, expiring soon</span> : null}
           </dd>
         </div>
       </dl>

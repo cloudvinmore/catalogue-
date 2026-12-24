@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { scheduleFollowup, updateFollowupStatus } from '@/app/(internal)/customers/actions';
 import { RescheduleDialog } from '@/app/(internal)/customers/followups-tab';
 import { showFlash } from '@/components/flash';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { FollowupFields, followupPayload, newFollowupDraft, useFollowupDraft } from '@/components/followup-fields';
@@ -13,9 +14,11 @@ import { runSafeAction } from '@/lib/net-action';
 import { formatDueBadge, todayIstDate, type FollowupRow } from '@/lib/followups-shared';
 import { cn } from '@/lib/utils';
 
+/** Add follow-up, in the same window as Reschedule. Mounted only while open, so it always starts empty. */
 function FollowupScheduler({ customerId, visitId = null, onClose }: { customerId: string; visitId?: string | null; onClose: () => void }) {
+  const formId = useId();
   const router = useRouter();
-  const { draft, setDraft, patch } = useFollowupDraft(newFollowupDraft);
+  const { draft, patch } = useFollowupDraft(newFollowupDraft);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -25,7 +28,6 @@ function FollowupScheduler({ customerId, visitId = null, onClose }: { customerId
     start(async () => {
       const res = await runSafeAction(() => scheduleFollowup({ customerId, visitId, ...followupPayload(draft) }));
       if (!res.ok) return setError(res.error);
-      setDraft(newFollowupDraft());
       showFlash('Follow-up added');
       onClose();
       router.refresh();
@@ -33,18 +35,28 @@ function FollowupScheduler({ customerId, visitId = null, onClose }: { customerId
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 border-t border-line pt-4">
-      <FollowupFields draft={draft} patch={patch} />
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Add follow-up
-        </Button>
-      </div>
-    </form>
+    <FloatingDialog
+      open
+      onClose={onClose}
+      title="Add follow-up"
+      busy={pending}
+      focusSelector={null}
+      footer={
+        <DialogActions>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} disabled={pending}>
+            {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Add follow-up
+          </Button>
+        </DialogActions>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+        <FollowupFields draft={draft} patch={patch} />
+        {error ? <Alert tone="error">{error}</Alert> : null}
+      </form>
+    </FloatingDialog>
   );
 }
 
@@ -83,16 +95,14 @@ export function CustomerFollowupsPanel({
     <section id="followups" className="@container flex flex-col gap-4 rounded-card border border-line bg-surface px-4 py-3.5 sm:px-6 sm:py-5">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="text-lg leading-tight font-semibold text-ink">Follow-ups</h2>
-        {adding ? null : (
-          <Button type="button" variant="outline" aria-expanded={false} onClick={() => setAdding(true)}>
-            <Plus aria-hidden /> Add follow-up
-          </Button>
-        )}
+        <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+          <Plus aria-hidden /> Add follow-up
+        </Button>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      {planned || adding ? null : <p className="-mt-3 text-sm text-muted">None planned.</p>}
+      {planned ? null : <p className="-mt-3 text-sm text-muted">None planned.</p>}
 
       {items.length ? (
         <ul className="divide-y divide-line border-t border-line empty:hidden">

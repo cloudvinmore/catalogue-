@@ -151,6 +151,17 @@ export function QrScanner({
     else if (phase === 'error') stateRef.current?.(errorKind);
   }, [phase, errorKind]);
 
+  // "Retry camera" is answered in the same place: a refusal comes back within a frame, too fast to be seen as a try.
+  const [retrying, setRetrying] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (retryTimer.current && clearTimeout(retryTimer.current)), []);
+  function retry() {
+    setRetrying(true);
+    restart();
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = setTimeout(() => setRetrying(false), 900);
+  }
+
   const restart = useCallback((deviceId: string | null = null) => setRequest((r) => ({ deviceId, n: r.n + 1 })), []);
 
   useEffect(() => {
@@ -464,8 +475,8 @@ export function QrScanner({
           <div className="flex flex-wrap justify-center gap-2">
             {photoButton}
             {errorKind === 'insecure' ? null : (
-              <Button onClick={() => restart()}>
-                <RefreshCw aria-hidden /> Retry camera
+              <Button onClick={retry} disabled={retrying}>
+                {retrying ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />} {retrying ? 'Starting camera…' : 'Retry camera'}
               </Button>
             )}
           </div>

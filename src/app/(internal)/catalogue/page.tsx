@@ -133,7 +133,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
             items={[{ key: '', label: 'All', href: href({ cat: undefined, letter: undefined }) }, ...categories.map((c) => ({ key: c.category, label: c.category, href: href({ cat: c.category, letter: undefined }) }))]}
           />
         ) : null}
-        {/* The ledger line: brand (phones), order, colour, In stock and the search on screen. */}
+        {/* The ledger line: brand (phones), order, colour, Available to order and the search on screen. */}
         <CatalogueToolbar
           basePath="/catalogue"
           query={current}
@@ -212,10 +212,10 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         ) : colour || inStock ? (
           <EmptyState
             icon={<SearchX />}
-            title={colour ? `No ${colour} products${inStock ? ' in stock' : ''}.` : 'No products in stock.'}
+            title={colour ? `No ${colour} products${inStock ? ' available to order' : ''}.` : 'No products available to order.'}
             actions={
               <Link href={href({ colour: undefined, stock: undefined, letter: undefined })} className={buttonVariants()}>
-                Clear colour and stock
+                Clear filters
               </Link>
             }
           >

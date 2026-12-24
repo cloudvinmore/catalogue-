@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/card';
 import { QrScanner } from '@/components/qr-scanner';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { isAutofilledId } from '@/lib/auth/autofill';
+import { EMPTY_PASSWORD, hasPassword } from '@/lib/auth/messages';
 import { runSafeAction } from '@/lib/net-action';
 import { EMPLOYEE_CODE_RE, STAFF_ID_SCAN_RE, normalizeEmployeeCode, parseStaffScan } from '@/lib/auth/employee';
 import { safeNextPath, upperCaseInput } from '@/lib/utils';
@@ -42,7 +43,8 @@ export function LoginForm({ next, portal = 'staff' }: { next: string; portal?: '
   }, {});
   // The server's answer stays under the password until the person types again (it is always the same generic wording).
   const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
-  const passwordError = state.error && typedAfter !== state ? state.error : null;
+  const [empty, setEmpty] = useState(false); // Sign in was tapped with no password
+  const passwordError = empty ? EMPTY_PASSWORD : state.error && typedAfter !== state ? state.error : null;
   const [bio, setBio] = useState(false); // biometrics usable on this device
   const [bioBusy, setBioBusy] = useState(false);
   const [bioError, setBioError] = useState<string | null>(null);
@@ -229,7 +231,9 @@ export function LoginForm({ next, portal = 'staff' }: { next: string; portal?: '
             leftId.current = greeting.employee_code;
             setBack(true);
             setGreeting(null);
-            setCode('');
+            setCode(greeting.employee_code); // kept, so a typing slip is corrected rather than typed again
+            setEmpty(false);
+            setTypedAfter(state);
             setBioError(null);
           }}
           className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
@@ -252,7 +256,17 @@ export function LoginForm({ next, portal = 'staff' }: { next: string; portal?: '
         </div>
       ) : null}
 
-      <form action={formAction} className="flex flex-col gap-4">
+      <form
+        action={formAction}
+        noValidate
+        onSubmit={(e) => {
+          if (hasPassword(e.currentTarget)) return;
+          e.preventDefault();
+          setEmpty(true);
+          passwordRef.current?.focus();
+        }}
+        className="flex flex-col gap-4"
+      >
         <input type="hidden" name="employee_code" value={greeting.employee_code} />
         {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
         <input type="hidden" name="portal" value={portal} />
@@ -269,7 +283,10 @@ export function LoginForm({ next, portal = 'staff' }: { next: string; portal?: '
             autoFocus
             enterKeyHint="go"
             required
-            onChange={() => setTypedAfter(state)}
+            onChange={() => {
+              setEmpty(false);
+              setTypedAfter(state);
+            }}
             aria-invalid={passwordError ? true : undefined}
             aria-describedby={passwordError ? 'password-error' : undefined}
             className="h-12 text-base"

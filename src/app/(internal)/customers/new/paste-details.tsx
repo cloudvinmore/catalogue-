@@ -57,6 +57,7 @@ export function PasteDetails({
             <Button onClick={fill} disabled={!text.trim()}>
               Fill form
             </Button>
+            {/* Not "Cancel": the form below has its own, which leaves the page. */}
             <Button
               variant="ghost"
               onClick={() => {
@@ -65,7 +66,7 @@ export function PasteDetails({
                 setNothing(false);
               }}
             >
-              Cancel
+              Close
             </Button>
           </div>
         </>

@@ -13,6 +13,7 @@ import { OnboardingStatus } from '@/components/dealer/onboarding-status';
 import { RegisterForm } from '@/components/dealer/register-form';
 import { isAutofilledId } from '@/lib/auth/autofill';
 import { DEALER_CODE_RE, normalizeEmployeeCode } from '@/lib/auth/employee';
+import { EMPTY_PASSWORD, hasPassword } from '@/lib/auth/messages';
 import { runSafeAction } from '@/lib/net-action';
 import { upperCaseInput } from '@/lib/utils';
 import type { InviteKind } from '@/lib/dealer/shared';
@@ -45,6 +46,9 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
     return 'ok' in res ? { error: res.error } : res;
   }, {});
 
+  const [empty, setEmpty] = useState(false); // Sign in was tapped with no password
+  const [typedAfter, setTypedAfter] = useState<DealerSignInState | null>(null); // the server's answer goes once they type again
+  const passwordRef = useRef<HTMLInputElement>(null);
   const idRef = useRef<HTMLInputElement>(null);
   const leftId = useRef(''); // the ID behind "Change": a browser refilling it must not bounce the person forward again
 
@@ -53,6 +57,8 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
     setView(next);
     setValue(typed);
     setError(null);
+    setEmpty(false);
+    setTypedAfter(state);
   };
 
   function proceed(typed: string) {
@@ -96,7 +102,17 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
 
     if (view.at === 'password') {
       return (
-        <form action={formAction} className="flex flex-col gap-4">
+        <form
+          action={formAction}
+          noValidate
+          onSubmit={(e) => {
+            if (hasPassword(e.currentTarget)) return;
+            e.preventDefault();
+            setEmpty(true);
+            passwordRef.current?.focus();
+          }}
+          className="flex flex-col gap-4"
+        >
           <input type="hidden" name="code" value={view.code} />
           <DeviceHintField />
           <div className="flex min-h-11 items-center justify-between gap-2 rounded-full border border-line bg-tint/60 pr-1 pl-4">
@@ -107,7 +123,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
               type="button"
               onClick={() => {
                 leftId.current = view.code;
-                go({ at: 'id' });
+                go({ at: 'id' }, view.code); // kept, so a typing slip is corrected rather than typed again
               }}
               className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
               aria-label="Change Partner ID"
@@ -117,8 +133,20 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
           </div>
           {/* Off screen, not hidden: Chrome and Safari match and save the password against this ID. The action reads `code`. */}
           <input type="text" name="username" autoComplete="username" readOnly value={view.code} tabIndex={-1} aria-hidden="true" className="sr-only" />
-          <Field label="Password" error={state.error} hint={view.code.includes('-S') ? 'Forgot your password? Ask your firm’s owner to reset it.' : 'Forgot your password? Ask your INDFURN salesperson.'}>
-            <PasswordInput name="password" autoComplete="current-password" autoFocus enterKeyHint="go" required className="h-12 text-base" />
+          <Field label="Password" error={empty ? EMPTY_PASSWORD : typedAfter !== state ? state.error : undefined} hint={view.code.includes('-S') ? 'Forgot your password? Ask your firm’s owner to reset it.' : 'Forgot your password? Ask your INDFURN salesperson.'}>
+            <PasswordInput
+              ref={passwordRef}
+              name="password"
+              autoComplete="current-password"
+              autoFocus
+              enterKeyHint="go"
+              required
+              onChange={() => {
+                setEmpty(false);
+                setTypedAfter(state);
+              }}
+              className="h-12 text-base"
+            />
           </Field>
           <Button type="submit" size="lg" disabled={signingIn}>
             {signingIn ? <Loader2 className="animate-spin" aria-hidden /> : null} Sign in

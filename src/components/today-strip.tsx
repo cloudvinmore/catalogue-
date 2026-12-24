@@ -31,7 +31,7 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
     show.complaints ? countOpenComplaints() : null,
   ]);
   const cells = [
-    ...(show.followups ? [{ href: '/customers?tab=followups', label: followups === 1 ? 'Follow-up due' : 'Follow-ups due', shortLabel: followups === 1 ? 'Follow-up' : 'Follow-ups', count: followups, lead: true }] : []),
+    ...(show.followups ? [{ href: '/customers?tab=followups', label: followups === 1 ? 'Follow-up due' : 'Follow-ups due', shortLabel: followups === 1 ? 'Follow-up due' : 'Follow-ups due', count: followups, lead: true }] : []),
     ...(show.drafts ? [{ href: '/orders?status=draft&all=1', label: drafts === 1 ? 'Draft quotation' : 'Draft quotations', shortLabel: drafts === 1 ? 'Draft' : 'Drafts', count: drafts, lead: false }] : []),
     ...(show.complaints ? [{ href: '/complaints', label: complaints === 1 ? 'Open complaint' : 'Open complaints', shortLabel: complaints === 1 ? 'Complaint' : 'Complaints', count: complaints, lead: false }] : []),
   ];
@@ -51,7 +51,7 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
             key={c.href}
             href={c.href}
             className={cn(
-              'flex min-h-12 min-w-0 basis-0 items-baseline justify-center gap-1.5 px-2 py-3 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
+              'flex min-h-12 min-w-0 basis-auto items-baseline justify-center gap-1 px-1 py-3 transition-colors sm:basis-0 hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
               c.lead ? 'grow-[1.1]' : 'grow',
             )}
           >

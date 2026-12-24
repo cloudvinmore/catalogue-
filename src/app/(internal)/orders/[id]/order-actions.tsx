@@ -102,7 +102,7 @@ export function GstToggle({ orderId, gstType, editable, gstin, addGstinHref }: {
           ? 'Set from the GST number. Change it if delivery is to another state.'
           : gstType === 'INTER_STATE'
             ? 'No GST number saved. IGST chosen by hand.'
-            : 'No GST number saved, so Kerala is selected.'}
+            : 'No GST number saved. You will be asked to confirm this when you finalise.'}
       </p>
       {!gstin && addGstinHref ? (
         <Link href={addGstinHref} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-ink underline underline-offset-4">

@@ -39,12 +39,15 @@ export function EditCustomer({
   customerId,
   initial,
   takesGstin,
+  typeStays = false,
   executives,
   openOnLoad = false,
 }: {
   customerId: string;
   initial: EditableCustomer;
   takesGstin: boolean;
+  /** A dealer saved without GST: say that adding a number does not change their type. */
+  typeStays?: boolean;
   executives: { id: string; full_name: string }[];
   /** Arrived from an "add the GST number" link (`?edit=1`). */
   openOnLoad?: boolean;
@@ -148,7 +151,7 @@ export function EditCustomer({
             <Input {...input('business_name')} maxLength={150} />
           </Field>
           {takesGstin ? (
-            <Field label="GSTIN" error={fieldErrors.gstin || undefined}>
+            <Field label="GST number" hint={typeStays ? 'Leave empty if they have none. The customer type stays the same.' : undefined} error={fieldErrors.gstin || undefined}>
               <Input {...input('gstin')} maxLength={15} autoCapitalize="characters" spellCheck={false} className="tracking-[0.06em] uppercase tabular-nums" />
             </Field>
           ) : null}

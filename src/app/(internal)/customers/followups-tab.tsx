@@ -114,6 +114,8 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
 
   const shown = bucket ? items.filter((i) => bucketOf(i.dueDate, today) === bucket) : items;
   const [lead, ...rest] = shown;
+  // The rest by when it is due, so an overdue one never sits under a heading that says it can wait.
+  const groups = BUCKETS.map((b) => ({ ...b, rows: rest.filter((i) => bucketOf(i.dueDate, today) === b.key) })).filter((g) => g.rows.length);
 
   function complete(item: FollowupRow) {
     setBusyId(item.id);
@@ -189,13 +191,14 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
         </EmptyState>
       )}
 
-      {rest.length ? (
-        <section aria-labelledby="more-followups" className="flex flex-col gap-3">
-          <h2 id="more-followups" className="text-lg font-semibold text-ink">
-            Later follow-ups
+      {groups.map((g) => (
+        <section key={g.key} aria-labelledby={`followups-${g.key}`} className="flex flex-col gap-3">
+          <h2 id={`followups-${g.key}`} className="flex items-center gap-2 text-lg font-semibold text-ink">
+            <span className={cn('size-2 rounded-full', g.dot)} aria-hidden />
+            {g.label}
           </h2>
           <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-            {rest.map((item) => {
+            {g.rows.map((item) => {
               const open = openId === item.id;
               const plan = readFollowupNote(item.note);
               return (
@@ -208,7 +211,6 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
                       </span>
                       {plan.note && !open ? <span className="mt-0.5 line-clamp-1 text-sm break-words text-ink-2">{plan.note}</span> : null}
                     </span>
-                    {bucketOf(item.dueDate, today) === 'upcoming' ? null : <StatusPill bucket={bucketOf(item.dueDate, today)} />}
                     <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
                   </button>
                   <Expand open={open}>
@@ -226,7 +228,7 @@ export function FollowupsTab({ items: initial, counts, recent, viewerId }: { ite
             })}
           </ul>
         </section>
-      ) : null}
+      ))}
 
       <RecentlyContacted recent={recent} />
 

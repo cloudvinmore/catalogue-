@@ -46,13 +46,13 @@ export function SlideshowSetupButton({ className }: { className?: string }) {
 }
 
 /** The button that opens the showroom choices. Only for people who may show the screen to a customer (`showroom`). */
-export function PresentButton({ className, compact = false, ...props }: Props & { className?: string; /** The icon alone on a phone. */ compact?: boolean }) {
+export function PresentButton({ className, compact = false, ...props }: Props & { className?: string; /** A phone shows the word without its icon, to fit beside the price switch. */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn('hit-44', compact && 'h-11 max-md:w-11 max-md:px-0', className)} title="Present">
-        <Presentation className="size-4" aria-hidden /> <span className={cn(compact && 'max-md:sr-only')}>Present</span>
+      <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn('hit-44', compact && 'h-11 max-md:px-3.5', className)} title="Present">
+        <Presentation className={cn('size-4', compact && 'max-md:hidden')} aria-hidden /> Present
       </Button>
       <PresentDialog
         open={open}

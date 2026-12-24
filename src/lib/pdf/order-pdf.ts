@@ -2,7 +2,7 @@ import 'server-only';
 import { jsPDF } from 'jspdf';
 import { cartonLabel } from '@/lib/carton';
 import { amountInWordsINR, formatRsPlain, orderTotals } from '@/lib/money';
-import { QUOTE_VALIDITY_DAYS, type OrderLine, type OrderView } from '@/lib/orders-shared';
+import { hasPaymentDetails, QUOTE_VALIDITY_DAYS, type OrderLine, type OrderView } from '@/lib/orders-shared';
 import type { OrderSettings, QuoteExtras } from '@/lib/orders';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 
@@ -255,17 +255,19 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
     block('GST', t.gstInclusive ? 'Rates are MRP, inclusive of GST.' : `Rates exclude GST. GST${rates} is added to the taxable value.`);
   }
   if (order.notes) block('NOTES', order.notes);
+  const b = settings.bank;
+  const bank = [
+    b.accountName && `Account name: ${b.accountName}`,
+    b.bankName && `Bank: ${b.bankName}${b.branch ? `, ${b.branch}` : ''}`,
+    b.accountNumber && `Account number: ${b.accountNumber}`,
+    b.ifsc && `IFSC: ${b.ifsc}`,
+    b.upiId && `UPI ID: ${b.upiId}`,
+  ].filter(Boolean) as string[];
   if (!isPI) {
+    // Until Settings holds an account number or a UPI ID, a quotation says nothing about payment.
+    if (hasPaymentDetails(b)) block('BANK DETAILS', bank.join('\n'));
     block('DISCLAIMER', settings.disclaimer);
   } else {
-    const b = settings.bank;
-    const bank = [
-      b.accountName && `Account name: ${b.accountName}`,
-      b.bankName && `Bank: ${b.bankName}${b.branch ? `, ${b.branch}` : ''}`,
-      b.accountNumber && `Account number: ${b.accountNumber}`,
-      b.ifsc && `IFSC: ${b.ifsc}`,
-      b.upiId && `UPI ID: ${b.upiId}`,
-    ].filter(Boolean) as string[];
     block('BANK DETAILS', bank.length ? bank.join('\n') : 'Bank details will be provided by your INDFURN salesperson.');
     block('TERMS', settings.piTerms);
   }

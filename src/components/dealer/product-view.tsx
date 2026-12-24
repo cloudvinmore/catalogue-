@@ -117,6 +117,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       <ProductSpecsSection
         order={extras}
         audience="dealer"
+        unavailableColours={soldOut ? [] : product.variants.filter((v) => oosSet.has(v.id.toLowerCase())).map((v) => v.color_name)}
         contact={
           phone ? (
             <>

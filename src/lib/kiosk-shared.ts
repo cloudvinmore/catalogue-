@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { BrandView } from '@/lib/catalogue-shared';
+import { GENERIC_COLOUR_RE } from '@/lib/color-presets';
 import type { Brand } from '@/lib/types';
 
 // Showroom slideshow (/kiosk) & idle showcase. Client-safe.
@@ -30,10 +31,6 @@ export const SLIDESHOW_COOKIE_MAX_AGE_S = 12 * 60 * 60;
 /** Raised from 48 to 200 after applying active filters before capping. */
 export const SLIDESHOW_MAX_SLIDES = 200;
 export const SLIDESHOW_RECENT_DAYS = 30;
-
-/** Stored colour names that say nothing useful ("Standard", "NA", "Default", etc.). Never offered in the Colour filter. */
-export const GENERIC_COLOUR_RE =
-  /^(default|standard|std|na|n\/a|none|null|undefined|nil|colou?r|colou?rs|as shown|as per image|as in image|multi|multicolou?r|-+|\.+)$/i;
 
 /** Internal / price / admin tag patterns that must never surface as public slideshow filters. */
 const INTERNAL_TAG_RE =

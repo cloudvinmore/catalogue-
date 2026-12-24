@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CameraOff, ImageOff, Keyboard, SearchX } from 'lucide-react';
+import { ImageOff, Keyboard, Search, SearchX } from 'lucide-react';
 import { QrScanner, type ErrorKind } from '@/components/qr-scanner';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { Button } from '@/components/ui/button';
@@ -133,7 +133,7 @@ export function ScanView({
         {cameraDown ? (
           <div className="flex items-start gap-3">
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tint text-muted">
-              <CameraOff className="size-5" />
+              <Search className="size-5" />
             </span>
             <div>
               <h2 id="scan-manual-h" className="text-[15px] font-semibold text-ink">

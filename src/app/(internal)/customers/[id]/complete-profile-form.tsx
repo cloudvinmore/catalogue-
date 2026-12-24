@@ -134,12 +134,12 @@ export function CompleteProfileForm({
   }
 
   return (
-    <section aria-label="Details to add" className="rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:p-5">
+    <section aria-label="Incomplete profile" className="rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
           <div>
-            <p className="font-semibold text-gold-ink">{segment === 'B2B_REGISTERED' ? 'GST number missing' : 'Details to add'}</p>
+            <p className="font-semibold text-gold-ink">{segment === 'B2B_REGISTERED' ? 'GST number missing' : 'Incomplete profile'}</p>
             <p className="text-sm text-ink-2">{isB2B(segment) ? 'Firm name, GST and address print on quotations.' : 'Their address prints on quotations.'}</p>
           </div>
         </div>
