@@ -1,15 +1,15 @@
 import 'server-only';
 import { signDealerFiles, signDealerImages } from '@/lib/dealer/media';
 import { assertPriceFree } from '@/lib/price-guard';
-import type { EditExtras, LibraryShade, MtoShade, ProductExtras, StoredFile } from '@/lib/product-extras-shared';
+import type { EditExtras, LibraryShade, ModelPlacement, MtoShade, ProductExtras, ProductModel, StoredFile } from '@/lib/product-extras-shared';
 import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 
 /*
- * Reads for migration 057. Code may reach production before the SQL does, so a missing view or function means "no extras",
+ * Reads for migrations 057 and 064. Code may reach production before the SQL does, so a missing view or function means "no extras",
  * never an error page. Staff links are signed with the person's own session; dealer links by the service role, only for
- * paths the `dealer_product_extras` view returned to this request.
+ * paths the `dealer_product_extras` / `dealer_product_models` views returned to this request.
  */
 
 const MISSING = new Set(['PGRST202', 'PGRST205', '42P01', '42883']);
@@ -19,6 +19,7 @@ const report = (where: string, error: { code?: string; message: string }) => {
 
 type ShadeRow = { id: string; name: string; hex: string | null; swatch_path: string | null };
 type ViewRow = { moq_qty: number | null; pack_qty: number | null; video_path: string | null; manual_path: string | null; shades: ShadeRow[] | null };
+type ModelRow = { model_glb_path: string; model_usdz_path: string | null; model_ar_placement: ModelPlacement };
 type Signer = (paths: string[]) => Promise<Record<string, string>>;
 
 const COLS = 'moq_qty, pack_qty, video_path, manual_path, shades';
@@ -35,17 +36,33 @@ async function safely(sign: Signer, paths: (string | null)[]): Promise<Record<st
   }
 }
 
-async function fromView(view: 'product_extras_public' | 'dealer_product_extras', productId: string, files: Signer, images: Signer): Promise<ProductExtras | null> {
+const VIEWS = {
+  staff: { extras: 'product_extras_public', models: 'product_models_public' },
+  dealer: { extras: 'dealer_product_extras', models: 'dealer_product_models' },
+} as const;
+
+async function fromView(door: keyof typeof VIEWS, productId: string, files: Signer, images: Signer): Promise<ProductExtras | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from(view).select(COLS).eq('product_id', productId).maybeSingle();
-  if (error) report(view, error);
+  const view = VIEWS[door];
+  // Two reads side by side: the 064 view is separate, so a database without it still shows everything of 057.
+  const [{ data, error }, found] = await Promise.all([
+    supabase.from(view.extras).select(COLS).eq('product_id', productId).maybeSingle(),
+    supabase.from(view.models).select('model_glb_path, model_usdz_path, model_ar_placement').eq('product_id', productId).maybeSingle(),
+  ]);
+  if (error) report(view.extras, error);
+  if (found.error) report(view.models, found.error);
   if (!data) return null;
   const row = data as unknown as ViewRow;
+  const modelRow = found.data as unknown as ModelRow | null;
   const shades = row.shades ?? [];
   const [fileUrls, photoUrls] = await Promise.all([
-    safely(files, [row.video_path, row.manual_path]),
+    safely(files, [row.video_path, row.manual_path, modelRow?.model_glb_path ?? null, modelRow?.model_usdz_path ?? null]),
     safely(images, shades.map((s) => s.swatch_path)),
   ]);
+  const glbUrl = modelRow && fileUrls[modelRow.model_glb_path];
+  const model: ProductModel | null = glbUrl
+    ? { src: glbUrl, iosSrc: (modelRow.model_usdz_path && fileUrls[modelRow.model_usdz_path]) || null, placement: modelRow.model_ar_placement }
+    : null;
   return assertPriceFree(
     {
       moqQty: row.moq_qty,
@@ -53,6 +70,7 @@ async function fromView(view: 'product_extras_public' | 'dealer_product_extras',
       shades: shades.map((s): MtoShade => ({ id: s.id, name: s.name, hex: s.hex, photo: (s.swatch_path && photoUrls[s.swatch_path]) || null })),
       video: (row.video_path && fileUrls[row.video_path]) || null,
       guide: (row.manual_path && fileUrls[row.manual_path]) || null,
+      model,
     },
     'product extras',
   );
@@ -60,13 +78,13 @@ async function fromView(view: 'product_extras_public' | 'dealer_product_extras',
 
 export const loadStaffExtras = (productId: string) =>
   fromView(
-    'product_extras_public',
+    'staff',
     productId,
     (paths) => signMediaPaths('product-files', paths),
     (paths) => signMediaPaths(PRODUCT_IMAGES_BUCKET, paths),
   );
 
-export const loadDealerExtras = (productId: string) => fromView('dealer_product_extras', productId, signDealerFiles, signDealerImages);
+export const loadDealerExtras = (productId: string) => fromView('dealer', productId, signDealerFiles, signDealerImages);
 
 /** The shade library with signed swatch photos, for manage_products. Null when migration 057 is not there yet. */
 export async function loadShadeLibrary(): Promise<LibraryShade[] | null> {
@@ -91,7 +109,18 @@ export async function loadShadeLibrary(): Promise<LibraryShade[] | null> {
 
 const NO_PRODUCT = '00000000-0000-0000-0000-000000000000';
 
-type EditRow = { moq_qty?: number | null; pack_qty?: number | null; made_to_order?: boolean; shade_ids?: string[]; video_path: string | null; manual_path: string | null };
+type EditRow = {
+  moq_qty?: number | null;
+  pack_qty?: number | null;
+  made_to_order?: boolean;
+  shade_ids?: string[];
+  video_path: string | null;
+  manual_path: string | null;
+  /** Absent until 064 has run. */
+  model_glb_path?: string | null;
+  model_usdz_path?: string | null;
+  model_ar_placement?: ModelPlacement;
+};
 
 /**
  * What the add / edit screens start from; `productId` null = a new product. Null when the database cannot answer, and a
@@ -106,7 +135,7 @@ export async function loadEditExtras(productId: string | null, full: boolean): P
   }
   const row = data as EditRow;
   const [urls, library] = await Promise.all([
-    safely((p) => signMediaPaths('product-files', p), [row.video_path, row.manual_path]),
+    safely((p) => signMediaPaths('product-files', p), [row.video_path, row.manual_path, row.model_glb_path ?? null, row.model_usdz_path ?? null]),
     full ? loadShadeLibrary() : Promise.resolve([]),
   ]);
   const file = (path: string | null): StoredFile | null => (path ? { path, url: urls[path] ?? null } : null);
@@ -118,6 +147,10 @@ export async function loadEditExtras(productId: string | null, full: boolean): P
     shadeIds: row.shade_ids ?? [],
     video: file(row.video_path),
     guide: file(row.manual_path),
+    model:
+      row.model_glb_path === undefined
+        ? null
+        : { glb: file(row.model_glb_path), usdz: file(row.model_usdz_path ?? null), placement: row.model_ar_placement ?? 'floor' },
     library: library ?? [],
   };
 }

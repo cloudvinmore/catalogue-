@@ -2,20 +2,24 @@
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, useTransition } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { FileText, Film, Upload, X } from 'lucide-react';
+import { Box, ChevronDown, FileText, Film, Upload, X } from 'lucide-react';
 import Link from '@/components/app-link';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { ModelPreview } from '@/components/model-preview';
 import { Button } from '@/components/ui/button';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { Field, Input } from '@/components/ui/form';
+import { RadioPills } from '@/components/ui/radio-pills';
 import { Switch } from '@/components/ui/switch';
 import { runSafeAction } from '@/lib/net-action';
-import { UploadError, prepareProductFile, uploadProductFile, type ProductFileFolder } from '@/lib/product-file-upload';
+import { FILE_FOLDER, UploadError, prepareProductFile, uploadProductFile, type ProductFileKind } from '@/lib/product-file-upload';
 import {
   MAX_SHADES_PER_PRODUCT,
   fileNameOf,
   fileSlug,
   type EditExtras,
   type LibraryShade,
+  type ModelPlacement,
   type StoredFile,
 } from '@/lib/product-extras-shared';
 import type { ActionResult } from '@/lib/utils';
@@ -24,7 +28,7 @@ import { discardProductFiles, saveProductExtras } from './extras-actions';
 import { refreshShades } from './shades/actions';
 
 /*
- * Migration 057 on the add / edit screens. It keeps its own state (not part of the product form's schema) and the form calls
+ * Migrations 057 and 064 on the add / edit screens. It keeps its own state (not part of the product form's schema) and the form calls
  * `save(productId)` once the product itself is stored. Nothing here is a price.
  */
 
@@ -37,7 +41,17 @@ export type ExtrasHandle = {
   discard: () => Promise<void>;
 };
 
-type Values = { moq: string; pack: string; madeToOrder: boolean; shadeIds: string[]; video: StoredFile | null; guide: StoredFile | null };
+type Values = {
+  moq: string;
+  pack: string;
+  madeToOrder: boolean;
+  shadeIds: string[];
+  video: StoredFile | null;
+  guide: StoredFile | null;
+  glb: StoredFile | null;
+  usdz: StoredFile | null;
+  placement: ModelPlacement;
+};
 
 const WHOLE = /^\d{1,6}$/;
 const toQty = (s: string) => (s.trim() === '' ? null : Number(s.trim()));
@@ -50,7 +64,7 @@ export function ProductExtrasSection({
   ref,
 }: {
   initial: EditExtras;
-  /** Video and guide only (media people and the price-free editor). */
+  /** Video, guide and 3D model only (media people and the price-free editor). */
   filesOnly?: boolean;
   ref: React.Ref<ExtrasHandle>;
 }) {
@@ -62,6 +76,9 @@ export function ProductExtrasSection({
     shadeIds: initial.shadeIds,
     video: initial.video,
     guide: initial.guide,
+    glb: initial.model?.glb ?? null,
+    usdz: initial.model?.usdz ?? null,
+    placement: initial.model?.placement ?? 'floor',
   };
   const [values, setValues] = useState(start);
   const [saved, setSaved] = useState(start);
@@ -81,8 +98,12 @@ export function ProductExtrasSection({
       }
       if (values.video?.path !== was.video?.path) patch.videoPath = values.video?.path ?? null;
       if (values.guide?.path !== was.guide?.path) patch.guidePath = values.guide?.path ?? null;
+      if (values.glb?.path !== was.glb?.path) patch.modelGlbPath = values.glb?.path ?? null;
+      if (values.usdz?.path !== was.usdz?.path) patch.modelUsdzPath = values.usdz?.path ?? null;
+      if (values.placement !== was.placement) patch.modelPlacement = values.placement;
       if (!Object.keys(patch).length) {
-        if (uploaded.current.length) await discardProductFiles(uploaded.current.filter((p) => p !== values.video?.path && p !== values.guide?.path));
+        const kept = [values.video, values.guide, values.glb, values.usdz].map((f) => f?.path);
+        if (uploaded.current.length) await discardProductFiles(uploaded.current.filter((p) => !kept.includes(p)));
         uploaded.current = [];
         return { ok: true };
       }
@@ -99,7 +120,7 @@ export function ProductExtrasSection({
   }));
 
   return (
-    <EntrySection title={full ? 'Order details and media' : 'Video and assembly guide'}>
+    <EntrySection title={full ? 'Order details and media' : 'Video, assembly guide and 3D model'}>
       {full ? (
         <>
           <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -126,7 +147,7 @@ export function ProductExtrasSection({
           add="Add video"
           icon={<Film aria-hidden />}
           accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-          folder="videos"
+          kind="video"
           value={values.video}
           unsaved={values.video?.path !== saved.video?.path}
           onChange={(video) => set({ video })}
@@ -138,14 +159,84 @@ export function ProductExtrasSection({
           add="Add PDF"
           icon={<FileText aria-hidden />}
           accept="application/pdf,.pdf"
-          folder="manuals"
+          kind="guide"
           value={values.guide}
           unsaved={values.guide?.path !== saved.guide?.path}
           onChange={(guide) => set({ guide })}
           onUploaded={(path) => uploaded.current.push(path)}
         />
       </div>
+      {initial.model ? <ModelFields values={values} saved={saved} set={set} onUploaded={(path) => uploaded.current.push(path)} /> : null}
     </EntrySection>
+  );
+}
+
+/** The 3D model, where it stands in a room, and the optional file for iPhone. The same for everyone who may add product files. */
+function ModelFields({ values, saved, set, onUploaded }: { values: Values; saved: Values; set: (patch: Partial<Values>) => void; onUploaded: (path: string) => void }) {
+  const [more, setMore] = useState(Boolean(values.usdz));
+  const moreId = useId();
+  useLeaveWarning(values.placement !== saved.placement);
+
+  return (
+    <div className="flex flex-col gap-4 border-t border-line pt-5">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <FileField
+          label="3D model"
+          help={'GLB, up to 25\u00a0MB. People can turn it on the product page and place it in their room at its real size.'}
+          add="Add 3D model"
+          icon={<Box aria-hidden />}
+          accept=".glb,model/gltf-binary"
+          kind="glb"
+          placement={values.placement}
+          value={values.glb}
+          unsaved={values.glb?.path !== saved.glb?.path}
+          // The iPhone file belongs to the model it was made from: a new model, or none, leaves it behind.
+          onChange={(glb) => set({ glb, usdz: null })}
+          onUploaded={onUploaded}
+          confirmRemove={{ title: 'Remove 3D model?', text: 'View in 3D and View in your room disappear from the product page once you save.' }}
+        />
+        {values.glb ? (
+          <div className="flex min-w-0 flex-col gap-4">
+            <RadioPills
+              name="model-placement"
+              legend="Where it goes in a room"
+              value={values.placement}
+              options={[
+                { value: 'floor', label: 'Floor' },
+                { value: 'wall', label: 'Wall' },
+              ]}
+              onChange={(placement) => set({ placement: placement as ModelPlacement })}
+            />
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                aria-expanded={more}
+                aria-controls={moreId}
+                onClick={() => setMore((v) => !v)}
+                className="flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-ink-2 transition-colors hover:text-ink"
+              >
+                iPhone file (optional)
+                <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${more ? 'rotate-180' : ''}`} aria-hidden />
+              </button>
+              <div id={moreId} hidden={!more}>
+                <FileField
+                  label="iPhone and iPad file"
+                  help="iPhone and iPad already work from the .glb file. Add a .usdz file only if you want the room view to open faster there."
+                  add="Add .usdz"
+                  icon={<Box aria-hidden />}
+                  accept=".usdz,model/vnd.usdz+zip"
+                  kind="usdz"
+                  value={values.usdz}
+                  unsaved={values.usdz?.path !== saved.usdz?.path}
+                  onChange={(usdz) => set({ usdz })}
+                  onUploaded={onUploaded}
+                />
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -257,34 +348,46 @@ function FileField({
   add,
   icon,
   accept,
-  folder,
+  kind,
+  placement = 'floor',
   value,
   unsaved,
   onChange,
   onUploaded,
+  confirmRemove,
 }: {
   label: string;
   help: string;
   add: string;
   icon: React.ReactNode;
   accept: string;
-  folder: ProductFileFolder;
+  kind: ProductFileKind;
+  /** 3D model only: how the preview sets it down. */
+  placement?: ModelPlacement;
   value: StoredFile | null;
   /** Differs from what the product holds: it is lost if the form is not saved. */
   unsaved: boolean;
   onChange: (file: StoredFile | null) => void;
   onUploaded: (path: string) => void;
+  /** Ask before removing, in these words. */
+  confirmRemove?: { title: string; text: string };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   /** null = idle; 'checking' = testing the file before it is sent; a number = percentage sent. */
   const [progress, setProgress] = useState<'checking' | number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** The clip just uploaded, played from this device: it has no signed link yet. */
+  /** Uploaded, but heavier than it should be. */
+  const [hint, setHint] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  /** The clip or model just uploaded, shown from this device: it has no signed link yet. */
   const [local, setLocal] = useState<{ path: string; url: string } | null>(null);
   const busy = progress !== null;
-  const preview = folder === 'videos' && value ? (value.url ?? (local?.path === value.path ? local.url : null)) : null;
+  const shown = value ? (value.url ?? (local?.path === value.path ? local.url : null)) : null;
+  const preview = kind === 'video' ? shown : null;
 
+  // "product video" inside a sentence, but "3D model" and "iPhone" keep their capitals.
+  const spoken = kind === 'video' || kind === 'guide' ? label.toLowerCase() : label;
   const note = busy || !unsaved ? null : value ? 'Uploaded. Save the product to keep it.' : 'Removed. Save the product to keep this change.';
 
   useLeaveWarning(busy || unsaved);
@@ -298,24 +401,33 @@ function FileField({
     const controller = new AbortController();
     request.current = controller;
     setError(null);
+    setHint(null);
     setProgress('checking');
     try {
-      const prepared = await prepareProductFile(file, folder);
+      const prepared = await prepareProductFile(file, kind);
       if (controller.signal.aborted) return;
       if (prepared.error !== undefined) return setError(prepared.error);
-      const path = `${folder}/${crypto.randomUUID()}/${fileSlug(file.name)}.${prepared.ext}`;
+      const path = `${FILE_FOLDER[kind]}/${crypto.randomUUID()}/${fileSlug(file.name)}.${prepared.ext}`;
       setProgress(0);
       await uploadProductFile(path, prepared.blob, setProgress, controller.signal);
       onUploaded(path);
-      if (folder === 'videos') setLocal({ path, url: URL.createObjectURL(prepared.blob) });
+      if (kind === 'video' || kind === 'glb') setLocal({ path, url: URL.createObjectURL(prepared.blob) });
+      setHint(prepared.hint ?? null);
       onChange({ path, url: null });
     } catch (err) {
       if (controller.signal.aborted) return;
-      console.error('[product-video] upload failed', err instanceof UploadError ? err.detail : err);
+      console.error(`[product-${kind}] upload failed`, err instanceof UploadError ? err.detail : err);
       setError(err instanceof UploadError ? err.message : 'Unable to upload the file. Please try again.');
     } finally {
       setProgress(null);
     }
+  }
+
+  function remove() {
+    setAsking(false);
+    setError(null);
+    setHint(null);
+    onChange(null);
   }
 
   return (
@@ -333,6 +445,7 @@ function FileField({
           className="aspect-video w-full rounded-field border border-line bg-scrim object-contain"
         />
       ) : null}
+      {kind === 'glb' && shown ? <ModelPreview key={shown} src={shown} placement={placement} name={label} waitForTap={!shown.startsWith('blob:')} /> : null}
       {value ? (
         <div className="flex min-h-11 items-center gap-2 rounded-field border border-line px-3">
           <span className="shrink-0 text-muted [&>svg]:size-4">{icon}</span>
@@ -347,12 +460,9 @@ function FileField({
           )}
           <button
             type="button"
-            aria-label={`Remove ${label.toLowerCase()}`}
+            aria-label={`Remove ${spoken}`}
             disabled={busy}
-            onClick={() => {
-              setError(null);
-              onChange(null);
-            }}
+            onClick={() => (confirmRemove ? setAsking(true) : remove())}
             className="press-sm -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-danger disabled:opacity-40"
           >
             <X className="size-4" aria-hidden />
@@ -363,7 +473,8 @@ function FileField({
       <p role="status" className={note ? 'text-sm font-medium' : 'sr-only'}>
         {note}
       </p>
-      <Button variant="outline" className="self-start" aria-label={value && !busy ? `Replace ${label.toLowerCase()}` : undefined} disabled={busy} onClick={() => input.current?.click()}>
+      {hint && value && !busy ? <p className="text-sm text-pretty text-gold-ink">{hint}</p> : null}
+      <Button variant="outline" className="self-start" aria-label={value && !busy ? `Replace ${spoken}` : undefined} disabled={busy} onClick={() => input.current?.click()}>
         <Upload aria-hidden /> {progress === 'checking' ? 'Checking…' : busy ? 'Uploading…' : value ? 'Replace' : add}
       </Button>
       {typeof progress === 'number' ? (
@@ -401,6 +512,11 @@ function FileField({
       ) : (
         <p className="text-xs text-muted">{help}</p>
       )}
+      {confirmRemove ? (
+        <ConfirmDialog open={asking} onClose={() => setAsking(false)} onConfirm={remove} title={confirmRemove.title} confirmLabel="Remove">
+          <p>{confirmRemove.text}</p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }

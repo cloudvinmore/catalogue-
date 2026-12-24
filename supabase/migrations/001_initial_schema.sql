@@ -15814,3 +15814,16 @@ begin
   );
 end $$;
 -- <<< 063:schema
+
+-- >>> 064:schema
+alter table public.product_extras add column if not exists model_glb_path text;
+alter table public.product_extras add column if not exists model_usdz_path text;
+alter table public.product_extras add column if not exists model_ar_placement text not null default 'floor'
+  check (model_ar_placement in ('floor', 'wall'));
+
+-- Many browsers do not know .glb and .usdz and call them application/octet-stream (or nothing at all).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('product-files', 'product-files', false, 26214400,
+   array['video/mp4','video/webm','application/pdf','model/gltf-binary','model/vnd.usdz+zip','application/octet-stream'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+-- <<< 064:schema

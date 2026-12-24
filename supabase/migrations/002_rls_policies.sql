@@ -4463,3 +4463,227 @@ grant execute on function public.admin_list_dealers() to authenticated;
 revoke all on function public.sales_list_my_pending_dealers() from public, anon;
 grant execute on function public.sales_list_my_pending_dealers() to authenticated;
 -- <<< 063:access
+
+-- >>> 064:access
+-- ---------------------------------------------------------------------
+-- Read views. Owner-rights (security_invoker = false): the joined view is the whole access check, as in 057.
+-- ---------------------------------------------------------------------
+create or replace view public.product_models_public with (security_invoker = false, security_barrier = true) as
+  select e.product_id, e.model_glb_path, e.model_usdz_path, e.model_ar_placement
+    from public.product_extras e
+    join public.products_public p on p.id = e.product_id
+   where e.model_glb_path is not null;
+
+create or replace view public.dealer_product_models with (security_invoker = false, security_barrier = true) as
+  select e.product_id, e.model_glb_path, e.model_usdz_path, e.model_ar_placement
+    from public.product_extras e
+    join public.dealer_products p on p.id = e.product_id
+   where e.model_glb_path is not null;
+
+revoke all on public.product_models_public, public.dealer_product_models from public, anon, authenticated;
+grant select on public.product_models_public, public.dealer_product_models to authenticated;
+
+-- ---------------------------------------------------------------------
+-- The 057 functions with the three model fields added. Media rights alone may read and change the model, as they may the
+-- video and the guide; MOQ, carton size and made-to-order colours still need manage_products.
+-- ---------------------------------------------------------------------
+create or replace function public.get_product_extras(p_product_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_full boolean;
+  v_row  public.product_extras%rowtype;
+begin
+  if not coalesce(app.can_manage_media(), false) then
+    raise exception 'You do not have access to product files.' using errcode = '42501';
+  end if;
+  v_full := coalesce(app.has_permission('manage_products'), false);
+  select * into v_row from public.product_extras e where e.product_id = p_product_id;
+  if not v_full then
+    return jsonb_build_object(
+      'video_path', v_row.video_path,
+      'manual_path', v_row.manual_path,
+      'model_glb_path', v_row.model_glb_path,
+      'model_usdz_path', v_row.model_usdz_path,
+      'model_ar_placement', coalesce(v_row.model_ar_placement, 'floor'));
+  end if;
+  return jsonb_build_object(
+    'moq_qty', v_row.moq_qty,
+    'pack_qty', v_row.pack_qty,
+    'made_to_order', coalesce(v_row.made_to_order, false),
+    'video_path', v_row.video_path,
+    'manual_path', v_row.manual_path,
+    'model_glb_path', v_row.model_glb_path,
+    'model_usdz_path', v_row.model_usdz_path,
+    'model_ar_placement', coalesce(v_row.model_ar_placement, 'floor'),
+    'shade_ids', coalesce((select jsonb_agg(ps.shade_id order by ps.position, ps.shade_id)
+                             from public.product_mto_shades ps where ps.product_id = p_product_id), '[]'::jsonb));
+end $$;
+
+create or replace function public.save_product_extras(p_product_id uuid, p_payload jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_full   boolean;
+  v_row    public.product_extras%rowtype;
+  v_key    text;
+  v_num    numeric;
+  v_ids    uuid[];
+  v_uuid   constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+  v_folder constant text := '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[a-z0-9][a-z0-9-]{0,59}';
+begin
+  if not coalesce(app.can_manage_media(), false) then
+    raise exception 'You do not have access to product files.' using errcode = '42501';
+  end if;
+  v_full := coalesce(app.has_permission('manage_products'), false);
+  if p_payload is null or jsonb_typeof(p_payload) <> 'object' then
+    raise exception 'Nothing to save.' using errcode = '22023';
+  end if;
+  perform 1 from public.products p where p.id = p_product_id for update;
+  if not found then
+    raise exception 'Product not found.' using errcode = 'P0002';
+  end if;
+
+  select * into v_row from public.product_extras e where e.product_id = p_product_id;
+  v_row.product_id := p_product_id;
+  v_row.made_to_order := coalesce(v_row.made_to_order, false);
+  v_row.model_ar_placement := coalesce(v_row.model_ar_placement, 'floor');
+
+  if p_payload ? 'video_path' then
+    v_row.video_path := nullif(p_payload ->> 'video_path', '');
+    if v_row.video_path is not null and v_row.video_path !~ ('^videos/' || v_folder || '\.(mp4|webm)$') then
+      raise exception 'That video file path is not valid.' using errcode = '22023';
+    end if;
+  end if;
+  if p_payload ? 'manual_path' then
+    v_row.manual_path := nullif(p_payload ->> 'manual_path', '');
+    if v_row.manual_path is not null and v_row.manual_path !~ ('^manuals/' || v_folder || '\.pdf$') then
+      raise exception 'That assembly guide path is not valid.' using errcode = '22023';
+    end if;
+  end if;
+  if p_payload ? 'model_glb_path' then
+    v_row.model_glb_path := nullif(p_payload ->> 'model_glb_path', '');
+    if v_row.model_glb_path is not null and v_row.model_glb_path !~ ('^3d/' || v_folder || '\.glb$') then
+      raise exception 'That 3D model path is not valid.' using errcode = '22023';
+    end if;
+  end if;
+  if p_payload ? 'model_usdz_path' then
+    v_row.model_usdz_path := nullif(p_payload ->> 'model_usdz_path', '');
+    if v_row.model_usdz_path is not null and v_row.model_usdz_path !~ ('^3d/' || v_folder || '\.usdz$') then
+      raise exception 'That iPhone model path is not valid.' using errcode = '22023';
+    end if;
+  end if;
+  if p_payload ? 'model_ar_placement' then
+    if coalesce(p_payload ->> 'model_ar_placement', '') not in ('floor', 'wall') then
+      raise exception 'Choose Floor or Wall for the room view.' using errcode = '22023';
+    end if;
+    v_row.model_ar_placement := p_payload ->> 'model_ar_placement';
+  end if;
+  -- The iPhone file only ever accompanies the 3D model.
+  if v_row.model_glb_path is null then
+    v_row.model_usdz_path := null;
+  end if;
+
+  if v_full then
+    foreach v_key in array array['moq_qty', 'pack_qty'] loop
+      continue when not p_payload ? v_key;
+      v_num := null;
+      if jsonb_typeof(p_payload -> v_key) <> 'null' then
+        if jsonb_typeof(p_payload -> v_key) <> 'number' then
+          raise exception 'MOQ and pieces per carton must be whole numbers.' using errcode = '22023';
+        end if;
+        v_num := (p_payload ->> v_key)::numeric;
+        if v_num <> trunc(v_num) or v_num < 1 or v_num > 100000 then
+          raise exception 'MOQ and pieces per carton must be whole numbers from 1 to 100000.' using errcode = '22023';
+        end if;
+      end if;
+      if v_key = 'moq_qty' then v_row.moq_qty := v_num::integer; else v_row.pack_qty := v_num::integer; end if;
+    end loop;
+
+    if p_payload ? 'made_to_order' then
+      if jsonb_typeof(p_payload -> 'made_to_order') <> 'boolean' then
+        raise exception 'Made to order is on or off.' using errcode = '22023';
+      end if;
+      v_row.made_to_order := (p_payload ->> 'made_to_order')::boolean;
+    end if;
+
+    if p_payload ? 'shade_ids' then
+      if jsonb_typeof(p_payload -> 'shade_ids') <> 'array' or jsonb_array_length(p_payload -> 'shade_ids') > 60 then
+        raise exception 'Choose up to 60 shades.' using errcode = '22023';
+      end if;
+      if exists (select 1 from jsonb_array_elements_text(p_payload -> 'shade_ids') t(v) where t.v is null or lower(t.v) !~ v_uuid) then
+        raise exception 'One of the shades is not valid.' using errcode = '22023';
+      end if;
+      select coalesce(array_agg(t.v::uuid order by t.n), '{}') into v_ids
+        from jsonb_array_elements_text(p_payload -> 'shade_ids') with ordinality t(v, n);
+      if (select count(distinct x) from unnest(v_ids) x) <> cardinality(v_ids) then
+        raise exception 'A shade is listed twice.' using errcode = '22023';
+      end if;
+      if (select count(*) from public.mto_shades s where s.id = any(v_ids)) <> cardinality(v_ids) then
+        raise exception 'One of the shades no longer exists. Reload and try again.' using errcode = '22023';
+      end if;
+      delete from public.product_mto_shades ps where ps.product_id = p_product_id;
+      insert into public.product_mto_shades (product_id, shade_id, position)
+      select p_product_id, t.id, (t.n - 1)::integer from unnest(v_ids) with ordinality t(id, n);
+    end if;
+  end if;
+
+  insert into public.product_extras (product_id, moq_qty, pack_qty, made_to_order, video_path, manual_path,
+                                     model_glb_path, model_usdz_path, model_ar_placement, updated_by, updated_at)
+  values (p_product_id, v_row.moq_qty, v_row.pack_qty, v_row.made_to_order, v_row.video_path, v_row.manual_path,
+          v_row.model_glb_path, v_row.model_usdz_path, v_row.model_ar_placement, (select auth.uid()), now())
+  on conflict (product_id) do update
+    set moq_qty = excluded.moq_qty, pack_qty = excluded.pack_qty, made_to_order = excluded.made_to_order,
+        video_path = excluded.video_path, manual_path = excluded.manual_path,
+        model_glb_path = excluded.model_glb_path, model_usdz_path = excluded.model_usdz_path,
+        model_ar_placement = excluded.model_ar_placement,
+        updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+end $$;
+
+create or replace function public.unreferenced_product_files(p_paths text[]) returns text[]
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not coalesce(app.can_manage_media(), false) then
+    raise exception 'You do not have access to product files.' using errcode = '42501';
+  end if;
+  return coalesce((select array_agg(t.path)
+                     from unnest(p_paths) t(path)
+                    where t.path is not null
+                      and not exists (select 1 from public.product_extras e
+                                       where t.path in (e.video_path, e.manual_path, e.model_glb_path, e.model_usdz_path))),
+                  '{}');
+end $$;
+
+revoke all on function public.get_product_extras(uuid) from public, anon;
+grant execute on function public.get_product_extras(uuid) to authenticated, service_role;
+revoke all on function public.save_product_extras(uuid, jsonb) from public, anon;
+grant execute on function public.save_product_extras(uuid, jsonb) to authenticated, service_role;
+revoke all on function public.unreferenced_product_files(text[]) from public, anon;
+grant execute on function public.unreferenced_product_files(text[]) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Storage: the write rules of 057 with the 3d/ folder added. The read rule is unchanged; still no dealer policy of any kind.
+-- ---------------------------------------------------------------------
+drop policy if exists "product files: media insert" on storage.objects;
+create policy "product files: media insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'product-files' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('videos', 'manuals', '3d')
+  );
+
+drop policy if exists "product files: media update" on storage.objects;
+create policy "product files: media update" on storage.objects for update to authenticated
+  using (
+    bucket_id = 'product-files' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('videos', 'manuals', '3d')
+  )
+  with check (
+    bucket_id = 'product-files' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('videos', 'manuals', '3d')
+  );
+
+drop policy if exists "product files: media delete" on storage.objects;
+create policy "product files: media delete" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'product-files' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('videos', 'manuals', '3d')
+  );
+-- <<< 064:access

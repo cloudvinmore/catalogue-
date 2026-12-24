@@ -864,3 +864,18 @@ Run after 062, as one query. Idempotent. Run again after 033, 036, 040, 043, 045
 | `ops_list_tasks` | Adds `registered_at`, `decided_at`, `approved_by_name`, `open_with`, `service_contacts` (dispatch rows of a repair or spare supply; only Service staff whose phone is on their card). No cost field |
 | `ops_recommend_triage` | Returns `changed`, so the warehouse is told once |
 | `admin_list_dealers`, `sales_list_my_pending_dealers` | Add `gstin`, `city`, `address` (the salesperson list reads a customer only where the 048 rule allows) |
+
+## 064_product_3d_ar_models.sql
+
+Run after 063, as one query. Idempotent. Run again after 012 or 057. `001` carries the `064:schema` block and `002` the `064:access` block, verbatim. Safe before or after the matching app deploy.
+
+| Object | What it is |
+| --- | --- |
+| `public.product_extras` | Adds `model_glb_path`, `model_usdz_path` and `model_ar_placement` (`floor` default, or `wall`). Still RLS on, no policies, no client grants |
+| `public.product_models_public`, `public.dealer_product_models` | Owner-rights (`security_barrier`) views joined to `products_public` / `dealer_products`, so every dealer rule applies: `product_id` and the three model columns, only rows with a model. Select only for `authenticated`. No price column. The 057 views are unchanged |
+| `get_product_extras(uuid)` | Also returns the three model fields, for media rights too |
+| `save_product_extras(uuid, jsonb)` | Also accepts them. Paths must be `3d/<uuid>/<name>.glb` / `.usdz`; no `.usdz` without a `.glb` |
+| `unreferenced_product_files(text[])` | Also counts the two model paths as in use |
+| Bucket `product-files` | Adds `model/gltf-binary`, `model/vnd.usdz+zip` and `application/octet-stream`. Still private, 26214400 bytes. Media rights write under `3d/` too; no dealer policy |
+
+The check row expects: 3 model columns, 2 views with 8 columns, 0 price columns, signed-in reads true, direct writes false, anon access false, 3 functions updated, 1 bucket, 3 write policies with `3d`, 4 storage policies.

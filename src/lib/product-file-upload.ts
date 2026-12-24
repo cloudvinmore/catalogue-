@@ -1,19 +1,23 @@
 /*
- * Browser-side upload of a product video or assembly guide to the private product-files bucket (057).
- * It decides the type (the browser's, else the file extension), checks an iPhone .mov, and uploads with progress.
+ * Browser-side upload of a product video, assembly guide (057) or 3D model (064) to the private product-files bucket.
+ * It decides the type (the browser's, else the file extension), checks an iPhone .mov and a 3D model, and uploads with progress.
  */
 
 import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 import { OFFLINE_ERROR } from '@/lib/net-action';
-import { GUIDE_MAX_BYTES, PRODUCT_FILES_BUCKET, VIDEO_MAX_BYTES } from '@/lib/product-extras-shared';
+import { MODEL_ANDROID_BYTES, MODEL_LIGHT_BYTES, glbProblem, usdzProblem } from '@/lib/model-file';
+import { GUIDE_MAX_BYTES, MODEL_MAX_BYTES, PRODUCT_FILES_BUCKET, VIDEO_MAX_BYTES } from '@/lib/product-extras-shared';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 
-export type ProductFileFolder = 'videos' | 'manuals';
+export type ProductFileKind = 'video' | 'guide' | 'glb' | 'usdz';
+
+/** Folders of the bucket; the Storage rules and `save_product_extras` accept no other. */
+export const FILE_FOLDER: Record<ProductFileKind, string> = { video: 'videos', guide: 'manuals', glb: '3d', usdz: '3d' };
 
 /** `blob` carries the content type Storage is told: the upload uses the blob's own type, never the file name. */
-export type PreparedFile = { blob: Blob; ext: 'mp4' | 'webm' | 'pdf'; error?: undefined } | { error: string };
+export type PreparedFile = { blob: Blob; ext: 'mp4' | 'webm' | 'pdf' | 'glb' | 'usdz'; hint?: string; error?: undefined } | { error: string };
 
 const HEVC_ERROR =
   'This iPhone video uses HEVC format. On iPhone, open Settings → Camera → Formats and select Most Compatible, or convert it to MP4 before uploading.';
@@ -23,7 +27,7 @@ const INTERRUPTED_ERROR = 'The upload was interrupted. Check your connection and
 /** One decimal, rounded up, so a file just over the limit never reads as the limit itself. */
 const megabytes = (bytes: number) => `${(Math.ceil((bytes / (1024 * 1024)) * 10) / 10).toFixed(1)}\u00a0MB`;
 
-function tooBig(noun: 'video' | 'PDF', size: number, max: number) {
+function tooBig(noun: 'video' | 'PDF' | '3D model', size: number, max: number) {
   return `This ${noun} is ${megabytes(size)}. The maximum size is ${max / (1024 * 1024)}\u00a0MB.`;
 }
 
@@ -37,9 +41,26 @@ function kindOf(file: File): Kind | null {
   return ext === 'mp4' || ext === 'webm' || ext === 'pdf' ? ext : null;
 }
 
-export async function prepareProductFile(file: File, folder: ProductFileFolder): Promise<PreparedFile> {
+/** Browsers rarely know .glb or .usdz (the type is empty or application/octet-stream), so the name and the first bytes decide. */
+async function prepareModel(file: File, ext: 'glb' | 'usdz'): Promise<PreparedFile> {
+  if (!file.name.toLowerCase().endsWith(`.${ext}`)) {
+    return { error: ext === 'glb' ? 'This file type is not supported. Choose a .glb 3D model.' : 'This file type is not supported. Choose a .usdz file.' };
+  }
+  if (file.size > MODEL_MAX_BYTES) return { error: tooBig('3D model', file.size, MODEL_MAX_BYTES) };
+  const problem = await (ext === 'glb' ? glbProblem(file) : usdzProblem(file));
+  if (problem) return { error: problem };
+  const blob = file.slice(0, file.size, ext === 'glb' ? 'model/gltf-binary' : 'model/vnd.usdz+zip');
+  if (ext === 'glb' && file.size > MODEL_ANDROID_BYTES)
+    return { blob, ext, hint: `This model is ${megabytes(file.size)}. Some Android phones cannot place models above ${MODEL_ANDROID_BYTES / (1024 * 1024)}\u00a0MB in a room, and it opens slowly on mobile data.` };
+  if (file.size > MODEL_LIGHT_BYTES)
+    return { blob, ext, hint: `This model is ${megabytes(file.size)}. Tip: models under ${MODEL_LIGHT_BYTES / (1024 * 1024)}\u00a0MB open much faster on mobile phones.` };
+  return { blob, ext };
+}
+
+export async function prepareProductFile(file: File, wanted: ProductFileKind): Promise<PreparedFile> {
+  if (wanted === 'glb' || wanted === 'usdz') return prepareModel(file, wanted);
   const kind = kindOf(file);
-  if (folder === 'manuals') {
+  if (wanted === 'guide') {
     if (kind !== 'pdf') return { error: 'This file type is not supported. Choose a PDF.' };
     if (file.size > GUIDE_MAX_BYTES) return { error: tooBig('PDF', file.size, GUIDE_MAX_BYTES) };
     return { blob: file.slice(0, file.size, 'application/pdf'), ext: 'pdf' };

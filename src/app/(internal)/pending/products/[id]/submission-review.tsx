@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { ModelPreview } from '@/components/model-preview';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatINR, round2 } from '@/lib/money';
 import { profileNames } from '@/lib/product-approvals';
@@ -14,7 +15,7 @@ export async function SubmissionReview({ id }: { id: string }) {
   const product = await getAdminProduct(id);
   if (!product) notFound();
   const [signedUrls, names, extras] = await Promise.all([signImagePaths(product.product_variants.flatMap((v) => v.images)), profileNames([product.submitted_by]), loadEditExtras(id, false)]);
-  // The video and guide go live with the product, so the approver opens them here.
+  // The video, guide and 3D model go live with the product, so the approver opens them here.
   const files = [extras?.video, extras?.guide].flatMap((f) => (f?.url ? [{ path: f.path, url: f.url }] : []));
   const mrp = Number(product.mrp_price);
   const dp = Number(product.dp_price);
@@ -83,6 +84,17 @@ export async function SubmissionReview({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+      {extras?.model?.glb?.url ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>3D model</CardTitle>
+          </CardHeader>
+          <CardContent className="flex max-w-md flex-col gap-2">
+            <ModelPreview src={extras.model.glb.url} placement={extras.model.placement} name={product.name} waitForTap />
+            <p className="text-sm text-muted">{extras.model.placement === 'wall' ? 'Hangs on a wall in the room view.' : 'Stands on the floor in the room view.'}</p>
           </CardContent>
         </Card>
       ) : null}

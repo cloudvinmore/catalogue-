@@ -72,6 +72,22 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         protectPhotos
         {...(extras ? { details: <ExtrasActions extras={extras} priced={viewer.showPrices} /> } : {})}
         {...(extras?.video ? { video: { src: extras.video, poster: hero, protect: true } } : {})}
+        {...(extras?.model
+          ? {
+              model: {
+                ...extras.model,
+                poster: hero,
+                ...(typeof product.specs.dimensions === 'string' ? { dimensions: product.specs.dimensions } : {}),
+                ...(product.variants.length > 1 ? { manyColours: true } : {}),
+                overlay: (
+                  <>
+                    <DealerWatermark viewer={viewer} place="lightbox" />
+                    <RefTag code={ref} className="absolute top-3 right-3" />
+                  </>
+                ),
+              },
+            }
+          : {})}
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
         photoTag={<RefTag code={ref} />}
         overlay={

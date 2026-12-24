@@ -12,6 +12,7 @@ import { ProductLightbox } from '@/components/product-lightbox';
 import { ProductPhoto } from '@/components/product-photo';
 import { SendLookbook } from '@/components/send-lookbook';
 import { ShortlistToggle, useShortlist } from '@/components/shortlist';
+import { useProduct3D, type ShowcaseModel } from '@/components/product-3d-button';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail, type ShortlistItem } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -76,6 +77,8 @@ type Props = {
   details?: ReactNode;
   /** Optional product video (057) shown as the last slide inside the gallery carousel. Never preloaded until Play is tapped. */
   video?: ShowcaseVideo;
+  /** The product's 3D model (064). Nothing of it is fetched before View in 3D is tapped. */
+  model?: ShowcaseModel;
 };
 
 /**
@@ -110,6 +113,7 @@ export function ProductShowcase({
   extraAction,
   details,
   video,
+  model,
 }: Props) {
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
   const isVariantOos = (v: ShowcaseVariant | undefined) => Boolean(v && oosSet.has(v.id.toLowerCase()));
@@ -124,6 +128,7 @@ export function ProductShowcase({
   // Bumped when the colour already showing is tapped again, so its gallery returns to the first photo.
   const [photoReset, setPhotoReset] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
+  const view3d = useProduct3D(model, product.name);
   const railRef = useRef<HTMLDivElement>(null);
   const railMoved = useRef(false);
   const active: ShowcaseVariant | undefined = product.variants[index];
@@ -180,6 +185,7 @@ export function ProductShowcase({
                 protectPhotos={protectPhotos}
                 photoMark={photoMark}
                 resetKey={photoReset}
+                stageAction={view3d.button}
               />
             </m.div>
           </AnimatePresence>
@@ -304,7 +310,7 @@ export function ProductShowcase({
           <p className="text-[13px] text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
         </div>
       </div>
-
+      {view3d.modal}
     </div>
   );
 }
@@ -394,6 +400,7 @@ function Gallery({
   protectPhotos,
   photoMark,
   resetKey = 0,
+  stageAction,
 }: {
   images: string[];
   video?: ShowcaseVideo;
@@ -406,6 +413,8 @@ function Gallery({
   photoMark: boolean;
   /** Changes when the colour on show is tapped again: the strip glides back to the first photo. A new colour mounts a new gallery, which starts there. */
   resetKey?: number;
+  /** Top left of the stage, the one corner nothing else uses. Steps aside for the video, whose own mark and controls need the frame. */
+  stageAction?: ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
@@ -432,6 +441,7 @@ function Gallery({
           <ImageOff className="size-8" /> Photo of this colour not available
         </span>
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">{photoTag}</span> : null}
+        {stageAction}
       </div>
     );
   }
@@ -500,6 +510,7 @@ function Gallery({
         </div>
         {/* The forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
         {photoMark ? <PhotoMark className="z-20 rounded-gallery" /> : null}
+        {onVideoSlide ? null : stageAction}
         {/* Subtle slide counter on phones (since the thumbnail strip is hidden below `sm`). */}
         {totalSlides > 1 ? (
           <span

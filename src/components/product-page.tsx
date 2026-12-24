@@ -11,6 +11,7 @@ import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import { ExtrasActions } from '@/components/product-extras';
+import { PhotoMark } from '@/components/staff/photo-mark';
 import { StaffWatermark } from '@/components/staff/watermark';
 import { markPolicy } from '@/lib/staff-marks';
 import { Alert } from '@/components/ui/card';
@@ -110,6 +111,26 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
                 poster: hero,
                 protect: marked,
                 ...(marked && viewer.priced ? { marks: <RefTag code={ref} /> } : {}),
+              },
+            }
+          : {})}
+        {...(extras?.model
+          ? {
+              model: {
+                ...extras.model,
+                poster: hero,
+                ...(typeof detail.specs.dimensions === 'string' ? { dimensions: detail.specs.dimensions } : {}),
+                ...(detail.variants.length > 1 ? { manyColours: true } : {}),
+                ...(marked
+                  ? {
+                      overlay: (
+                        <>
+                          {marks.watermark ? <StaffWatermark profile={viewer.profile} place="lightbox" /> : <PhotoMark />}
+                          <RefTag code={ref} className="absolute top-3 right-3" />
+                        </>
+                      ),
+                    }
+                  : {}),
               },
             }
           : {})}

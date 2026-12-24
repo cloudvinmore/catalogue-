@@ -526,3 +526,13 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 - **Lists of people or tasks** lead with what tells rows apart (the dealer and the product), not with the action the heading already names.
 - **Amber text** (`gold-ink`) marks a setting that is missing or off and should not be ("Not set", "Set up on this device").
 - **No edge stripes, no chained dots** on cards and rows: a tint and a badge are enough, and facts are joined with a comma.
+
+## 3D viewer and room view (2026-12-24)
+- **Way in**: one `glass` pill, "View in 3D", 44px, on the top left of the photo stage at every size. It is the one corner nothing else uses: the counter is top right, the ref and dots are bottom centre. It steps aside for the video slide, and a product without a model shows nothing. Never put the 3D canvas inside the swiped photos: a turn and a swipe are the same gesture.
+- **Viewer**: the whole screen below 640px, a wide centred panel above. Name and one line of help, then the stage (soft light from `surface` to `paper`, one shadow on the floor), then one bar: Reset view and Auto-spin (icons alone on a phone), and the one solid button, View in your room.
+- **Turning**: one finger turns and tilts freely in the full-screen viewer, top and underside included. The small upload preview leaves up and down to the page.
+- **On the stage**: size bottom left, ref top right, both small `glass` tags. Nothing else.
+- **Loading**: the main photo stays until the model is ready, with a thin bar and "Loading 3D model…", then a 500ms fade. A failure keeps the faded photo and offers Try again on a card.
+- **Motion**: a slow turn at 14° a second that stops the moment someone takes hold and does not start again by itself; off at first under reduced motion. Reset view glides back the short way round.
+- **Computer**: the same button opens a small QR card. A phone that cannot do it is told which browser can.
+- **Upload**: the file row of the video and guide, with a turnable 4:3 preview above it and "Size in a room" under it.

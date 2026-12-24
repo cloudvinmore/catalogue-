@@ -1543,3 +1543,11 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] `scripts/seed-us-test-data.ts`: old QA-* rows removed from Cloud, US-style test set added.
 - [ ] Check on a phone and tablet: brand strip crop and first product row.
 - [ ] Before go-live: `npx tsx scripts/seed-us-test-data.ts --remove --yes`.
+
+### 3D viewer and "View in your room" (2026-12-24, migration 064)
+- [x] Migration 064: model columns, two read views, storage folder and file types, mirrored in 001 / 002.
+- [x] View in 3D on staff and dealer product pages; viewer with reset, auto-spin, size, room view and a QR code on computers.
+- [x] 3D model upload for managers and Digital Marketing, with a preview, real size, Floor / Wall and an optional iPhone file.
+- [x] `064_product_3d_ar_models.sql` applied on Cloud, every value in its check row as expected (confirmed by the owner, 2026-12-24).
+- [x] `npm run dealer:probe` with test dealer DL9001: every check passes (2026-12-24).
+- [ ] Upload one real model and check View in your room on an Android phone and an iPhone, floor and wall.

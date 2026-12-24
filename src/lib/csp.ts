@@ -3,6 +3,8 @@
 /**
  * Scripts need this request's nonce; 'strict-dynamic' lets the framework's own scripts load their chunks. Styles allow inline
  * (React style attributes and the motion library). Photos, claim videos and uploads come from Supabase; previews use blob:/data:.
+ * connect-src has blob:/data: because the 3D viewer unpacks a model's textures into memory and reads them back with fetch; neither
+ * can reach another server. No worker or WebAssembly source is needed: compressed models are refused at upload (lib/model-file.ts).
  * Only `next dev` needs eval and websockets.
  */
 export function contentSecurityPolicy(opts: { nonce: string; supabaseUrl: string; isDev: boolean; https: boolean }): string {
@@ -19,7 +21,7 @@ export function contentSecurityPolicy(opts: { nonce: string; supabaseUrl: string
     "style-src 'self' 'unsafe-inline'",
     `img-src ${from("'self'", 'blob:', 'data:', supabase)}`,
     `media-src ${from("'self'", 'blob:', 'data:', supabase)}`,
-    `connect-src ${from("'self'", supabase, opts.isDev ? 'ws: wss:' : '')}`,
+    `connect-src ${from("'self'", 'blob:', 'data:', supabase, opts.isDev ? 'ws: wss:' : '')}`,
     "font-src 'self' data:",
     "worker-src 'self'",
     "manifest-src 'self'",
