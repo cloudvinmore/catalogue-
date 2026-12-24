@@ -1,6 +1,7 @@
 // Pure slideshow filter resolver shared by filter options, live count, and /kiosk playback.
 // Zero React, zero Supabase, zero server-only so scripts/check-slideshow-filters.ts tests the exact logic.
 import { brandsForView, parseBrand, type BrandView } from '@/lib/catalogue-shared';
+import { slideshowFilterSchema } from '@/lib/kiosk-filter-schema';
 import {
   DEFAULT_SLIDESHOW_FILTER,
   SLIDESHOW_AVAILABILITY,
@@ -10,7 +11,6 @@ import {
   isRealColourName,
   isRealImagePath,
   normalizeColourKey,
-  slideshowFilterSchema,
   type KioskBrandFilter,
   type KioskSpecHighlight,
   type SlideshowAvailability,

@@ -3,6 +3,13 @@ import { unstable_rethrow } from 'next/navigation';
 export const OFFLINE_ERROR = 'No internet connection. Check your network and try again.';
 const FAILED_ERROR = 'Unable to complete this action. Check your connection and try again.';
 
+/** For code fetched on demand (upload tools): logs the engine's own error and returns one whose message is safe to show. */
+export function loadError(e: unknown): Error {
+  console.error(e);
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return new Error(offline ? OFFLINE_ERROR : 'Unable to start the upload. Try again. If it fails again, refresh the page.');
+}
+
 export type SafeFailure = { ok: false; error: string };
 
 /** fetch() rejects with a TypeError when the request never got an answer. Each engine words it differently. */

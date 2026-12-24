@@ -2,8 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LogOut } from 'lucide-react';
-import { requireDealer } from '@/lib/auth/session';
-import { getDealerContext } from '@/lib/dealer/context';
+import { requireDealerContext } from '@/lib/dealer/context';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerBellCount } from '@/lib/notifications/inbox';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
@@ -20,6 +19,7 @@ import { NavProgress } from '@/components/nav-progress';
 import { NotificationBridge } from '@/components/notification-bridge';
 import { PhotoLinkRecovery } from '@/components/photo-link-recovery';
 import { Button } from '@/components/ui/button';
+import { preconnectPhotoHost } from '@/lib/photo-host';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { dealerSignOut } from './actions';
@@ -29,8 +29,8 @@ export const dynamic = 'force-dynamic';
 
 /** The dealer shell. Deliberately its own: none of the staff chrome, navigation, search or links. */
 export default async function DealerAppLayout({ children }: { children: React.ReactNode }) {
-  const profile = await requireDealer();
-  const context = await getDealerContext();
+  preconnectPhotoHost();
+  const { profile, context } = await requireDealerContext();
   // The tabs appear once the terms are accepted: before that every one of them would lead back to the terms.
   const ready = context?.me.terms_version === DEALER_TERMS_VERSION;
   // The header's face: a team login's photo, else the firm's logo, else initials. Signed with the dealer's own session.

@@ -115,9 +115,9 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
 }
 
 async function OverviewSection({ profile, allowed }: { profile: SessionProfile; allowed: PendingTab[] }) {
-  const counts = await getPendingCounts(profile);
+  const [counts, needs] = await Promise.all([getPendingCounts(profile), needCounts(allowed)]);
   const tabs = ORDER.filter((t) => allowed.includes(t) && (t !== 'pricing' || counts.productsNeedPricing > 0));
-  return <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} needs={await needCounts(tabs)} />;
+  return <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} needs={needs} />;
 }
 
 /** The "Products to complete" list split by what is missing; none for people without that queue. */

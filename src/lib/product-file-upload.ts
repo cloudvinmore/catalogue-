@@ -170,7 +170,10 @@ export class UploadError extends Error {
  * (Storage policies apply). Rejects with an UploadError whose message is safe to show.
  */
 export async function uploadProductFile(path: string, blob: Blob, onProgress: (percent: number) => void, signal: AbortSignal): Promise<void> {
-  const { data, error } = await getBrowserClient().auth.getSession();
+  const supabase = await getBrowserClient().catch((e: Error) => {
+    throw new UploadError(e.message, e);
+  });
+  const { data, error } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new UploadError(SIGNED_OUT_ERROR, error ?? 'no session');
   signal.throwIfAborted();

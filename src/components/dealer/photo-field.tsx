@@ -8,6 +8,7 @@ import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { uploadDealerPhoto } from '@/lib/images/staff-photo';
+import { warmUploadTools } from '@/lib/images/warm-upload';
 
 /** Pick a photo and it is saved at once: compressed in the browser, uploaded with this session, then recorded. */
 export function PhotoField({
@@ -53,7 +54,7 @@ export function PhotoField({
         <div className="min-w-0 flex-1">
           {children}
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" className="hit-44" disabled={busy} onClick={() => input.current?.click()}>
+            <Button variant="outline" size="sm" className="hit-44" disabled={busy} onClick={() => { warmUploadTools(); input.current?.click(); }}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
               {busy ? 'Saving…' : src ? 'Change photo' : 'Add photo'}
             </Button>

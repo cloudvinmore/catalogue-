@@ -21,6 +21,7 @@ import { NavProgress } from '@/components/nav-progress';
 import { PendingCountProvider } from '@/components/pending-count';
 import { PendingCountSeed } from '@/components/pending-seed';
 import { PhotoLinkRecovery } from '@/components/photo-link-recovery';
+import { preconnectPhotoHost } from '@/lib/photo-host';
 import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
 import { StaffShield } from '@/components/staff/shield';
 import { StaffWatermark, staffWatermarkVars } from '@/components/staff/watermark';
@@ -31,6 +32,7 @@ import { cn } from '@/lib/utils';
 export const dynamic = 'force-dynamic';
 
 export default async function InternalLayout({ children }: { children: React.ReactNode }) {
+  preconnectPhotoHost();
   // Independent reads in parallel; the chips RPC returns nothing to a non-internal session anyway.
   const [viewer, brand] = await Promise.all([getViewer(), getBrandView()]);
   // A signed-in dealer is never staff: back to their app, keeping a scanned sticker (/p/<SKU>).

@@ -1,9 +1,8 @@
-import { z } from 'zod';
 import type { BrandView } from '@/lib/catalogue-shared';
 import { GENERIC_COLOUR_RE } from '@/lib/color-presets';
 import type { Brand } from '@/lib/types';
 
-// Showroom slideshow (/kiosk) & idle showcase. Client-safe.
+// Showroom slideshow (/kiosk) & idle showcase. Client-safe, and part of the staff shell on every page: never import zod here.
 // Slides carry pictures, specs and names only: nothing here is, or may become, a price.
 
 /** This device only (showroom tablet / TV). On by default unless someone switches it off there. */
@@ -66,46 +65,16 @@ export function isPublicSlideshowTag(raw: unknown): boolean {
   return true;
 }
 
-const mrpBoundSchema = z
-  .preprocess((v) => {
-    if (v === '' || v === null || v === undefined) return null;
-    if (typeof v === 'string') {
-      const cleaned = v.replace(/,/g, '').trim();
-      if (!cleaned) return null;
-      const n = Number(cleaned);
-      return Number.isFinite(n) ? n : v;
-    }
-    return v;
-  }, z.number().finite().nonnegative().max(100_000_000).nullable())
-  .optional();
-
-/**
- * ONE shared Zod schema for slideshow filter options, live count, cookie persistence, and /kiosk playback.
- * MRP bounds may arrive from a priced viewer; the server resolver drops the `mrp` key completely before any
- * query whenever `getViewer().priced` is false.
- */
-export const slideshowFilterSchema = z.object({
-  brand: z.enum(KIOSK_BRAND_FILTERS).default('ALL'),
-  categories: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
-  colour: z
-    .preprocess((v) => {
-      if (typeof v !== 'string') return null;
-      const clean = v.replace(/\s+/g, ' ').trim();
-      return clean ? clean : null;
-    }, z.string().min(1).max(60).nullable())
-    .default(null),
-  availability: z.array(z.enum(SLIDESHOW_AVAILABILITY)).max(3).default([]),
-  recentlyAdded: z.boolean().default(false),
-  tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
-  mrp: z
-    .object({
-      min: mrpBoundSchema,
-      max: mrpBoundSchema,
-    })
-    .optional(),
-});
-
-export type SlideshowFilter = z.infer<typeof slideshowFilterSchema>;
+/** What the slideshow filter holds. Checked by `slideshowFilterSchema` (kiosk-filter-schema.ts), on the server only. */
+export type SlideshowFilter = {
+  brand: KioskBrandFilter;
+  categories: string[];
+  colour: string | null;
+  availability: SlideshowAvailability[];
+  recentlyAdded: boolean;
+  tags: string[];
+  mrp?: { min?: number | null; max?: number | null };
+};
 
 export const DEFAULT_SLIDESHOW_FILTER: SlideshowFilter = {
   brand: 'ALL',

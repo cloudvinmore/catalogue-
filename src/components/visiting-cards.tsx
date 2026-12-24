@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Camera, Loader2, X } from 'lucide-react';
 import { discardCardUploads } from '@/app/(internal)/customers/actions';
 import { compressToWebp } from '@/lib/images/compress';
+import { warmUploadTools } from '@/lib/images/warm-upload';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
@@ -26,7 +27,7 @@ export function useVisitingCards(userId: string, onError: (message: string | nul
       const blob = await compressToWebp(file);
       setPhase('uploading');
       const path = `cards/${userId}/${crypto.randomUUID()}-${side}.webp`;
-      const { error } = await getBrowserClient().storage.from('visiting-cards').upload(path, blob, { contentType: 'image/webp', upsert: false });
+      const { error } = await (await getBrowserClient()).storage.from('visiting-cards').upload(path, blob, { contentType: 'image/webp', upsert: false });
       if (error) throw error;
       const card = { path, preview: URL.createObjectURL(blob), kb: Math.round(blob.size / 1024) };
       if (side === 'front') setFront(card);
@@ -82,7 +83,7 @@ function CardSlot({ label, card, busy, phase, onPick, onRemove }: { label: strin
             <span className="absolute bottom-2 left-2 rounded-full bg-scrim/70 px-2.5 py-0.5 text-[11px] font-medium text-on-scrim tabular-nums backdrop-blur-sm">{card.kb} KB</span>
           </>
         ) : (
-          <button type="button" onClick={() => input.current?.click()} disabled={busy} className="flex size-full flex-col items-center justify-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink">
+          <button type="button" onClick={() => { warmUploadTools(); input.current?.click(); }} disabled={busy} className="flex size-full flex-col items-center justify-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink">
             {busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" />}
             <span role={busy ? 'status' : undefined} className="px-2 text-center">
               {busy ? (phase === 'preparing' ? 'Preparing photo…' : 'Uploading…') : `${label} of card`}

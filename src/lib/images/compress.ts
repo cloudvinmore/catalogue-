@@ -1,6 +1,22 @@
 'use client';
 
-import imageCompression from 'browser-image-compression';
+import { loadError } from '@/lib/net-action';
+
+type Compressor = (typeof import('browser-image-compression'))['default'];
+
+let compressor: Promise<Compressor> | undefined;
+
+/** The compressor library, fetched the first time a photo is picked and never with a page. A failed fetch can be tried again. */
+export function loadCompressor(): Promise<Compressor> {
+  compressor ??= import('browser-image-compression').then(
+    (m) => m.default,
+    (e: unknown) => {
+      compressor = undefined;
+      throw loadError(e);
+    },
+  );
+  return compressor;
+}
 
 const MAX_DIMENSION = 1200;
 const TARGET_MB = 0.14; // ~140 KB
@@ -16,6 +32,7 @@ export async function compressToWebp(
 ): Promise<Blob> {
   const maxDimension = opts.maxDimension ?? MAX_DIMENSION;
   const targetMB = opts.targetMB ?? TARGET_MB;
+  const imageCompression = await loadCompressor();
   const input = file instanceof File ? file : new File([file], 'image', { type: file.type });
   let out: Blob = await imageCompression(input, {
     maxWidthOrHeight: maxDimension,

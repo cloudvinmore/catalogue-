@@ -1,9 +1,9 @@
 // Pure signed cookie codec for the showroom slideshow filter (no next/headers or server-only,
 // so unit tests in scripts/check-slideshow-filters.ts exercise the exact HMAC, TTL and user binding).
 import { sign, verifies } from '@/lib/cookie-sign';
+import { slideshowFilterSchema } from '@/lib/kiosk-filter-schema';
 import {
   SLIDESHOW_COOKIE_MAX_AGE_S,
-  slideshowFilterSchema,
   type SlideshowFilter,
 } from '@/lib/kiosk-shared';
 

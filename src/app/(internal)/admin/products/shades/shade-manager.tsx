@@ -83,7 +83,7 @@ function ShadeDialog({ shade, onClose }: { shade: LibraryShade | null; onClose: 
     try {
       const blob = await compressToWebp(chosen, { watermark: null, maxDimension: 400, targetMB: 0.05 });
       const path = `products/shades/${crypto.randomUUID()}.webp`;
-      const { error: failed } = await getBrowserClient().storage.from('product-images').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+      const { error: failed } = await (await getBrowserClient()).storage.from('product-images').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
       if (failed) throw failed;
       setPhoto({ path, url: URL.createObjectURL(blob) });
     } catch {

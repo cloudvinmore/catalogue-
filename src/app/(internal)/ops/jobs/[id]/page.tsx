@@ -36,9 +36,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const open = t.status === 'OPEN';
   const owns = t.role === 'OWNER' && open && holds;
   const assigns = owns && t.duty === 'ops_dispatch';
-  const drivers = assigns ? await listDrivers() : [];
   const voucher = holds && t.status !== 'CANCELLED' && (t.duty === 'ops_dispatch' || t.duty === 'ops_service') && hasVoucher(t.complaint_status, t.decision);
-  const now = t.role === 'VIEW' && open ? ((await nowWithTeams([t])).get(t.complaint_id) ?? null) : null;
   const terms = decisionTerms(t.service_mode, t.charge_mode);
   const place = [t.address, t.city].filter(Boolean).join(', ');
   const dispatches = t.duty === 'ops_dispatch';
@@ -49,7 +47,13 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   // Dispatch may need the Service person on a repair or a spare part (063). No number published: the office.
   const service = dispatches && open ? (t.service_contacts ?? null) : null;
   // Accounts ask whoever approved it: their number when it is on their own ID card (065), else the office.
-  const office = (service && !service.length) || (accounts && open && !t.approver_phone) ? await officePhone(profile.id) : null;
+  const callsOffice = (service && !service.length) || (accounts && open && !t.approver_phone);
+  const [drivers, teams, office] = await Promise.all([
+    assigns ? listDrivers() : [],
+    t.role === 'VIEW' && open ? nowWithTeams([t]) : null,
+    callsOffice ? officePhone(profile.id) : null,
+  ]);
+  const now = teams?.get(t.complaint_id) ?? null;
   // What else is still being worked on, for the accounts question "does this close the complaint?" (063)
   const stillOpen = t.open_with ? [...new Set(t.open_with.filter((w) => w.kind !== 'ACCOUNTS').map((w) => dutyName(w.duty)))].join(' and ') : null;
 

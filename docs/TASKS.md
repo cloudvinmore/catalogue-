@@ -1575,3 +1575,9 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] `scripts/check-mcp.ts` and docs.
 - [x] `066_mcp_read_only_tokens.sql` applied on Supabase Cloud: all 10 check-row columns matched (confirmed by the owner, 2026-12-24).
 - [ ] After deploy: create a key, connect Claude, run one real supplier PDF, then revoke a test key and see it stop.
+
+### Page speed (2026-12-24, no SQL)
+- [x] Upload tools and the slideshow's form checker are out of every first load; `scripts/check-bundle.ts` holds it.
+- [x] Early connection to the photo server; brand tiles at low priority; the other Home banner slides wait for the first.
+- [x] Side-by-side reads on dealer pages, quotation, customer, Pending, staff photos and Operations task pages.
+- [ ] Supabase Pro: change compute from Nano to Micro, decide on the Spend Cap, switch on leaked password protection.

@@ -38,6 +38,7 @@ const STAGE =
 
 const DRAG_START_PX = 8;
 const SETTLE_MS = 340;
+const REST_AFTER_MS = 1500;
 
 const heroName = (view: BrandView, title?: string) => title ?? (view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view]);
 
@@ -115,11 +116,14 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
   const [activeIndex, setActiveIndex] = useState(0);
   const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
   const [allowedVideos, setAllowedVideos] = useState<Set<number>>(() => new Set());
+  /** Every slide sits in the same frame, so `loading="lazy"` never holds one back: the others wait until the first is on screen. */
+  const [loadRest, setLoadRest] = useState(false);
   if (held.key !== mediaKey) {
     setHeld({ key: mediaKey, slides: latest });
     setActiveIndex(0); // another deck starts at its first picture
     setBrokenVideos(new Set());
     setAllowedVideos(new Set());
+    setLoadRest(false);
   }
   const slides = held.key === mediaKey ? held.slides : latest;
   const total = slides.length;
@@ -140,6 +144,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
   const [userPaused, setUserPaused] = useState(false);
   const [mountedVideo, setMountedVideo] = useState<number | null>(null);
 
+  const firstImage = useRef<HTMLImageElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const slideEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -164,6 +169,13 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
+
+  useEffect(() => {
+    if (loadRest) return;
+    // Already loaded before React took over (`onLoad` never fires then), else at the latest after 1.5 s.
+    const t = window.setTimeout(() => setLoadRest(true), firstImage.current?.complete ? 0 : REST_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [loadRest, mediaKey]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -271,6 +283,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
     if ((e.target as HTMLElement).closest('[data-hero-control]')) return;
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, dx: 0, axis: null, beside: null };
     setHolding(true);
+    setLoadRest(true); // the neighbour may be pulled into view
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -407,8 +420,11 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
               aria-hidden={i !== current}
               className="hero-slide overflow-hidden bg-tint"
             >
-              {picture ? (
+              {picture && (i === 0 || i === current || loadRest) ? (
                 <img
+                  ref={i === 0 ? firstImage : undefined}
+                  onLoad={i === 0 ? () => setLoadRest(true) : undefined}
+                  onError={i === 0 ? () => setLoadRest(true) : undefined}
                   src={picture}
                   alt={playing ? '' : alt(i)}
                   width={slide.w}
@@ -417,7 +433,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
                   draggable={false}
                   loading={i === 0 ? 'eager' : 'lazy'}
                   decoding="async"
-                  fetchPriority={i === 0 ? 'high' : 'auto'}
+                  fetchPriority={i === 0 ? 'high' : i === current ? 'auto' : 'low'}
                   className={cn('size-full object-cover [object-position:var(--focal)]', slide.kind !== 'video' && 'hero-settle')}
                 />
               ) : playing ? null : (

@@ -20,6 +20,7 @@ import { BannerPreview } from './banner-preview';
 import { BannerProductLink } from './banner-product-link';
 import { compressToWebp } from '@/lib/images/compress';
 import { readVideo } from '@/lib/images/video-poster';
+import { warmUploadTools } from '@/lib/images/warm-upload';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { TRAY } from '@/components/ui/pill-styles';
 import { ScrollRail } from '@/components/ui/scroll-rail';
@@ -139,6 +140,7 @@ export function BannerManager({
     const photos = batch.filter((f) => f.type.startsWith('image/'));
     const videos = batch.filter((f) => !f.type.startsWith('image/'));
     if (input.current) input.current.value = '';
+    warmUploadTools(); // ready by the time the studio is done
     if (photos.length) setStudio({ files: photos, videos, view });
     else void uploadFiles(videos, view);
   }
@@ -196,7 +198,7 @@ export function BannerManager({
     const path = `${stem}.webp`;
 
     setBusy({ view: at, label: `${prefix}Uploading…` });
-    const { error } = await getBrowserClient()
+    const { error } = await (await getBrowserClient())
       .storage.from(BUCKET)
       .upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
     if (error) throw new Error(navigator.onLine ? 'The photo did not upload. Try again.' : 'The connection dropped. Reconnect and try again.');
@@ -281,7 +283,7 @@ export function BannerManager({
     const ext = file.type === 'video/webm' ? 'webm' : 'mp4';
     const path = `${stem}.${ext}`;
     const posterPath = `${stem}.webp`;
-    const storage = getBrowserClient().storage;
+    const { storage } = await getBrowserClient();
     const failed = () => new Error(navigator.onLine ? 'Unable to upload the video. Please try again.' : OFFLINE_ERROR);
 
     setBusy({ view: at, label: `${prefix}Uploading video…` });

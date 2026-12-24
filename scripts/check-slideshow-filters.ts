@@ -5,13 +5,13 @@
  *   npx tsx scripts/check-slideshow-filters.ts
  */
 import assert from 'node:assert/strict';
+import { slideshowFilterSchema } from '../src/lib/kiosk-filter-schema';
 import {
   DEFAULT_SLIDESHOW_FILTER,
   SLIDESHOW_COOKIE_MAX_AGE_S,
   SLIDESHOW_MAX_SLIDES,
   formatSlideshowCount,
   isPublicSlideshowTag,
-  slideshowFilterSchema,
 } from '../src/lib/kiosk-shared';
 import {
   buildSlideshowHighlights,

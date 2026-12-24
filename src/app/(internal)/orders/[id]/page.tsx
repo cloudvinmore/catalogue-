@@ -35,7 +35,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!order) notFound();
 
   const steps = nextSteps(order.status);
-  const settings = order.docType === 'PI' && steps.hasPdf ? await getOrderSettings() : null;
+  const lockedPi = order.docType === 'PI' && isLockedStatus(order.status);
+  const [settings, labelInfo, drift] = await Promise.all([
+    order.docType === 'PI' && steps.hasPdf ? getOrderSettings() : null,
+    lockedPi ? loadProductLabels(order.items.map((i) => i.sku)) : new Map(),
+    loadPriceDrift(order, canAccess(profile, 'view_dp')), // earlier PIs return nothing: they keep their own prices
+  ]);
   const missingCompany = settings ? [!settings.company.gstin && 'GSTIN', !settings.company.address && 'address', !settings.bank.accountNumber && 'bank details'].filter(Boolean).join(', ') : '';
   const c = order.customer;
   const kind = order.docType === 'PI' ? 'PI' : 'QUOTATION';
@@ -46,15 +51,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   // Optional product QR stickers on an earlier PI. Built from the price-free views, field by field:
   // only brand, name, colour and SKU reach the client component, never a price or the customer.
-  const lockedPi = order.docType === 'PI' && isLockedStatus(order.status);
-  const labelInfo = lockedPi ? await loadProductLabels(order.items.map((i) => i.sku)) : new Map();
   const qrItems: QrPrintItem[] = lockedPi
     ? order.items.map((i) => ({ key: i.id, label: labelFor(i.sku, labelInfo, { name: i.name, color: i.color }), orderQty: i.verifiedQty ?? i.requestedQty }))
     : [];
 
   const validity = order.validUntil ? validityState(order.validUntil) : null;
-
-  const drift = await loadPriceDrift(order, canAccess(profile, 'view_dp')); // earlier PIs return nothing: they keep their own prices
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">

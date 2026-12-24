@@ -31,17 +31,20 @@ export default async function DealerHomePage() {
   const { me, org, salesperson } = viewer.context;
   const brands = DEALER_BRANDS.filter((b) => viewer.visibleBrands.includes(b.value));
   const isOwner = me.role === 'dealer_owner';
-  const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
+  const supabase = await createClient();
 
-  // Firm owners only: a team login has Complaints in its dock. Waiting pickup QRs are carried by the Bell.
-  const complaintTile = complaintsOpen && isOwner;
+  // Firm owners only: a team login has Complaints in its dock. Waiting pickup QRs are carried by the Bell. Null = no tile.
+  const openComplaints = async () => {
+    if (!isOwner || !(await dealerComplaintsOpen())) return null;
+    return supabase.from('dealer_complaints').select('id', { count: 'exact', head: true }).not('status', 'in', '(CLOSED,REJECTED)');
+  };
 
   const [hero, cards, categories, counts, complaints, firmOwner] = await Promise.all([
     getDealerHero(viewer),
     listDealerCatalogueInStock(viewer, { limit: 10 }),
     dealerCategories(),
     brands.length > 1 ? dealerBrandCounts(brands.map((b) => b.value)) : null,
-    complaintTile ? supabase.from('dealer_complaints').select('id', { count: 'exact', head: true }).not('status', 'in', '(CLOSED,REJECTED)') : null,
+    openComplaints(),
     // A team login sends its cart to the firm's owner. Row security limits this to its own firm; the name only.
     isOwner ? null : supabase.from('profiles').select('full_name').eq('role', 'dealer_owner').eq('is_active', true).limit(1).maybeSingle(),
   ]);
@@ -142,7 +145,7 @@ export default async function DealerHomePage() {
         )}
       </section>
 
-      <HomeActions openComplaints={complaintTile ? (complaints?.count ?? 0) : null} arrivalIds={cards.map((c) => c.id)} />
+      <HomeActions openComplaints={complaints ? (complaints.count ?? 0) : null} arrivalIds={cards.map((c) => c.id)} />
 
       {salesperson || ownerName ? (
         <section aria-labelledby="contact-h" className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 shadow-contact md:flex-row md:items-center md:justify-between md:p-6">

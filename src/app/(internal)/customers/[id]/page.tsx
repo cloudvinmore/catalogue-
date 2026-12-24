@@ -51,10 +51,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const { customer: c, visits, drafts, cardFront, cardBack } = detail;
   // Both service-role reads (the GST cache, the dealer link) come only after requirePermission above and the RLS read of this customer.
   const dealerInvitable = isB2B(c.segment as Segment) && canInviteDealers(profile);
-  const [gst, executives, dealer] = await Promise.all([
+  const openDrafts = drafts.filter((d) => d.status === 'DRAFT');
+  const [gst, executives, dealer, blocked] = await Promise.all([
     c.gstin ? peekGstProfile(c.gstin) : null,
     listSalesExecutives(),
     dealerInvitable ? getCustomerDealerState(profile, c.id) : null,
+    showOrders && openDrafts.length ? countBlockedLines(openDrafts) : new Map<string, number>(),
   ]);
   const dealerSalespeople = dealer && dealer.kind !== 'linked' && mustPickDealerSalesperson(profile) ? ((await dealerRequests())?.salespeople ?? []) : undefined;
   // Whoever is assigned now stays selectable in "Edit details", so saving never drops them by accident.
@@ -62,8 +64,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     c.assigned_salesman_id && !executives.some((x) => x.id === c.assigned_salesman_id)
       ? [...executives, { id: c.assigned_salesman_id as string, full_name: `${c.salesman?.full_name ?? 'Current salesperson'} (current)` }]
       : executives;
-  const openDrafts = drafts.filter((d) => d.status === 'DRAFT');
-  const blocked = showOrders && openDrafts.length ? await countBlockedLines(openDrafts) : new Map<string, number>();
   const wa = c.whatsapp_number ?? c.mobile_number;
   // A salesperson sees their own visits only (048), so the count is theirs, and another person's note on the profile stays theirs.
   const scope = ownSalesScope(profile);

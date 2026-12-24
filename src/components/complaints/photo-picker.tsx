@@ -5,6 +5,7 @@ import { Camera, Loader2, X } from 'lucide-react';
 import { FieldCheck } from '@/components/ui/field-check';
 import { MAX_COMPLAINT_PHOTOS } from '@/lib/complaints/shared';
 import { compressComplaintPhoto } from '@/lib/images/compress';
+import { getBrowserClient } from '@/lib/supabase/client';
 
 export type PickedPhoto = { id: string; blob: Blob; url: string };
 
@@ -27,6 +28,7 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
 
   async function add(files: FileList | null) {
     if (!files?.length) return;
+    void getBrowserClient().catch(() => undefined); // ready by the time the form is sent
     setError(null);
     const room = max - value.length;
     setOver(files.length > room);

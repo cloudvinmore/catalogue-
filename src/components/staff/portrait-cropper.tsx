@@ -6,6 +6,7 @@ import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { warmUploadTools } from '@/lib/images/warm-upload';
 import {
   PORTRAIT_H,
   PORTRAIT_W,
@@ -450,7 +451,10 @@ export function usePortraitCrop(onCropped: (cropped: File) => void) {
     callback.current = onCropped;
   });
   return {
-    pick: (file: File) => setOpen({ file }),
+    pick: (file: File) => {
+      warmUploadTools(); // ready by the time the picture is framed
+      setOpen({ file });
+    },
     adjust: () => setOpen(last),
     /** true once a crop was confirmed and its source is still kept. */
     canAdjust: last !== null,

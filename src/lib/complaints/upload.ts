@@ -12,7 +12,8 @@ export type UploadFolder = 'complaints' | 'inspections' | 'pickups';
  * <folder>/<their id>/…). The server re-checks every path it is handed. Returns the path, or an error to show.
  */
 export async function uploadComplaintFile(folder: UploadFolder, blob: Blob, ext: 'webp' | 'm4a' | 'webm', contentType: string): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
-  const supabase = getBrowserClient();
+  const supabase = await getBrowserClient().catch((e: Error) => e);
+  if (supabase instanceof Error) return { ok: false, error: supabase.message };
   const { data, error: who } = await supabase.auth.getUser();
   // supabase-js answers a dropped connection with no user: that is not a session that has ended.
   if (who?.name === 'AuthRetryableFetchError') return { ok: false, error: OFFLINE_ERROR };
@@ -24,7 +25,7 @@ export async function uploadComplaintFile(folder: UploadFolder, blob: Blob, ext:
 }
 
 export async function removeComplaintFiles(paths: string[]) {
-  if (paths.length) await getBrowserClient().storage.from(COMPLAINT_BUCKET).remove(paths);
+  if (paths.length) await (await getBrowserClient()).storage.from(COMPLAINT_BUCKET).remove(paths);
 }
 
 export type UploadItem = { folder: UploadFolder; blob: Blob; ext: 'webp' | 'm4a' | 'webm'; contentType: string };

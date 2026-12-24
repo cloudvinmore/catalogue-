@@ -25,12 +25,9 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   const initialPrint = print === '1';
   const initialQrStyle: CardQrStyle = qr === 'plain' ? 'plain' : 'logo';
   const supabase = await createClient();
-  // On the Staff tab, read only the cached badge count instead of fetching the entire dealer branding roster.
-  const firms = logos ? await listDealerBranding() : null;
-  const missingLogos = logos ? (firms?.filter(needsLogo).length ?? 0) : await logoCount(supabase).catch(() => 0);
   // The owner reaches this from the /admin hub; for media people it is a dock tab or a menu page, so it has no parent.
   const back = profile.role === 'super_admin' ? <div className="-mb-3"><PageBackLink href="/admin" label="Admin" /></div> : null;
-  const tabs = (
+  const tabs = (missingLogos: number) => (
     <PillLinks
       variant="segmented"
       label="Photos of"
@@ -43,21 +40,23 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
     />
   );
   if (logos) {
+    const firms = await listDealerBranding();
     return (
       <div className="flex flex-col gap-5 pb-24 lg:pb-10">
         {back}
         <h1 className="page-title">Dealer logos</h1>
-        {tabs}
+        {tabs(firms?.filter(needsLogo).length ?? 0)}
         {firms ? <DealerLogos firms={await withLogoUrls(firms)} /> : <Alert tone="error">Unable to load the dealer firms. Please try again.</Alert>}
       </div>
     );
   }
   // Only non-owners submit staff requests; the owner adds staff directly on /admin/employees.
   const canRequest = !isOwner && canSubmitStaffRequests(profile);
-  const [{ data, error }, printRes, managers] = await Promise.all([
+  const [{ data, error }, printRes, managers, missingLogos] = await Promise.all([
     supabase.rpc('list_staff_for_media'),
     supabase.rpc('list_staff_for_card_print'),
     canRequest ? supabase.rpc('list_active_managers').then((r) => r.data) : null,
+    logoCount(supabase).catch(() => 0), // the cached badge count, not the whole dealer list
   ]);
   if (error) throw new Error('The staff list could not be loaded.');
 
@@ -100,7 +99,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
     <div className="flex flex-col gap-5">
       {back}
       <StaffMediaView
-        tabs={tabs}
+        tabs={tabs(missingLogos)}
         staff={staff}
         printStaff={printStaff}
         managers={(managers ?? []) as ManagerOption[]}

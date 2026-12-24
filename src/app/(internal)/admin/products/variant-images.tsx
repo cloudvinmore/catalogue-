@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Crop, ImagePlus, Loader2, Star, X } from 'lucide
 import { showFlash } from '@/components/flash';
 import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
 import { compressToWebp } from '@/lib/images/compress';
+import { warmUploadTools } from '@/lib/images/warm-upload';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { fetchImageBlob } from '@/lib/images/cors-fetch';
@@ -128,6 +129,7 @@ export const VariantImages = memo(function VariantImages({
       setError(`Only ${cap} more ${cap === 1 ? 'photo fits' : 'photos fit'} (limit ${MAX_PHOTOS} per colour). Opening the first ${cap}.`);
     }
     if (inputRef.current) inputRef.current.value = ''; // picking the same file again must still fire
+    warmUploadTools(); // ready by the time the studio is done
     setEditor({ files: chosen, compareVariants: getCompareVariants?.() ?? [] });
   }
 
@@ -165,7 +167,7 @@ export const VariantImages = memo(function VariantImages({
       try {
         const blob = await compressToWebp(chosen[0], { watermark: null });
         const path = `products/${skuCode}/${variantSku}/${crypto.randomUUID()}.webp`;
-        const { error: upErr } = await getBrowserClient().storage.from(BUCKET).upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+        const { error: upErr } = await (await getBrowserClient()).storage.from(BUCKET).upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
         if (upErr) throw upErr;
         onUploaded(path);
         sent.current.set(path, blob);
@@ -192,7 +194,6 @@ export const VariantImages = memo(function VariantImages({
     const sharedPending = latest.current.paths.length === 0 && batch.length > 0;
     if (sharedPending) latest.current.onPendingHeroUrl?.(batch[0].preview);
 
-    const supabase = getBrowserClient();
     const results: (string | null)[] = new Array(chosen.length).fill(null);
     const update = (idx: number, patch: Partial<Upload>) => setQueue((prev) => prev.map((item) => (item.id === batch[idx].id ? { ...item, ...patch } : item)));
 
@@ -204,7 +205,7 @@ export const VariantImages = memo(function VariantImages({
         try {
           const blob = await compressToWebp(chosen[idx], { watermark: watermarkText });
           const path = `products/${skuCode}/${variantSku}/${crypto.randomUUID()}.webp`;
-          const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, {
+          const { error: upErr } = await (await getBrowserClient()).storage.from(BUCKET).upload(path, blob, {
             contentType: 'image/webp',
             cacheControl: '31536000',
             upsert: false,
