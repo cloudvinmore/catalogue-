@@ -7,10 +7,10 @@ import { useRouter } from 'next/navigation';
 export const PHOTO_LINKS_EXPIRED = 'indfurn:photo-links-expired';
 
 /** Signed product photos only: never a blob:, a public file, a staff portrait or complaint media. */
-const SIGNED_PRODUCT_PHOTO = '/object/sign/product-images/products/';
+const SIGNED_PRODUCT_PHOTO = /\/(object|render\/image)\/sign\/product-images\/products\//;
 const STAMP = 'indfurn_photo_refresh:';
 /**
- * One refresh per page in this window. A fresh link works for at least 2 hours (`signed-url-cache`), so a page cannot expire
+ * One refresh per page in this window. A fresh link works for at least 3 hours (`signed-url-cache`), so a page cannot expire
  * again inside it, and a photo that is really missing can never loop.
  */
 const QUIET_MS = 60 * 60 * 1000;
@@ -36,7 +36,7 @@ export function PhotoLinkRecovery() {
 
   useEffect(() => {
     const check = (el: EventTarget | null) => {
-      if (!(el instanceof HTMLImageElement) || !el.src.includes(SIGNED_PRODUCT_PHOTO)) return;
+      if (!(el instanceof HTMLImageElement) || !SIGNED_PRODUCT_PHOTO.test(el.src)) return;
       // Offline is not an expired link, and must not use up the one refresh.
       if (navigator.onLine === false || !claimRefresh(window.location.pathname)) return;
       router.refresh();

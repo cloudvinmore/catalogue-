@@ -15480,6 +15480,37 @@ values ('allow_media_print_card_details', '{"enabled": false}'::jsonb)
 on conflict (key) do nothing;
 -- <<< 061:schema
 
+-- >>> 062:indexes
+-- ---------------------------------------------------------------------
+-- 1. Composite & partial indexes for hot filter/sort queries
+-- ---------------------------------------------------------------------
+create index if not exists products_live_created_idx
+  on public.products (is_active, publish_status, created_at desc, name, id);
+
+create index if not exists products_live_updated_idx
+  on public.products (is_active, publish_status, updated_at desc, created_at desc);
+
+create index if not exists orders_scope_status_updated_idx
+  on public.orders_quotes (created_by, status, updated_at desc);
+
+create index if not exists orders_status_updated_idx
+  on public.orders_quotes (status, updated_at desc);
+
+create index if not exists customers_created_by_last_visit_idx
+  on public.customers (created_by, last_visited_at desc);
+
+create index if not exists customers_salesman_last_visit_idx
+  on public.customers (assigned_salesman_id, last_visited_at desc);
+
+create index if not exists customer_followups_open_due_idx
+  on public.customer_followups (due_date, assigned_to)
+  where status = 'OPEN';
+
+create index if not exists product_variants_color_lower_idx
+  on public.product_variants (lower(color_name), product_id)
+  where is_active;
+-- <<< 062:indexes
+
 -- RLS on for every table straight away (002 in step 3 does the same and adds the policies).
 alter table public.dealer_orgs enable row level security;
 alter table public.profiles enable row level security;

@@ -1,6 +1,6 @@
 import 'server-only';
 import { guardPricePayload, priceAccessFor } from '@/lib/price-guard';
-import { signImagePaths } from '@/lib/products';
+import { signThumbPaths } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand, SessionProfile } from '@/lib/types';
 import type { CatalogueIndex, IndexProduct, IndexVariant } from './catalogue-access';
@@ -37,7 +37,7 @@ export type AccessIndexResult =
 
 /**
  * Loads every active published product for the per-dealer catalogue access picker through `admin_dealer_catalogue_index()`
- * with the caller's own session, signs each hero photo once through `signImagePaths` / `signed-url-cache`, and enforces
+ * with the caller's own session, signs each hero photo once through `signThumbPaths` / `signed-url-cache`, and enforces
  * strict key-level price gating via `guardPricePayload`.
  *
  * Price keys keep their database names (`mrp_price`, `dp_price`, `price_delta`) so the guard regex catches any unexpected leak.
@@ -50,7 +50,7 @@ export async function loadCatalogueAccessIndex(profile: Pick<SessionProfile, 'pe
   const raw = (data ?? {}) as RawIndex;
   const rawProducts = Array.isArray(raw.products) ? raw.products : [];
   const heroPaths = [...new Set(rawProducts.map((p) => p.hero_path).filter((p): p is string => typeof p === 'string' && p.length > 0))];
-  const urls = heroPaths.length ? await signImagePaths(heroPaths).catch(() => ({}) as Record<string, string>) : {};
+  const urls = heroPaths.length ? await signThumbPaths(heroPaths).catch(() => ({}) as Record<string, string>) : {};
 
   const products: IndexProduct[] = rawProducts.map((p) => {
     const variants: IndexVariant[] = (Array.isArray(p.variants) ? p.variants : []).map((v) => {

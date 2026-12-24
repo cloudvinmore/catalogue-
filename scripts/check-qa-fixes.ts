@@ -3,7 +3,8 @@
  *
  * Pure checks for the QA audit fixes that live in app code (migration 054's SQL is checked by its own check row when pasted):
  * the temporary-password door, the credit note number rule (JS mirror of app.looks_like_amount), a discount without a type,
- * bulk colour-SKU collisions on an update, the compare screen's spec rows, and the shortlist's visit scope.
+ * bulk colour-SKU collisions on an update, the compare screen's spec rows, the shortlist's visit scope, and the order of search
+ * suggestions.
  * No database, no network, no dependency. Exits 1 on the first failed group.
  */
 import { mayReplaceTemporaryPassword } from '../src/lib/auth/temporary-password';
@@ -12,6 +13,7 @@ import { discountError } from '../src/lib/money';
 import { addItemSchema, orderOpSchema } from '../src/lib/validation/order';
 import { autoVariantSku, planProduct, type ExistingProduct, type SheetProduct } from '../src/lib/bulk-products';
 import { shownSpecRows, specRows } from '../src/lib/specs';
+import { rankHits } from '../src/lib/search-normalize';
 import { readShortlist, scopeShortlistToVisit, SHORTLIST_OWNER_KEY, writeShortlist } from '../src/lib/shortlist-storage';
 
 let failed = 0;
@@ -115,6 +117,16 @@ check('no visit: picks stay', !scopeShortlistToVisit(null) && readShortlist().le
 check('first visit adopts picks made before it', !scopeShortlistToVisit('visit-a') && readShortlist().length === 1 && store.get(SHORTLIST_OWNER_KEY) === 'visit-a');
 check('same visit again: nothing changes', !scopeShortlistToVisit('visit-a') && readShortlist().length === 1);
 check('another visit clears the list', scopeShortlistToVisit('visit-b') && readShortlist().length === 0 && store.get(SHORTLIST_OWNER_KEY) === 'visit-b');
+
+/* 7. Search suggestions: exact code, then name starts with it, then in stock, else newest first as read */
+const hit = (id: string, name: string, availability: string | null = 'Ready stock') => ({ id, sku_code: `GN-${id}`, name, availability });
+const order = (term: string, matches: { product_id: string; variant_sku: string }[] = []) =>
+  rankHits([hit('1', 'New Alexa side', 'Out of stock'), hit('2', 'Grand Alexa'), hit('3', 'Alexa lounge', 'Out of stock'), hit('4', 'Alexa'), hit('5', 'Old Alexa', null)], term, matches)
+    .map((h) => h.id)
+    .join('');
+check('search order: name first, then stock, then newest', order('alexa') === '43251', order('alexa'));
+check('search order: an exact product code comes first', order('gn-1').startsWith('1'), order('gn-1'));
+check('search order: an exact colour code comes first', order('gn-5-blk', [{ product_id: '5', variant_sku: 'GN-5-BLK' }]).startsWith('5'));
 
 console.log(`${passed} checks passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1,5 +1,5 @@
-import { FormPageSkeleton } from '@/components/page-skeletons';
+import { CardPageSkeleton } from '@/components/page-skeletons';
 
-export default function Loading() {
-  return <FormPageSkeleton label="Loading product" />;
+export default function PendingProductLoading() {
+  return <CardPageSkeleton label="Loading product review" cards={3} />;
 }

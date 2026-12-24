@@ -154,7 +154,7 @@ export function ShortlistSheet({ canQuote, customerName }: ShortlistRights) {
               </span>
             </>
           );
-          const thumb = <span className="size-16 shrink-0 overflow-hidden rounded-field bg-tint">{photo ? <img src={photo} alt="" className="size-full object-cover object-[50%_82%]" /> : null}</span>;
+          const thumb = <span className="size-16 shrink-0 overflow-hidden rounded-field bg-tint">{photo ? <img src={photo} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : null}</span>;
           if (choosing) {
             return (
               <li key={item.id}>

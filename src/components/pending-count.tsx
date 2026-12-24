@@ -14,7 +14,7 @@ type Setters = {
   workspace: (next: Record<string, number>) => void;
 };
 const Setter = createContext<Setters | null>(null);
-const EVERY = 60_000;
+const EVERY = 180_000;
 /** Coming back to the tab asks again only if the number is older than this. */
 const STALE_AFTER = 30_000;
 /** Never two reads closer than this, unless something says the number changed (refreshPendingCounts). */

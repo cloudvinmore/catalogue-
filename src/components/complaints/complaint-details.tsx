@@ -31,7 +31,7 @@ export function ComplaintDetails({
       <div className="flex items-center gap-3.5">
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
           {thumbUrl ? (
-            <img src={thumbUrl} alt="" width={64} height={64} className="size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
+            <img src={thumbUrl} alt="" width={64} height={64} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
           ) : (
             <ImageOff className="size-5" aria-hidden />
           )}

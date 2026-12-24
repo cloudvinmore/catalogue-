@@ -1,7 +1,7 @@
 import 'server-only';
 import { parseBrand } from '@/lib/catalogue-shared';
 import { assertPriceFree } from '@/lib/price-guard';
-import { signImagePaths } from '@/lib/products';
+import { signThumbPaths } from '@/lib/products';
 import { isOutOfStock, stockSummary } from '@/lib/specs';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand } from '@/lib/types';
@@ -52,7 +52,7 @@ export async function loadDemand(opts: { firmId: string | null; search: string; 
     throw new Error(error.message);
   }
   const raw = data as Raw;
-  const urls = await signImagePaths([...new Set([...raw.top, ...raw.rows].map((p) => p.hero_path).filter((p): p is string => !!p))]);
+  const urls = await signThumbPaths([...new Set([...raw.top, ...raw.rows].map((p) => p.hero_path).filter((p): p is string => !!p))]);
   const product = (p: RawProduct): DemandProduct => ({
     productId: p.product_id,
     name: p.name,

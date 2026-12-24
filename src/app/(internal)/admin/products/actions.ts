@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import { exportRows, countPlan, sheetProductsSchema, type BulkAccess, type PlanCounts, type PlanItem, type UpsertProduct } from '@/lib/bulk-products';
 import { applyDrafts, applyRequests, applyUpserts, loadExportProducts, planAll, type Failure } from '@/lib/bulk-products-server';
 import { assertPriceFree } from '@/lib/price-guard';
-import { PRODUCT_IMAGES_BUCKET, getProductForMedia, getProductSubmission, type ProductSubmission } from '@/lib/products';
+import { PRODUCT_IMAGES_BUCKET, getProductForMedia, getProductSubmission, signThumbPaths, type ProductSubmission } from '@/lib/products';
 import {
   approveSubmissionSchema,
   approveUpdateSchema,
@@ -813,4 +813,24 @@ export async function bulkApproveProducts(input: unknown): Promise<ActionResult<
 
   if (approved) refresh();
   return { ok: true, data: { approved, failed } };
+}
+
+/** Signs active colour thumbnails lazily when `StockOverlay` opens on `/admin/products` (never trusts client paths). */
+export async function loadVariantThumbs(productId: string): Promise<ActionResult<Record<string, string>>> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(productId).success) return { ok: false, error: NOT_FOUND };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('product_variants')
+    .select('id, images')
+    .eq('product_id', productId)
+    .eq('is_active', true);
+  if (error) return { ok: false, error: 'Unable to load colour thumbnails.' };
+  const firstPaths = ((data ?? []) as { id: string; images: string[] | null }[])
+    .flatMap((v) => (v.images?.[0] ? [[v.id, v.images[0]] as const] : []));
+  const urls = await signThumbPaths(firstPaths.map(([, p]) => p));
+  const out: Record<string, string> = {};
+  for (const [id, path] of firstPaths) if (urls[path]) out[id] = urls[path];
+  return { ok: true, data: out };
 }

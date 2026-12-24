@@ -100,9 +100,6 @@ export function StaffMediaView({
   const photoCounts = Object.fromEntries(
     PHOTO_FILTERS.map((f) => [f, found.filter((p) => inDept(p, dept) && inCompany(p, company) && (!activeOnly || p.is_active) && hasPhoto(p, f)).length]),
   );
-  const companyCounts = Object.fromEntries(
-    COMPANY_FILTERS.map((c) => [c, found.filter((p) => inDept(p, dept) && hasPhoto(p, photo) && (!activeOnly || p.is_active) && inCompany(p, c)).length]),
-  );
   const person = staff.find((p) => p.id === editing) ?? null;
 
   const printById = useMemo(() => new Map(printStaff.map((p) => [p.id, p])), [printStaff]);
@@ -146,7 +143,7 @@ export function StaffMediaView({
                 </Button>
               ) : (
                 <Button variant="outline" onClick={startPrintMode}>
-                  <Printer aria-hidden /> Print / Export IDs
+                  <Printer aria-hidden /> Print IDs
                 </Button>
               )
             ) : null}
@@ -164,8 +161,8 @@ export function StaffMediaView({
       {tabs}
 
       <div className="flex flex-col gap-3">
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_15rem]">
-        <div className="relative">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_11rem_15rem]">
+        <div className="relative col-span-2 md:col-span-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input
             type="search"
@@ -183,8 +180,15 @@ export function StaffMediaView({
             }}
           />
         </div>
+        <Select aria-label="Company" value={company} onChange={(e) => setCompany(e.target.value as CompanyFilter)}>
+          {COMPANY_FILTERS.map((c) => (
+            <option key={c} value={c}>
+              {c === 'All' ? 'Company' : c}
+            </option>
+          ))}
+        </Select>
         <Select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)}>
-          <option value="All">All departments</option>
+          <option value="All">Department</option>
           {DEPARTMENTS.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -193,9 +197,8 @@ export function StaffMediaView({
         </Select>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Pills label="Company" value={company} options={COMPANY_FILTERS} counts={companyCounts} onChange={setCompany} />
           <Pills label="Photo" value={photo} options={PHOTO_FILTERS} counts={photoCounts} onChange={setPhoto} />
-          <label className="ml-auto inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm text-ink">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm text-ink">
             <input
               type="checkbox"
               checked={activeOnly}

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LogOut } from 'lucide-react';
@@ -42,8 +43,6 @@ export default async function DealerAppLayout({ children }: { children: React.Re
     // This login's hearts, once for every screen.
     ready ? dealerWishlistIds() : null,
   ]);
-  // A count with the dealer's own session: unread alerts plus pickup codes waiting (never a code or text from a ticket).
-  const bell = ready && complaints ? await dealerBellCount(profile.id) : { due: 0, unread: 0 };
 
   return (
     // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
@@ -54,7 +53,11 @@ export default async function DealerAppLayout({ children }: { children: React.Re
       {ready ? <NotificationBridge /> : null}
       {/* Never polls (`initial` null): the number follows server renders, which NotificationBridge asks for when an alert arrives. */}
       <PendingCountProvider initial={null}>
-        <PendingSeed bell={bell} at={Date.now()} />
+        {ready && complaints ? (
+          <Suspense fallback={null}>
+            <DealerBellSeed profileId={profile.id} />
+          </Suspense>
+        ) : null}
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">
           Skip to content
         </a>
@@ -95,4 +98,10 @@ export default async function DealerAppLayout({ children }: { children: React.Re
       </PendingCountProvider>
     </div>
   );
+}
+
+/** Streamed after the dealer shell paints so the header Bell never blocks navigation. */
+async function DealerBellSeed({ profileId }: { profileId: string }) {
+  const bell = await dealerBellCount(profileId);
+  return <PendingSeed bell={bell} at={Date.now()} />;
 }

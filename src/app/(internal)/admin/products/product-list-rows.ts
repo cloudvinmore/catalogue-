@@ -1,10 +1,10 @@
 import 'server-only';
-import { getProductForMedia, heroImagePath, listAdminProducts, listProductsForMedia, listPublicVariants, signImagePaths } from '@/lib/products';
+import { getProductForMedia, heroImagePath, listAdminProducts, listProductsForMedia, listPublicVariants, signThumbPaths } from '@/lib/products';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { round2 } from '@/lib/money';
 import { quoteRanks } from '@/lib/quote-hits';
 import { searchKey } from '@/lib/search-normalize';
-import { outOfStockVariantIds, specRows } from '@/lib/specs';
+import { outOfStockVariantIds } from '@/lib/specs';
 import { needsAngles } from './angles';
 import type { PublishStatus } from '@/lib/publish';
 import type { Brand, VariantRow } from '@/lib/types';
@@ -54,19 +54,13 @@ export type ProductListRow = {
   prices?: { dp: number; mrp: number };
 };
 
-type DraftVariant = Omit<ProductListVariant, 'thumbUrl'> & { thumbPath: string | null };
-type Draft = Omit<ProductListRow, 'hero' | 'variants'> & { heroPath: string | null; variantDrafts: DraftVariant[] | null };
+type Draft = Omit<ProductListRow, 'hero' | 'variants'> & { heroPath: string | null; variantDrafts: ProductListVariant[] | null };
 type Colour = Pick<VariantRow, 'variant_sku' | 'color_name' | 'images' | 'is_hero'>;
 
 const keyOf = (p: { name: string; sku_code: string; categories: string[] }, colours: Colour[]) =>
   searchKey([p.name, p.sku_code, ...p.categories, ...colours.flatMap((v) => [v.variant_sku, v.color_name])]);
 
-/** The stored availability, read the way the product page reads it (`specRows` also takes an older key); no default is made up. */
-function availabilityOf(specs: Record<string, unknown> | null): string | null {
-  return specRows(specs).find((r) => r.key === 'availability')?.value ?? null;
-}
-
-/** Owner and catalogue editors: base tables, prices included. */
+/** Owner and catalogue editors: base tables, prices included. Only hero photo is signed upfront; variant thumbs load lazily in StockOverlay. */
 async function pricedRows(): Promise<Draft[]> {
   const list = await listAdminProducts();
   return list.map((p) => {
@@ -94,14 +88,14 @@ async function pricedRows(): Promise<Draft[]> {
           variant_sku: v.variant_sku,
           color_name: v.color_name,
           color_hex: v.color_hex,
-          thumbPath: v.images[0] ?? null,
+          thumbUrl: null,
           ...(mrp > 0 ? { prices: { dp: round2(dp + delta), mrp: round2(mrp + delta) } } : {}),
         };
       }),
-      outOfStockVariantIds: outOfStockVariantIds(p.specs),
+      outOfStockVariantIds: outOfStockVariantIds({ out_of_stock_variants: p.out_of_stock_variants }),
       colours: on.length,
       uncovered: on.filter((v) => !v.images.length).length,
-      availability: availabilityOf(p.specs),
+      availability: p.availability ?? null,
       key: keyOf(p, p.product_variants),
       // A product waiting for pricing has no price yet.
       ...(mrp > 0 ? { prices: { dp, mrp } } : {}),
@@ -158,20 +152,15 @@ export async function loadProductRows(full: boolean): Promise<ProductListRow[]> 
   const drafts = full ? await pricedRows() : await mediaRows();
   // The caller (the page) has checked media rights, which quoteRanks needs.
   const ranks = drafts.some(needsAngles) ? await quoteRanks() : new Map<string, number>();
-  const paths = drafts.flatMap((d) => [
-    ...(d.heroPath ? [d.heroPath] : []),
-    ...(d.variantDrafts ? d.variantDrafts.flatMap((v) => (v.thumbPath ? [v.thumbPath] : [])) : []),
-  ]);
-  const urls = await signImagePaths(paths);
+  // Sign only hero photos upfront; StockOverlay fetches variant thumbs on demand when opened.
+  const urls = await signThumbPaths(drafts.flatMap((d) => (d.heroPath ? [d.heroPath] : [])));
   return drafts.map(({ heroPath, variantDrafts, ...row }) => ({
     ...row,
     ...(needsAngles(row) ? { quoteRank: ranks.get(row.id) ?? ranks.size } : {}),
     // The printed brand name is searchable too ("vesla sofa").
     key: `${row.key} ${formatBrandLabel(row.brand).toLowerCase()}`,
     hero: heroPath ? (urls[heroPath] ?? null) : null,
-    variants: variantDrafts
-      ? variantDrafts.map(({ thumbPath, ...v }) => ({ ...v, thumbUrl: thumbPath ? (urls[thumbPath] ?? null) : null }))
-      : null,
+    variants: variantDrafts,
   }));
 }
 

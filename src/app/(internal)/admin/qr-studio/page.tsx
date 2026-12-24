@@ -3,7 +3,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { createClient } from '@/lib/supabase/server';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
-import { listPublicVariants, signImagePaths } from '@/lib/products';
+import { listPublicVariants, signThumbPaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
 import type { Brand } from '@/lib/types';
 import { QrStudio, type StudioProduct } from './qr-studio';
@@ -32,7 +32,12 @@ export default async function QrStudioPage() {
     byProduct.set(v.product_id, list);
     if (v.images?.[0] && (v.is_hero || !cover.has(v.product_id))) cover.set(v.product_id, v.images[0]);
   }
-  const urls = await signImagePaths([...new Set(cover.values())]);
+  // Sign only the first 40 cover photos upfront; QrStudio signs additional filtered rows on demand.
+  const firstPaths = (products ?? [])
+    .slice(0, 40)
+    .map((p) => cover.get(p.id))
+    .filter((x): x is string => Boolean(x));
+  const urls = await signThumbPaths([...new Set(firstPaths)]);
   const data: StudioProduct[] = (products ?? []).map((p) => ({
     id: p.id,
     sku_code: p.sku_code,

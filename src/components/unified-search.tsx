@@ -105,7 +105,7 @@ export function UnifiedSearchField(props: Props) {
 function Thumb({ src }: { src: string | null }) {
   const [broken, setBroken] = useState(false);
   if (!src || broken) return <ImageOff className="size-4 text-muted" aria-hidden />;
-  return <img src={src} alt="" width={56} height={56} onError={() => setBroken(true)} className="size-full object-cover" />;
+  return <img src={src} alt="" width={56} height={56} loading="lazy" decoding="async" onError={() => setBroken(true)} className="size-full object-cover" />;
 }
 
 type Products = { term: string; hits: SearchHit[]; closest: boolean; failed: boolean };

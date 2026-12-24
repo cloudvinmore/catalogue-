@@ -53,6 +53,26 @@ export function gstinCompact(raw: string): string | null {
   return /^[0-9]{2}[A-Z0-9]{13}$/.test(v) ? v : null;
 }
 
+/** How many matches a product search reads before `rankHits` picks the few it shows. */
+export const SEARCH_POOL = 100;
+
+/**
+ * Best suggestions first: the exact product or colour code, then names that start with what was typed, then in stock before out of
+ * stock. Everything else keeps the order it came in (newest first). `matches` are the colours whose code or name matched.
+ */
+export function rankHits<T extends { id: string; sku_code: string; name: string; availability?: string | null }>(rows: T[], term: string, matches: { product_id: string; variant_sku: string }[]): T[] {
+  const typed = tidySearch(term).toLowerCase();
+  const exact = new Set(matches.filter((m) => m.variant_sku.toLowerCase() === typed).map((m) => m.product_id));
+  const rank = (r: T) =>
+    (r.sku_code.toLowerCase() === typed || exact.has(r.id) ? 0 : 4) +
+    (tidySearch(r.name).toLowerCase().startsWith(typed) ? 0 : 2) +
+    ((r.availability ?? '').trim().toLowerCase() === 'out of stock' ? 1 : 0);
+  return rows
+    .map((r, i) => ({ r, i, k: rank(r) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((x) => x.r);
+}
+
 /**
  * PostgREST filter for a product search (staff and dealer): every word must appear in search_text, OR the product has a
  * matching colour. `term` must already be sanitised (sanitizeSearch).

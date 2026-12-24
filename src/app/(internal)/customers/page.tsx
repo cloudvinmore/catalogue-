@@ -11,7 +11,7 @@ import { TabLinks } from '@/components/ui/tab-links';
 import { requirePermission } from '@/lib/auth/session';
 import { canWorkOrders, ownSalesScope } from '@/lib/auth/permissions';
 import { getActiveCustomer } from '@/lib/customer-session';
-import { countCustomers, CUSTOMER_SORTS, findReturningCustomer, listCustomerRows, openDraftIds, type CustomerSort } from '@/lib/customers';
+import { countCustomerPills, countCustomers, CUSTOMER_SORTS, findReturningCustomer, listCustomerRows, openDraftIds, type CustomerSort } from '@/lib/customers';
 import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
 import { getVisitLocks } from '@/lib/visit-lock';
 import { formatDayRange, istDay, istDayEnd, istDayStart, monthStart, weekStart } from '@/lib/ist-date';
@@ -75,15 +75,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   };
   const canQuote = canWorkOrders(profile);
 
-  const [{ rows, hasMore }, found, openFollowups, board, total, newThisWeek, incomplete] = await Promise.all([
+  const [{ rows, hasMore }, found, openFollowups, board, pills] = await Promise.all([
     followingUp ? { rows: [], hasMore: false } : listCustomerRows({ ...filters, sort, limit }),
     followingUp ? 0 : countCustomers(filters),
     countOpenFollowups(),
     followingUp ? loadFollowupBoard() : null,
-    followingUp ? 0 : countCustomers({}),
-    followingUp ? 0 : countCustomers({ addedSince: weekFrom }),
-    followingUp ? 0 : countCustomers({ incomplete: true }),
+    followingUp ? { total: 0, newThisWeek: 0, incomplete: 0 } : countCustomerPills(weekFrom),
   ]);
+  const { total, newThisWeek, incomplete } = pills;
 
   const href = (patch: Partial<Search>) => {
     const query = new URLSearchParams();

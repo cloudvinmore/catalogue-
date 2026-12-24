@@ -218,7 +218,7 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
                 <span aria-hidden className="flex -space-x-2">
                   {items.slice(0, 4).map((it) => (
                     <span key={it.id} className="inline-flex size-8 shrink-0 overflow-hidden rounded-tag border border-surface bg-tint">
-                      {it.heroUrl ? <img src={it.heroUrl} alt="" className="size-full object-cover object-[50%_80%]" /> : null}
+                      {it.heroUrl ? <img src={it.heroUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_80%]" /> : null}
                     </span>
                   ))}
                 </span>

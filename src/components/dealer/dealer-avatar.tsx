@@ -9,7 +9,7 @@ export function DealerAvatar({ name, photo, logo, className }: { name: string; p
   const src = photo || logo;
   return (
     <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-surface text-sm font-semibold text-ink-2', className)}>
-      {src ? <img src={src} alt="" draggable={false} className={photo ? 'size-full object-cover object-[50%_28%]' : 'size-full object-contain p-[12%]'} /> : monogram(name)}
+      {src ? <img src={src} alt="" draggable={false} decoding="async" className={photo ? 'size-full object-cover object-[50%_28%]' : 'size-full object-contain p-[12%]'} /> : monogram(name)}
     </span>
   );
 }

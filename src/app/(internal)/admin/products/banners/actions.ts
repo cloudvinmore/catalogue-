@@ -1,8 +1,9 @@
 'use server';
 
 import { removeMedia } from '@/lib/storage-urls';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { z } from 'zod';
+import { HERO_BANNERS_CACHE_TAG } from '@/lib/global-cache';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
@@ -68,6 +69,12 @@ async function writeBanners(supabase: Awaited<ReturnType<typeof createClient>>, 
   return supabase.from('app_settings').upsert({ key: HERO_BANNERS_KEY, value: serializeBanners(state) }, { onConflict: 'key' });
 }
 
+function refreshBanners() {
+  revalidateTag(HERO_BANNERS_CACHE_TAG);
+  revalidatePath('/admin/products/banners');
+  revalidatePath('/');
+}
+
 /**
  * Appends a newly uploaded slide (max 6 per view) with its size and focal point: a WebP image (`banners/<view>-<stamp>.webp`)
  * or a looping MP4 / WebM video in hero-videos with its WebP poster.
@@ -100,8 +107,7 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
     return { ok: false, error: dbMessage(error) };
   }
 
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }
 
@@ -140,8 +146,7 @@ export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, sl
   }
 
   await removeSlideFiles(supabase, [old]);
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }
 
@@ -169,8 +174,7 @@ export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): 
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: unique });
   if (error) return { ok: false, error: dbMessage(error) };
 
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }
 
@@ -190,8 +194,7 @@ export async function removeHeroBannerSlide(view: unknown, path: unknown): Promi
   if (error) return { ok: false, error: dbMessage(error) };
 
   await removeSlideFiles(supabase, removed.length ? removed : [{ path }]);
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }
 
@@ -209,8 +212,7 @@ export async function removeHeroBanner(view: unknown): Promise<ActionResult> {
   if (error) return { ok: false, error: dbMessage(error) };
 
   if (previous.length > 0) await removeSlideFiles(supabase, previous);
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }
 
@@ -229,8 +231,7 @@ export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, 
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
   if (error) return { ok: false, error: dbMessage(error) };
 
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }
 
@@ -268,8 +269,7 @@ export async function setBannerProduct(input: unknown): Promise<ActionResult<{ p
   const { error } = await writeBanners(supabase, { ...banners, [view]: slides });
   if (error) return { ok: false, error: dbMessage(error) };
 
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true, data: link };
 }
 
@@ -285,7 +285,6 @@ export async function saveBannerDelay(delayMs: unknown): Promise<ActionResult> {
   const { error } = await writeBanners(supabase, { ...banners, delayMs: parsed.data });
   if (error) return { ok: false, error: dbMessage(error) };
 
-  revalidatePath('/admin/products/banners');
-  revalidatePath('/');
+  refreshBanners();
   return { ok: true };
 }

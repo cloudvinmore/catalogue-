@@ -1,14 +1,15 @@
 import 'server-only';
 import { cache } from 'react';
-import { unstable_cache } from 'next/cache';
 import { MEDIA_ACCESS, canAccess, canApproveDealers, isGraphics, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
+import { sharedOutsideRender } from '@/lib/global-cache';
 import { getComplaintCounts } from '@/lib/complaints/queue';
 import { needsLogo } from '@/lib/dealer/branding';
 import { waitingOnIndfurn } from '@/lib/dealer/requests';
 import type { DealerBrandingFirm, DealerOverview } from '@/lib/dealer/shared';
 import { NO_PENDING, type PendingCounts } from '@/lib/pending-shared';
 import { readMissingDetails, type MediaListItem } from '@/lib/products';
+import { noteRpcFallback } from '@/lib/rpc-fallback';
 import type { SessionProfile } from '@/lib/types';
 
 type Queued = Pick<MediaListItem, 'publish_status' | 'submitted_by'>;
@@ -26,15 +27,22 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 
 /*
  * Three numbers have no count function in the database and cost a long read: products missing details, dealer requests, dealer
- * logos. Each is the same for everyone allowed to see it, so one read is shared by all of them: kept for `seconds`, and dropped
- * early by any revalidatePath('/', 'layout'), which every save that changes them calls. Ask only for a person who has the tab.
- * The window in the key stops an old number being served while a new one is read. A failed read throws, so it is never kept.
+ * logos. Executed outside the page render store (`sharedOutsideRender`), so unrelated `revalidatePath('/', 'layout')` calls do
+ * not flush them and trigger repeated scans. Each number is shared only across users allowed to see it; failures throw so they
+ * are never cached.
  */
 export function sharedNumber<T>(name: string, seconds: number, read: () => Promise<T>): Promise<T> {
-  return unstable_cache(read, ['pending', name, String(Math.floor(Date.now() / (seconds * 1000)))], { revalidate: seconds })();
+  return sharedOutsideRender(['pending', name], seconds, read);
 }
 
-const detailsCount = (supabase: Client) => sharedNumber('details', 300, async () => (await readMissingDetails(supabase)).size);
+const detailsCount = (supabase: Client) =>
+  sharedNumber('details', 300, async () => {
+    const { data, error } = await supabase.rpc('count_products_missing_details');
+    if (!error && typeof data === 'number') return data;
+    if (!error && typeof data === 'string' && /^\d+$/.test(data)) return Number(data);
+    noteRpcFallback('count_products_missing_details', error);
+    return (await readMissingDetails(supabase)).size;
+  });
 
 /** Short: a dealer registers on their own phone, which refreshes nothing on the staff side. */
 export const dealerCounts = (supabase: Client) =>
@@ -46,7 +54,7 @@ export const dealerCounts = (supabase: Client) =>
     return { active: dealers.filter((d) => d.status === 'ACTIVE').length, approvals: approvals.length, seats: seats.length, staff: staff.length };
   });
 
-const logoCount = (supabase: Client) =>
+export const logoCount = (supabase: Client) =>
   sharedNumber('dealer-logos', 300, async () => {
     const { data, error } = await supabase.rpc('marketing_list_dealer_firms');
     if (error) throw new Error(error.message);

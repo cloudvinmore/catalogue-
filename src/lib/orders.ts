@@ -4,6 +4,7 @@ import { canAccess, ownSalesScope } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { LOOSE_PIECE_RULE_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
 import type { Viewer } from '@/lib/catalogue';
 import { isMrpOnlySegment, type Segment } from '@/lib/customer-shared';
 import { getDiscountCaps } from '@/lib/discounts';
@@ -22,7 +23,7 @@ import {
   type GstType,
 } from '@/lib/money';
 import { townOf } from '@/lib/town';
-import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import { sanitizeSearch, signImagePaths, signThumbPaths } from '@/lib/products';
 import {
   effectiveQty,
   isLockedStatus,
@@ -187,8 +188,12 @@ export async function recalcOrder(supabase: Sb, orderId: string): Promise<void> 
   // Any write re-runs the loose-piece trigger (058), so every draft line takes today's percentage and carton size.
   const { error: refreshError } = await supabase.from('order_items').update({ loose_surcharge: 0 }).eq('order_id', orderId);
   if (refreshError && !NO_COLUMN.has(refreshError.code ?? '')) throw dbFail(refreshError);
-  // `*`, so this still reads before 058 has been run.
-  const { data: items, error: itemsError } = await supabase.from('order_items').select('*').eq('order_id', orderId);
+  // Explicit columns (falling back if 058 columns are absent).
+  let itemsRes = await supabase.from('order_items').select('id, base_unit_price, requested_qty, net_unit_price, gst_rate, line_total, loose_surcharge').eq('order_id', orderId);
+  if (itemsRes.error && NO_COLUMN.has(itemsRes.error.code ?? '')) {
+    itemsRes = (await supabase.from('order_items').select('id, base_unit_price, requested_qty, net_unit_price, gst_rate, line_total').eq('order_id', orderId)) as typeof itemsRes;
+  }
+  const { data: items, error: itemsError } = itemsRes;
   if (itemsError) throw dbFail(itemsError);
   const inclusive = isGstInclusiveTier(order.pricing_tier as Tier);
   const lines = ((items ?? []) as Row[]).map((i) => ({
@@ -591,10 +596,27 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   const order = o as unknown as Row;
   const status = order.status as OrderStatus;
 
-  const [{ data: items }, revision] = await Promise.all([
-    supabase.from('order_items').select('*').eq('order_id', id).order('created_at'),
+  const [itemsRes, revision] = await Promise.all([
+    supabase
+      .from('order_items')
+      .select(
+        'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total, pack_qty, loose_pct, loose_surcharge',
+      )
+      .eq('order_id', id)
+      .order('created_at'),
     order.revision_of_id ? supabase.from('orders_quotes').select('doc_number').eq('id', order.revision_of_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  let items = itemsRes.data as Row[] | null;
+  if (itemsRes.error && NO_COLUMN.has(itemsRes.error.code ?? '')) {
+    const fallback = await supabase
+      .from('order_items')
+      .select(
+        'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total',
+      )
+      .eq('order_id', id)
+      .order('created_at');
+    items = fallback.data as Row[] | null;
+  }
 
   const itemRows = (items ?? []) as Row[];
   const missingVariantIds = [...new Set(itemRows.filter((i) => !i.image_snapshot && i.variant_id).map((i) => i.variant_id as string))];
@@ -620,13 +642,13 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   // A draft on dealer price shows today's loose-piece rule, which the next write stores. An issued document shows what was
   // stored. Before 058 the column is absent and nothing is charged (the database would not count it).
   const liveCartons = status === 'DRAFT' && order.pricing_tier === 'DP' && itemRows.some((i) => 'loose_surcharge' in i);
-  const [sizes, rule] = liveCartons
+  const [sizes, looseRuleValue] = liveCartons
     ? await Promise.all([
         cartonSizes(supabase, [...new Set(itemRows.flatMap((i) => (i.product_id ? [i.product_id as string] : [])))]),
-        supabase.from('app_settings').select('value').eq('key', 'loose_piece_rule').maybeSingle(),
+        sharedSetting('loose_piece_rule', LOOSE_PIECE_RULE_CACHE_TAG, () => supabase.from('app_settings').select('value').eq('key', 'loose_piece_rule').maybeSingle()),
       ])
     : [null, null];
-  const loosePctToday = parseLoosePct(rule?.data?.value);
+  const loosePctToday = parseLoosePct(looseRuleValue);
   const lines: OrderLine[] = itemRows.map((i, idx) => {
     const qty = effectiveQty(i.requested_qty, i.verified_qty ?? null, status);
     const imgPath = linePaths[idx];
@@ -758,18 +780,32 @@ export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus
 
 export type OrderCounts = Record<'draft' | 'quotation' | 'pi' | 'expiring' | 'cancelled', number | null>;
 
-/** How many documents of each kind are in this person's scope (one customer's when named). Null = could not be read. */
+/** How many documents of each kind are in this person's scope (one customer's when named). Single RPC via `062` with head-count fallback. */
 export async function countOrders(customerId?: string): Promise<OrderCounts> {
   const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
+  const w = expiringWindow();
+  const rpcRes = await supabase.rpc('order_status_counts', {
+    p_customer_id: customerId ?? null,
+    p_expiring_from: w.from,
+    p_expiring_to: w.to,
+  });
+  if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
+    const r = rpcRes.data as Partial<Record<keyof OrderCounts, number | string>>;
+    const asNum = (v: unknown) => (v == null ? 0 : Number(v));
+    return {
+      draft: asNum(r.draft),
+      quotation: asNum(r.quotation),
+      pi: asNum(r.pi),
+      expiring: asNum(r.expiring),
+      cancelled: asNum(r.cancelled),
+    };
+  }
   const count = async (group: string) => {
     const { statuses } = ORDER_GROUPS[group];
     let query = supabase.from('orders_quotes').select('id', { count: 'exact', head: true }).in('status', statuses);
     if (scope) query = query.eq('created_by', scope);
     if (customerId) query = query.eq('customer_id', customerId);
-    if (group === 'expiring') {
-      const w = expiringWindow();
-      query = query.gte('quoted_at', w.from).lte('quoted_at', w.to);
-    }
+    if (group === 'expiring') query = query.gte('quoted_at', w.from).lte('quoted_at', w.to);
     const { count: n, error } = await query;
     return error ? null : (n ?? 0);
   };
@@ -827,9 +863,12 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
   const counts = new Map<string, number>();
   const lines = new Map<string, RateLine[]>();
   const covers = new Map<string, string>(); // one photo per document, of its first product that has one
-  for (let i = 0; i < rows.length; i += 100) {
-    const ids = rows.slice(i, i + 100).map((r) => r.id as string);
-    const { data: items } = await supabase.from('order_items').select('order_id, product_id, variant_id, base_unit_price, image_snapshot').in('order_id', ids).order('created_at');
+  const chunks: string[][] = [];
+  for (let i = 0; i < rows.length; i += 100) chunks.push(rows.slice(i, i + 100).map((r) => r.id as string));
+  const chunkResults = await Promise.all(
+    chunks.map((ids) => supabase.from('order_items').select('order_id, product_id, variant_id, base_unit_price, image_snapshot').in('order_id', ids).order('created_at')),
+  );
+  for (const { data: items } of chunkResults) {
     for (const it of (items ?? []) as Row[]) {
       counts.set(it.order_id, (counts.get(it.order_id) ?? 0) + 1);
       if (it.image_snapshot && !covers.has(it.order_id)) covers.set(it.order_id, it.image_snapshot);
@@ -840,7 +879,7 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
   }
   const drafts = rows.filter((r) => r.status === 'DRAFT').slice(0, 100);
   const [photos, blocked, outdated] = await Promise.all([
-    signImagePaths([...new Set(covers.values())]).catch(() => ({}) as Record<string, string>),
+    signThumbPaths([...new Set(covers.values())]).catch(() => ({}) as Record<string, string>),
     blockedLineCounts(supabase, drafts.map((r) => ({ id: r.id as string, lines: lines.get(r.id as string) ?? [] }))),
     priceCheck
     ? findOutdatedOrders(

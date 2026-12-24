@@ -836,3 +836,17 @@ Run after 060, as one query. **Run it again after re-running 002, 014, 015, 045,
 | `public.rotate_id_card_token(uuid)` | Restricted to Owner-only (`app.is_admin()`); delegates to `owner_replace_staff_card` so old tokens remain in history |
 | `public.list_staff_for_card_print()` | Callable by `app.can_work_staff_photos()`. Excludes `super_admin`, dealers, and prices; returns `work_phone` only when `show_phone_on_card = true`, and `doj`/`blood_group`/`emergency_phone` only for Owner or when `allow_media_print_card_details.enabled = true` |
 | `public.log_staff_card_print_export(...)` | Callable by `app.can_work_staff_photos()`. Records export audit rows using `auth.uid()` |
+
+## 062_performance_indexes_and_rpcs.sql
+
+Run after 061, as one query. Idempotent. Needs 048, 055 and 057 on the database. `001` carries the `062:indexes` block and `002` the `062:rpcs` block, verbatim. All 9 RPCs are `security invoker`, `set search_path = ''`, revoked from `public, anon`, granted to `authenticated`, and preserve 100% of RLS, `048` own-record scoping, and `055` dealer rules.
+
+| Object | What it is |
+| --- | --- |
+| 8 composite / partial indexes | `products_live_created_idx`, `products_live_updated_idx`, `orders_scope_status_updated_idx`, `orders_status_updated_idx`, `customers_created_by_last_visit_idx`, `customers_salesman_last_visit_idx`, `customer_followups_open_due_idx` (`where status = 'OPEN'`), `product_variants_color_lower_idx` (`where is_active`) |
+| `public.catalogue_colours(text[], text)` / `dealer_catalogue_colours(text, text)` | Single SQL colour aggregation over `products_public` / `dealer_products` (replaces 5,000 + 10,000-row JS scan and fixes >1,000-row PostgREST truncation) |
+| `public.dealer_catalogue_categories(text)` / `dealer_brand_counts()` | Single SQL category and brand counts over `dealer_products` (`055` rules automatic) |
+| `public.catalogue_letters(...)` / `dealer_catalogue_letters(...)` | Distinct starting letters (`A–Z` / `'#'`) when no search term is typed |
+| `public.order_status_counts(uuid, timestamptz, timestamptz)` | Single-pass status counts replacing 5 head queries (`app.sees_all_sales_data()` + `048` scoping preserved) |
+| `public.customer_pill_counts(timestamptz)` | Single-pass `total`, `newThisWeek`, `incomplete` counts replacing 3 head queries. RLS is the gate and the function repeats the `048` own-customer rule (`app.sees_all_sales_data()`, creator, assigned salesperson, `app.my_customer_ids()`) |
+| `public.count_products_missing_details()` | Single-pass count of live products missing colour photos, MOQ, packing, or availability over price-free views. A detail counts under its field name in any capitalisation, as `readMissingDetails` does |

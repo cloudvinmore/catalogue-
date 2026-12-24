@@ -5,7 +5,6 @@ import { ClipboardList, Contact, MessageSquareWarning, Package, PackageCheck, Sc
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketing, isGraphics, isOpsStaff, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
-import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
 import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type HeroSlide, type Viewer } from '@/lib/catalogue';
 import { categoryHref, type BrandView } from '@/lib/catalogue-shared';
@@ -73,6 +72,11 @@ async function PulseSection({ viewer }: { viewer: Viewer }) {
   return pulse ? <DailyPulseStrip pulse={pulse} owner={viewer.profile.role === 'super_admin'} /> : null;
 }
 
+async function MediaWorkSection({ profile, alwaysShow }: { profile: Viewer['profile']; alwaysShow: boolean }) {
+  const waiting = await getPendingCounts(profile);
+  return alwaysShow || waiting.total ? <MediaWork counts={waiting} /> : null;
+}
+
 function ToolPill({ action }: { action: Action }) {
   const Icon = action.icon;
   return (
@@ -124,7 +128,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     });
   const sideOnly = (list: Action[]) => list.length > 0 && list.every((a) => a.className === 'lg:hidden');
 
-  const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
+  const canPending = can(profile, 'pending');
   const graphics = isGraphics(profile);
 
   // Price-free and Digital Marketing lobby: unified greeting + search surface panel, then standard wide-screen HomeHero footer bar untouched.
@@ -132,7 +136,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (marketing || (!viewer.priced && !can(profile, 'customers'))) {
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
-    const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
+    const [categories, hero] = await Promise.all([browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const showSlideshowShortcut = browse && can(profile, 'showroom');
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
@@ -160,7 +164,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {deniedNote}
 
-        {graphics || waiting.total ? <MediaWork counts={waiting} /> : null}
+        {graphics || canPending ? (
+          <Suspense fallback={null}>
+            <MediaWorkSection profile={profile} alwaysShow={graphics} />
+          </Suspense>
+        ) : null}
 
         {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} headingAs="h2" /> : null}
 
@@ -218,20 +226,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const owner = profile.role === 'super_admin';
   const showPulse = profile.role === 'super_admin' || profile.role === 'manager';
 
-  const [waiting, categories, heroData, facts, draft] = await Promise.all([
-    graphics ? pendingRead : NO_PENDING,
+  const [categories, heroData, facts, draft] = await Promise.all([
     browse ? getCategoryChips(view) : [],
+    // Load only the initially visible collection's hero slides; BrandPanel fetches other pools on demand when tapped.
     browse
-      ? customer
-        ? getHeroBannerSlides(view).then((res) => ({ delayMs: res.delayMs, slidesByView: { [view]: res.slides } as Partial<Record<BrandView, HeroSlide[]>> }))
-        : Promise.all([getHeroBannerSlides('BOTH'), getHeroBannerSlides('WESTLA'), getHeroBannerSlides('WONDERWOOD')]).then(([both, vesla, wonderwud]) => ({
-            delayMs: both.delayMs,
-            slidesByView: {
-              BOTH: both.slides,
-              WESTLA: vesla.slides,
-              WONDERWOOD: wonderwud.slides,
-            } as Partial<Record<BrandView, HeroSlide[]>>,
-          }))
+      ? getHeroBannerSlides(view).then((res) => ({ delayMs: res.delayMs, slidesByView: { [view]: res.slides } as Partial<Record<BrandView, HeroSlide[]>> }))
       : null,
     customer ? getCustomerBarFacts(customer.customerId) : null,
     customer && canAccess(profile, 'create_orders') ? openDraftSummary(customer.customerId) : null,
@@ -290,7 +289,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       ) : null}
 
-      {graphics ? <MediaWork counts={waiting} /> : null}
+      {graphics ? (
+        <Suspense fallback={null}>
+          <MediaWorkSection profile={profile} alwaysShow />
+        </Suspense>
+      ) : null}
 
       {hasActions ? (
         <HomeActions

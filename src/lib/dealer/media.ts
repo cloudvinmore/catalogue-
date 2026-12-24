@@ -11,16 +11,14 @@ import { createAdminClient } from '@/lib/supabase/admin';
  * and Home banner paths that `dealerHeroPick` allows for the firm's brands (`hero.ts`). Never a path from a client or a URL.
  *
  * Same shared cache as the staff screens (signed-url-cache.ts), so a photo keeps one URL and a phone downloads it once. A link
- * already handed out keeps working for up to 6 hours, even after a firm's access ends.
+ * already handed out keeps working for up to 12 hours, even after a firm's access ends.
  */
-const sign = (bucket: MediaBucket, paths: string[]) =>
-  cachedSignedUrls(bucket, paths, async (missing, expiresIn) => {
-    const { data, error } = await createAdminClient().storage.from(bucket).createSignedUrls(missing, expiresIn);
-    if (error) throw new Error(error.message);
-    return data ?? [];
-  });
+const sign = async (bucket: MediaBucket, paths: string[], opts?: { small?: boolean }): Promise<Record<string, string>> =>
+  paths.some(Boolean) ? cachedSignedUrls(bucket, paths, createAdminClient().storage.from(bucket), opts) : {};
 
 export const signDealerImages = (paths: string[]) => sign('product-images', paths);
+/** The same photos for list tiles and thumbnails: smaller files once SMALL_PRODUCT_PHOTOS is on, the ordinary link until then. */
+export const signDealerThumbs = (paths: string[]) => sign('product-images', paths, { small: true });
 export const signDealerVideos = (paths: string[]) => sign('hero-videos', paths);
 /** Product video and assembly guide (057). The bucket has no dealer policy at all. */
 export const signDealerFiles = (paths: string[]) => sign('product-files', paths);

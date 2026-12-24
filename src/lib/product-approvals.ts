@@ -1,6 +1,6 @@
 import 'server-only';
 import type { ProposedChanges } from '@/lib/product-changes';
-import { getAdminProduct, heroImagePath, signImagePaths } from '@/lib/products';
+import { getAdminProduct, heroImagePath, signThumbPaths } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand, VariantRow } from '@/lib/types';
 
@@ -79,7 +79,7 @@ export async function listApprovals(): Promise<{ rows: ApprovalRow[]; urls: Reco
     ...fresh.map((p) => ({ ...row(p, {}, p.submitted_by), key: p.id, kind: 'product' as const, href: `/pending/products/${p.id}`, at: p.updated_at, seen: p.updated_at })),
     ...changes.map((r) => ({ ...row(r.products, r.proposed_changes, r.submitted_by), key: r.id, kind: 'update' as const, href: `/pending/requests/${r.id}`, at: r.created_at, seen: null })),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  const urls = await signImagePaths(rows.flatMap((r) => (r.heroPath ? [r.heroPath] : [])));
+  const urls = await signThumbPaths(rows.flatMap((r) => (r.heroPath ? [r.heroPath] : [])));
   return { rows, urls };
 }
 

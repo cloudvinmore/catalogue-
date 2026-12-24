@@ -10,16 +10,12 @@ export type { MediaBucket };
  * Callers pass only paths they read through the viewer's own session (RLS decided who sees the path).
  */
 
-/** Path → signed URL. At most one createSignedUrls call, none when every link is already cached. */
-export async function signMediaPaths(bucket: MediaBucket, paths: string[]): Promise<Record<string, string>> {
+/** Path → signed URL. At most one createSignedUrls call, none when every link is already cached. `small`: list tiles (off by default). */
+export async function signMediaPaths(bucket: MediaBucket, paths: string[], opts?: { small?: boolean }): Promise<Record<string, string>> {
   if (!paths.some(Boolean)) return {};
   // Created here, not inside the cached read: cookies() cannot be called there.
   const supabase = await createClient();
-  return cachedSignedUrls(bucket, paths, async (missing, expiresIn) => {
-    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, expiresIn);
-    if (error) throw new Error(error.message);
-    return data ?? [];
-  });
+  return cachedSignedUrls(bucket, paths, supabase.storage.from(bucket), opts);
 }
 
 /** Deletes media objects and forgets their links. */

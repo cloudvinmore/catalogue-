@@ -5,7 +5,7 @@ import { assertPriceFree, guardPricePayload } from '@/lib/price-guard';
 import { sanitizeSearch } from '@/lib/products';
 import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
-import { alternateSearch, searchFilter } from '@/lib/search-normalize';
+import { SEARCH_POOL, alternateSearch, rankHits, searchFilter } from '@/lib/search-normalize';
 import { INTERNAL_SPEC_KEYS, inColourOrder, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary, type StockSummary } from '@/lib/specs';
 import {
   collectStartingLetters,
@@ -24,7 +24,8 @@ import { NO_PRODUCT, OUT_OF_STOCK_SPECS, colourProductIds, listColourOptions } f
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
-import { signDealerImages } from './media';
+import { noteRpcFallback } from '@/lib/rpc-fallback';
+import { signDealerImages, signDealerThumbs } from './media';
 import { dealerProductRef } from './trace-code';
 import { dealerPayloadAccess, type DealerViewer } from './viewer';
 import { loadDealerExtras } from '@/lib/product-extras';
@@ -158,20 +159,32 @@ export async function dealerColours(viewer: DealerViewer, opts: { brand?: Brand 
 /** Distinct starting letters (`dealer_products` names only, zero prices, Migration 055 rules automatic). */
 export async function dealerLetters(opts: { brand?: Brand | null; q?: string; category?: string; colour?: string; inStock?: boolean }): Promise<CatalogueLetter[]> {
   const supabase = await createClient();
+  const term = sanitizeSearch(opts.q);
+  if (!term) {
+    const rpcRes = await supabase.rpc('dealer_catalogue_letters', {
+      p_brand: opts.brand ?? null,
+      p_category: opts.category ?? null,
+      p_colour: opts.colour ?? null,
+      p_in_stock: Boolean(opts.inStock),
+    });
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      return collectStartingLetters((rpcRes.data as { letter: string }[]).map((r) => ({ name: r.letter })));
+    }
+    noteRpcFallback('dealer_catalogue_letters', rpcRes.error);
+  }
   const colourIds = opts.colour ? await colourProductIds(supabase, 'dealer_variants', opts.colour) : null;
-  const run = async (term: string) => {
-    const matches = term ? await variantMatches(supabase, term) : [];
+  const run = async (word: string) => {
+    const matches = word ? await variantMatches(supabase, word) : [];
     let q = supabase.from('dealer_products').select('name');
     if (opts.brand) q = q.eq('brand', opts.brand);
     if (opts.category) q = q.contains('categories', [opts.category]);
     if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
     if (opts.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
-    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+    if (word) q = q.or(searchFilter(word, matches.map((m) => m.product_id)));
     const { data, error } = await q.limit(2000);
     if (error) throw new Error(error.message);
     return (data ?? []) as { name: string }[];
   };
-  const term = sanitizeSearch(opts.q);
   let rows = await run(term);
   const alt = term && rows.length === 0 ? alternateSearch(term) : null;
   if (alt) rows = await run(alt);
@@ -227,7 +240,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
     heroes.set(r.id, shown);
     heroPaths.set(r.id, shown?.images[0] ?? null);
   }
-  const urls = await signDealerImages([...heroPaths.values()].filter((p): p is string => !!p));
+  const urls = await signDealerThumbs([...heroPaths.values()].filter((p): p is string => !!p));
 
   const cards = page.map((r) => {
     const vs = variants.get(r.id) ?? [];
@@ -281,9 +294,14 @@ export async function listDealerCatalogueInStock(viewer: DealerViewer, opts: Pic
   return picked;
 }
 
-/** Categories of what this dealer can see (optionally one brand), most pieces first. */
+/** Categories of what this dealer can see (optionally one brand), most pieces first. Uses `062` RPC with fallback. */
 export async function dealerCategories(brand?: Brand | null): Promise<string[]> {
-  let q = (await createClient()).from('dealer_products').select('categories').limit(1000);
+  const supabase = await createClient();
+  const rpcRes = await supabase.rpc('dealer_catalogue_categories', { p_brand: brand ?? null });
+  if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+    return (rpcRes.data as { category: string }[]).map((r) => r.category);
+  }
+  let q = supabase.from('dealer_products').select('categories').limit(1000);
   if (brand) q = q.eq('brand', brand);
   const { data } = await q;
   const counts = new Map<string, number>();
@@ -291,9 +309,14 @@ export async function dealerCategories(brand?: Brand | null): Promise<string[]> 
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
 }
 
-/** How many designs of each of these brands this login can see. */
+/** How many designs of each of these brands this login can see. Uses `062` single-pass RPC with fallback. */
 export async function dealerBrandCounts(brands: Brand[]): Promise<Partial<Record<Brand, number>>> {
   const supabase = await createClient();
+  const rpcRes = await supabase.rpc('dealer_brand_counts');
+  if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+    const byBrand = new Map((rpcRes.data as { brand: string; products: number | string }[]).map((r) => [r.brand, Number(r.products)]));
+    return Object.fromEntries(brands.map((brand) => [brand, byBrand.get(brand) ?? 0] as const));
+  }
   const counts = await Promise.all(
     brands.map(async (brand) => {
       const { count } = await supabase.from('dealer_products').select('id', { count: 'exact', head: true }).eq('brand', brand);
@@ -378,7 +401,7 @@ export async function dealerProductBriefs(ids: string[]): Promise<Map<string, De
   const [{ data, error }, variants] = await Promise.all([supabase.from('dealer_products').select(CARD_COLS).in('id', unique), variantsOf(supabase, unique)]);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as { id: string; name: string; brand: Brand }[];
-  const urls = await signDealerImages(rows.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
+  const urls = await signDealerThumbs(rows.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
   for (const r of rows) {
     const hero = heroPath(variants.get(r.id));
     out.set(r.id, { name: r.name, brand: r.brand, thumbUrl: hero ? (urls[hero] ?? null) : null });
@@ -431,7 +454,7 @@ export async function dealerLineDetails(lines: { productId: string; variantId: s
       : stockSummary(specs, (all ?? []).map((v) => v.id)) === 'out_of_stock';
     return { brand, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all), packQty: packs.get(l.productId) ?? null, outOfStock, unavailable: false };
   });
-  const urls = await signDealerImages(found.map((f) => f.path).filter((p): p is string => !!p));
+  const urls = await signDealerThumbs(found.map((f) => f.path).filter((p): p is string => !!p));
   return assertPriceFree(
     found.map((f): DealerLineDetail => ({ brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null, packQty: f.packQty, outOfStock: f.outOfStock, unavailable: f.unavailable })),
     'dealer cart',
@@ -534,12 +557,12 @@ export async function searchDealerProducts(term: string, limit = 8, ids?: string
     const matches = await variantMatches(supabase, word);
     const { data } = await supabase
       .from('dealer_products')
-      .select(CARD_COLS)
+      .select('id, sku_code, name, brand, availability:specs->>availability')
       .or(searchFilter(word, matches.map((m) => m.product_id)))
       .order('updated_at', { ascending: false })
       .order('name')
-      .limit(limit);
-    return { matches, rows: (data ?? []) as { id: string; sku_code: string; name: string; brand: Brand }[] };
+      .limit(SEARCH_POOL);
+    return { matches, rows: rankHits((data ?? []) as { id: string; sku_code: string; name: string; brand: Brand; availability: string | null }[], word, matches).slice(0, limit) as { id: string; sku_code: string; name: string; brand: Brand }[] };
   };
   const byId = async (wanted: string[]) => {
     const { data } = await supabase.from('dealer_products').select(CARD_COLS).in('id', wanted);
@@ -553,7 +576,7 @@ export async function searchDealerProducts(term: string, limit = 8, ids?: string
     t = alt;
   }
   const variants = await variantsOf(supabase, rows.map((r) => r.id));
-  const urls = await signDealerImages(rows.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
+  const urls = await signDealerThumbs(rows.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
   const upper = t.toUpperCase();
   return assertPriceFree(
     rows.map((r) => {

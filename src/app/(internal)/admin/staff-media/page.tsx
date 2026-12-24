@@ -4,6 +4,7 @@ import { PillLinks } from '@/components/pill-links';
 import { Alert } from '@/components/ui/card';
 import { canSubmitStaffRequests } from '@/lib/auth/permissions';
 import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
+import { logoCount } from '@/lib/pending';
 import { requireStaffPhotos } from '@/lib/auth/session';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
@@ -18,8 +19,11 @@ export const metadata: Metadata = { title: 'Staff photos & IDs' };
 export default async function StaffMediaPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   // Media rights and the owner. list_staff_for_media and marketing_list_dealer_firms check the same thing again.
   const [profile, { tab }] = await Promise.all([requireStaffPhotos(), searchParams]);
-  const firms = await listDealerBranding();
   const logos = tab === 'logos';
+  const supabase = await createClient();
+  // On the Staff tab, read only the cached badge count instead of fetching the entire dealer branding roster.
+  const firms = logos ? await listDealerBranding() : null;
+  const missingLogos = logos ? (firms?.filter(needsLogo).length ?? 0) : await logoCount(supabase).catch(() => 0);
   // The owner reaches this from the /admin hub; for media people it is a dock tab or a menu page, so it has no parent.
   const back = profile.role === 'super_admin' ? <div className="-mb-3"><PageBackLink href="/admin" label="Admin" /></div> : null;
   const tabs = (
@@ -30,7 +34,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
       current={logos ? 'logos' : 'staff'}
       items={[
         { key: 'staff', label: 'Staff', href: '/admin/staff-media' },
-        { key: 'logos', label: 'Dealer logos', href: '/admin/staff-media?tab=logos', count: firms?.filter(needsLogo).length ?? 0 },
+        { key: 'logos', label: 'Dealer logos', href: '/admin/staff-media?tab=logos', count: missingLogos },
       ]}
     />
   );
@@ -45,7 +49,6 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
     );
   }
   const canRequest = canSubmitStaffRequests(profile);
-  const supabase = await createClient();
   const [{ data, error }, printRes, managers] = await Promise.all([
     supabase.rpc('list_staff_for_media'),
     supabase.rpc('list_staff_for_card_print'),

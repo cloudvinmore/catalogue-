@@ -17,16 +17,33 @@ export function sanitizeSearch(q: string | undefined): string {
   return tidySearch((q ?? '').replace(/[%_,()*\\:."'#]/g, ' ')).slice(0, 60);
 }
 
-/** Admin/sales only: base tables include prices. RLS returns nothing to other roles. */
-export async function listAdminProducts() {
+export type AdminProductListRow = Pick<
+  ProductRow,
+  'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'categories' | 'publish_status' | 'is_active' | 'mrp_price' | 'dp_price'
+> & {
+  availability: string | null;
+  out_of_stock_variants: unknown;
+  product_variants: Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active' | 'price_delta'>[];
+};
+
+/** Admin/sales only: base tables include prices. Explicit list columns only (no descriptions/specs blobs). RLS returns nothing to other roles. */
+export async function listAdminProducts(): Promise<AdminProductListRow[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('products')
-    .select('*, product_variants(*)')
+    .select(
+      'id, sku_code, name, brand, sub_brand, categories, publish_status, is_active, mrp_price, dp_price, availability:specs->>availability, availability_typed:specs->>Availability, availability_caps:specs->>AVAILABILITY, out_of_stock_variants:specs->out_of_stock_variants, product_variants(id, variant_sku, color_name, color_hex, images, is_hero, is_active, price_delta)',
+    )
     .order('updated_at', { ascending: false })
     .limit(500);
   if (error) throw new Error(error.message);
-  return (data ?? []) as AdminProduct[];
+  // An older product may hold its stock line under the name as it was typed (specRows reads those too): without it, a product that
+  // is out of stock would be listed as in stock.
+  type Raw = AdminProductListRow & { availability_typed: string | null; availability_caps: string | null };
+  return ((data ?? []) as unknown as Raw[]).map(({ availability_typed, availability_caps, ...p }) => ({
+    ...p,
+    availability: [p.availability, availability_typed, availability_caps].map((v) => v?.trim()).find(Boolean) ?? null,
+  }));
 }
 
 export async function getAdminProduct(id: string) {
@@ -50,6 +67,11 @@ export async function listCategories(): Promise<string[]> {
 /** Batch-sign product photo paths (at most one request, shared and cached: see signed-url-cache.ts). */
 export function signImagePaths(paths: string[]): Promise<Record<string, string>> {
   return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths);
+}
+
+/** The same photos for list tiles and thumbnails: smaller files once SMALL_PRODUCT_PHOTOS is on, the ordinary link until then. */
+export function signThumbPaths(paths: string[]): Promise<Record<string, string>> {
+  return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths, { small: true });
 }
 
 /** Sign paths of private documents (visiting cards). Never cached across requests; everything else: signMediaPaths. */

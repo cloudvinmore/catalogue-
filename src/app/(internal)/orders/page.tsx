@@ -45,12 +45,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const [from, to] = isDate(sp.from) && isDate(sp.to) && sp.from > sp.to ? [sp.to, sp.from] : [isDate(sp.from) ? sp.from : '', isDate(sp.to) ? sp.to : ''];
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), MAX_ROWS);
 
-  const [found, counts] = await Promise.all([
+  const [found, counts, activeDraft] = await Promise.all([
     listOrders(
       { group, q, sort, limit: limit + 1, ...(from ? { since: istDayStart(from) } : {}), ...(to ? { until: istDayEnd(to) } : {}), ...(scoped ? { customerId: scoped.customerId } : {}) },
       { canViewDp: canAccess(profile, 'view_dp') },
     ),
     countOrders(scoped?.customerId),
+    activeCustomer ? openDraftSummary(activeCustomer.customerId) : null,
   ]);
   const rows = found.slice(0, limit);
   const hasMore = found.length > limit;
@@ -72,7 +73,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const seesAll = ownSalesScope(profile) === null;
   const allLabel = seesAll ? 'All quotations' : 'My quotations';
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
-  const attending = activeCustomer ? { name: activeName, draft: await openDraftSummary(activeCustomer.customerId) } : null;
+  const attending = activeCustomer ? { name: activeName, draft: activeDraft } : null;
   const canStart = customers && canOpen(profile, '/catalogue');
   const known = [counts.draft, counts.quotation, counts.pi, counts.cancelled];
   const total = known.some((n) => n === null) ? null : known.reduce<number>((sum, n) => sum + (n ?? 0), 0);

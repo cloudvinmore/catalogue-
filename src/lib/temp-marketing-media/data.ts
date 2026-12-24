@@ -1,7 +1,7 @@
 import 'server-only';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { assertPriceFree } from '@/lib/price-guard';
-import { listProductsForMedia, signImagePaths } from '@/lib/products';
+import { listProductsForMedia, signThumbPaths } from '@/lib/products';
 import { searchKey } from '@/lib/search-normalize';
 import { createClient } from '@/lib/supabase/server';
 import { readTempMediaStatuses } from './tracker-adapter';
@@ -15,7 +15,7 @@ import type { TempMediaLoadResult, TempMediaProductRow } from './types';
 export async function loadTempMediaProducts(): Promise<TempMediaLoadResult> {
   const supabase = await createClient();
   const [products, tracker] = await Promise.all([listProductsForMedia(), readTempMediaStatuses(supabase)]);
-  const thumbs = await signImagePaths(products.map((p) => p.hero_path).filter((p): p is string => Boolean(p)));
+  const thumbs = await signThumbPaths(products.map((p) => p.hero_path).filter((p): p is string => Boolean(p)));
 
   const items: TempMediaProductRow[] = products.map((p) => {
     const status = tracker.map.get(p.id);

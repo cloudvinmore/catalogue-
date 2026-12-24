@@ -1,7 +1,7 @@
 import 'server-only';
 import { complaintFlags, type QueueRow } from '@/lib/complaints/queue';
 import { nowWith, COMPLAINT_BUCKET, DEALER_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceMode, type TaskLine } from '@/lib/complaints/shared';
-import { signImagePaths } from '@/lib/products';
+import { signThumbPaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 
@@ -64,7 +64,7 @@ export async function complaintProductThumbs(productIds: string[]): Promise<Reco
   const { data } = await (await createClient()).from('product_variants_public').select('product_id, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false });
   const paths = new Map<string, string>();
   for (const v of (data ?? []) as { product_id: string; images: string[] }[]) if (!paths.has(v.product_id) && v.images[0]) paths.set(v.product_id, v.images[0]);
-  const urls = await signImagePaths([...paths.values()]);
+  const urls = await signThumbPaths([...paths.values()]);
   return Object.fromEntries([...paths].flatMap(([id, path]) => (urls[path] ? [[id, urls[path]]] : [])));
 }
 

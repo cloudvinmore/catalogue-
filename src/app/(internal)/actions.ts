@@ -13,7 +13,7 @@ import { isInternalRole } from '@/lib/auth/roles';
 import { PRESENT_EXIT_MAX_FAILURES, clearFailures, presentExitFailures, presentExitKey, recordPresentExitFailure } from '@/lib/auth/attempts';
 import { BRAND_VIEWS, PRICE_MODE_COOKIE, type BrandView, type PriceMode } from '@/lib/catalogue-shared';
 import { isB2B } from '@/lib/customer-shared';
-import { getViewer } from '@/lib/catalogue';
+import { getHeroBannerSlides, getViewer, lockedBrandView, type HeroSlide } from '@/lib/catalogue';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { logPriceAudit } from '@/lib/price-audit';
 import { clearPresentMode, getPresentMode, startPresentMode } from '@/lib/present';
@@ -135,4 +135,21 @@ export async function exitPresentMode(password: string): Promise<ExitPresentResu
   await clearPresentMode();
   revalidatePath('/', 'layout');
   return { ok: true };
+}
+
+/** Loads one collection's Home banner slides on demand (used by `BrandPanel` so Home only signs the visible pool initially). */
+export async function loadHeroSlides(view: BrandView): Promise<ActionResult<{ slides: HeroSlide[]; delayMs: number }>> {
+  const auth = await authorizePermission('view_catalogue');
+  if (!auth.ok) return auth;
+  const parsed = z.enum(BRAND_VIEWS).safeParse(view);
+  if (!parsed.success) return { ok: false, error: 'This collection could not be found.' };
+  const viewer = await getViewer();
+  const locked = lockedBrandView(viewer);
+  if (locked && locked !== parsed.data) return { ok: false, error: 'Your screen is locked to another collection.' };
+  try {
+    return { ok: true, data: await getHeroBannerSlides(locked ?? parsed.data) };
+  } catch (e) {
+    console.error('[home] hero slides', e instanceof Error ? e.message : e);
+    return { ok: false, error: 'Unable to load banners right now.' };
+  }
 }

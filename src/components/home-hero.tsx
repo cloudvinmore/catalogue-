@@ -105,7 +105,8 @@ function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', capti
  *   follows the pointer with its neighbour beside it. Those moves are written straight to the elements, so no React state changes
  *   while the finger moves, and the deck wraps in both directions.
  * - A drag never opens the link: the click that follows it is swallowed.
- * - One `<video>` at a time: the slide on screen, tab visible, not on data saver / mobile data, not with reduced motion.
+ * - One `<video>` at a time: poster-only by default on mobile/touch viewports and when network type is unknown (e.g. iOS Safari),
+ *   with a subtle "Play video" tap control so 15–25 MB clips never auto-download on 4G/5G phones.
  */
 function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', caption, captionAbove }: HeroProps) {
   // Signed links are kept while the files stay the same, so a later render never restarts a playing video.
@@ -113,10 +114,12 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
   const [held, setHeld] = useState({ key: mediaKey, slides: latest });
   const [activeIndex, setActiveIndex] = useState(0);
   const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
+  const [allowedVideos, setAllowedVideos] = useState<Set<number>>(() => new Set());
   if (held.key !== mediaKey) {
     setHeld({ key: mediaKey, slides: latest });
     setActiveIndex(0); // another deck starts at its first picture
     setBrokenVideos(new Set());
+    setAllowedVideos(new Set());
   }
   const slides = held.key === mediaKey ? held.slides : latest;
   const total = slides.length;
@@ -131,7 +134,8 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
   // Off screen until the browser confirms visibility, so SSR HTML never carries a <video>.
   const [hiddenTab, setHiddenTab] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [saveData, setSaveData] = useState(false);
+  // Default true so SSR/mobile never mounts or downloads a video before network/viewport capabilities are known.
+  const [deferVideo, setDeferVideo] = useState(true);
   const [inView, setInView] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   const [mountedVideo, setMountedVideo] = useState<number | null>(null);
@@ -146,8 +150,10 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
 
   const current = activeIndex >= total ? 0 : activeIndex;
   const wrap = (i: number) => ((i % total) + total) % total;
-  const isVideo = (i: number) => slides[i]?.kind === 'video' && !saveData && !reducedMotion && !brokenVideos.has(i);
-  const currentIsVideo = isVideo(current);
+  const hasPlayableVideo = (i: number) => slides[i]?.kind === 'video' && !reducedMotion && !brokenVideos.has(i);
+  const isVideoAllowed = (i: number) => hasPlayableVideo(i) && (!deferVideo || allowedVideos.has(i));
+  const currentIsVideo = isVideoAllowed(current);
+  const currentCanTapPlay = hasPlayableVideo(current) && deferVideo && !allowedVideos.has(current);
   const onScreen = inView && !hiddenTab;
   const videoAt = currentIsVideo && (onScreen || mountedVideo === current) ? current : null;
   if (videoAt !== mountedVideo) setMountedVideo(videoAt);
@@ -168,12 +174,21 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
   }, []);
 
   useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px), (pointer: coarse)');
     const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean; type?: string; effectiveType?: string } }).connection;
-    if (!connection) return;
-    const sync = () => setSaveData(Boolean(connection.saveData) || connection.type === 'cellular' || /(2g|3g)$/.test(connection.effectiveType ?? ''));
+    const sync = () => {
+      // Poster-only on mobile/touch viewports, or whenever network type is unknown (e.g. iOS Safari), on data saver, or on cellular/2G/3G.
+      const mobileOrTouch = mq.matches;
+      const cellularOrUnknown = !connection || Boolean(connection.saveData) || connection.type === 'cellular' || /(2g|3g)$/.test(connection.effectiveType ?? '');
+      setDeferVideo(mobileOrTouch || cellularOrUnknown);
+    };
     sync();
-    connection.addEventListener?.('change', sync);
-    return () => connection.removeEventListener?.('change', sync);
+    mq.addEventListener('change', sync);
+    connection?.addEventListener?.('change', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      connection?.removeEventListener?.('change', sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -432,39 +447,59 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
         <HeroLink href={href} label={hrefLabel} />
         <span aria-hidden className="pointer-events-none absolute inset-0 z-[6] rounded-gallery ring-1 ring-ink/10 ring-inset" />
 
-        {total > 1 ? (
+        {total > 1 || currentCanTapPlay ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 p-2.5 md:p-4">
-            <div data-hero-control role="group" aria-label="Banner slides" className="pointer-events-auto relative flex min-w-0 items-center px-1.5">
-              <span aria-hidden className="glass-scrim absolute inset-x-0 inset-y-2.5 rounded-full" />
-              {slides.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={`Show slide ${i + 1} of ${total}`}
-                  aria-current={i === current ? 'true' : undefined}
-                  onClick={() => goTo(i)}
-                  className="relative flex h-11 w-7 min-w-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
-                >
-                  <span
-                    className={cn(
-                      'block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
-                      i === current ? 'w-4 bg-on-scrim' : 'w-1.5 bg-on-scrim/65',
-                    )}
-                  />
-                </button>
-              ))}
-            </div>
-            {reducedMotion ? null : (
-              <button
-                type="button"
-                data-hero-control
-                aria-label={userPaused ? 'Resume slideshow' : 'Pause slideshow'}
-                onClick={() => setUserPaused((v) => !v)}
-                className="glass-scrim press-sm pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full text-on-scrim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
-              >
-                {userPaused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
-              </button>
+            {total > 1 ? (
+              <div data-hero-control role="group" aria-label="Banner slides" className="pointer-events-auto relative flex min-w-0 items-center px-1.5">
+                <span aria-hidden className="glass-scrim absolute inset-x-0 inset-y-2.5 rounded-full" />
+                {slides.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Show slide ${i + 1} of ${total}`}
+                    aria-current={i === current ? 'true' : undefined}
+                    onClick={() => goTo(i)}
+                    className="relative flex h-11 w-7 min-w-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
+                  >
+                    <span
+                      className={cn(
+                        'block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
+                        i === current ? 'w-4 bg-on-scrim' : 'w-1.5 bg-on-scrim/65',
+                      )}
+                    />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span />
             )}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+              {currentCanTapPlay ? (
+                <button
+                  type="button"
+                  data-hero-control
+                  onClick={() => {
+                    setUserPaused(false);
+                    setAllowedVideos((prev) => new Set(prev).add(current));
+                  }}
+                  className="glass-scrim press-sm inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-on-scrim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
+                >
+                  <Play className="size-3.5" aria-hidden />
+                  <span>Play video</span>
+                </button>
+              ) : null}
+              {total > 1 && !reducedMotion ? (
+                <button
+                  type="button"
+                  data-hero-control
+                  aria-label={userPaused ? 'Resume slideshow' : 'Pause slideshow'}
+                  onClick={() => setUserPaused((v) => !v)}
+                  className="glass-scrim press-sm flex size-11 shrink-0 items-center justify-center rounded-full text-on-scrim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
+                >
+                  {userPaused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>

@@ -154,7 +154,7 @@ function Review({ chosen, items, error }: { chosen: Chosen; items: ShortlistItem
       <ul className="divide-y divide-line border-y border-line">
         {items.map((i) => (
           <li key={i.id} className="flex items-center gap-3 py-2.5">
-            <span className="size-12 shrink-0 overflow-hidden rounded-field bg-tint">{i.heroUrl ? <img src={i.heroUrl} alt="" className="size-full object-cover object-[50%_82%]" /> : null}</span>
+            <span className="size-12 shrink-0 overflow-hidden rounded-field bg-tint">{i.heroUrl ? <img src={i.heroUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : null}</span>
             <span className="min-w-0 flex-1 text-[15px] leading-snug font-medium text-ink">{i.name}</span>
             {i.qty ? (
               <span className="shrink-0 text-sm text-ink-2 tabular-nums">

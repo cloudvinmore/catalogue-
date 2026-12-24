@@ -1,6 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import { LOOSE_PIECE_RULE_CACHE_TAG } from '@/lib/global-cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
 import { MAX_LOOSE_PCT, round2 } from '@/lib/money';
@@ -92,6 +93,7 @@ export async function saveLoosePieceRule(pct: number): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert({ key: 'loose_piece_rule', value: { pct: round2(parsed.data) } }, { onConflict: 'key' });
   if (error) return { ok: false, error: dbMessage(error) };
+  revalidateTag(LOOSE_PIECE_RULE_CACHE_TAG);
   revalidatePath('/admin/settings');
   revalidatePath('/orders', 'layout');
   return { ok: true };

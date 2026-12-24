@@ -1,5 +1,5 @@
-import { ListPageSkeleton } from '@/components/page-skeletons';
+import { CardPageSkeleton } from '@/components/page-skeletons';
 
-export default function Loading() {
-  return <ListPageSkeleton label="Loading complaint" narrow />;
+export default function DealerComplaintLoading() {
+  return <CardPageSkeleton label="Loading complaint" cards={3} />;
 }

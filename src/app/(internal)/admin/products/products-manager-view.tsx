@@ -19,7 +19,7 @@ import { BRANDS } from '@/lib/types';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { ActionBar, CancelButton } from './action-bar';
-import { bulkProductLifecycle, deleteProduct, hideProduct, restoreProductToInStock, setProductStockState } from './actions';
+import { bulkProductLifecycle, deleteProduct, hideProduct, loadVariantThumbs, restoreProductToInStock, setProductStockState } from './actions';
 import { needsAngles } from './angles';
 import { BulkLifecycleDialog, productCount, type BulkKind, type BulkRun } from './bulk-lifecycle-dialog';
 import { LifecycleDialog, type LifecycleKind } from './lifecycle-dialog';
@@ -190,6 +190,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   // A product with several colours: its row switch opens the stock sheet for that product.
   const [overlayId, setOverlayId] = useState<string | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
+  const [variantThumbs, setVariantThumbs] = useState<Record<string, Record<string, string>>>({});
+  const thumbsRequested = useRef<Set<string>>(new Set());
   // Full managers only: the one swiped-open row, the right-click menu and the selection.
   const [openId, setOpenId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -732,6 +734,16 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     openStock: (id) => {
       setOverlayId(id);
       setOverlayOpen(true);
+      if (full && !thumbsRequested.current.has(id)) {
+        thumbsRequested.current.add(id);
+        void runSafeAction(() => loadVariantThumbs(id)).then((res) => {
+          if (!res.ok) {
+            thumbsRequested.current.delete(id); // asked again the next time it is opened
+            return;
+          }
+          setVariantThumbs((prev) => ({ ...prev, [id]: res.data }));
+        });
+      }
     },
     restore: (id) => {
       const row = byId(id);
@@ -764,7 +776,14 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     menu: (id, x, y) => latest.current.menu(id, x, y),
   }));
 
-  const overlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
+  const rawOverlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
+  const overlayRow =
+    rawOverlayRow && rawOverlayRow.variants && variantThumbs[rawOverlayRow.id]
+      ? {
+          ...rawOverlayRow,
+          variants: rawOverlayRow.variants.map((v) => ({ ...v, thumbUrl: variantThumbs[rawOverlayRow.id][v.id] ?? v.thumbUrl })),
+        }
+      : rawOverlayRow;
   const menuRow = menu ? (byId(menu.id) ?? null) : null;
 
   const renderRow = (p: ProductListRow) => (
@@ -1217,7 +1236,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         >
           <Button onClick={() => askBulk(restoring ? 'restore' : 'hide')} disabled={!picked.length}>
             {restoring ? <RotateCcw aria-hidden /> : <EyeOff aria-hidden />}
-            {restoring ? 'Restore' : 'Hide'}
+            {restoring ? 'Show again' : 'Hide'}
           </Button>
           <Button variant="outline" className="text-danger" onClick={() => askBulk('delete')} disabled={!picked.length}>
             <Trash2 aria-hidden />

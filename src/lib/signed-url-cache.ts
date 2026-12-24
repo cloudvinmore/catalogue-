@@ -17,17 +17,34 @@ import { viaLocalProxy } from '@/lib/supabase/local-proxy';
  */
 const HOUR = 60 * 60;
 const SIGN_POLICY = {
-  'product-images': { signS: 6 * HOUR, windowS: 4 * HOUR },
-  'hero-videos': { signS: 6 * HOUR, windowS: 4 * HOUR },
-  'product-files': { signS: 6 * HOUR, windowS: 4 * HOUR },
-  'staff-avatars': { signS: 2 * HOUR, windowS: HOUR },
-  'complaint-media': { signS: 2 * HOUR, windowS: HOUR },
+  'product-images': { signS: 12 * HOUR, windowS: 9 * HOUR },
+  'hero-videos': { signS: 12 * HOUR, windowS: 9 * HOUR },
+  'product-files': { signS: 12 * HOUR, windowS: 9 * HOUR },
+  'staff-avatars': { signS: 4 * HOUR, windowS: 3 * HOUR },
+  'complaint-media': { signS: 4 * HOUR, windowS: 3 * HOUR },
 } as const;
 
 export type MediaBucket = keyof typeof SIGN_POLICY;
 
-/** Storage's createSignedUrls for these paths, with whichever client is allowed to sign them. Throws when the call fails. */
-export type SignMany = (paths: string[], expiresIn: number) => Promise<{ path: string | null; signedUrl: string | null }[]>;
+/*
+ * Small photos for lists: Supabase resizes the file as it is served, so a grid downloads a fraction of the bytes. OFF unless
+ * SMALL_PRODUCT_PHOTOS=true: resizing needs the Supabase Pro plan and is billed per original photo. While off, a list gets exactly
+ * the link every other screen gets. Only the width is given, with `contain`: the default (`cover`) would crop the picture.
+ * Never used for a product page, full-screen photo, editor, banner, slideshow, PDF or shared photo.
+ */
+const SMALL_PHOTO = { width: 400, resize: 'contain', quality: 75 } as const;
+const smallPhotosOn = () => process.env.SMALL_PRODUCT_PHOTOS === 'true';
+const SMALL_KEY = `w${SMALL_PHOTO.width}q${SMALL_PHOTO.quality}/`; // part of the cache key, so the two sizes never mix
+const SMALL_AT_ONCE = 8;
+
+type OneSigned = { data: { signedUrl: string } | null; error: { message: string } | null };
+type Bucket = {
+  createSignedUrls(paths: string[], expiresIn: number): Promise<{ data: { path: string | null; signedUrl: string | null }[] | null; error: { message: string } | null }>;
+  createSignedUrl(path: string, expiresIn: number, options: { transform: typeof SMALL_PHOTO }): Promise<OneSigned>;
+};
+
+/** Links for these paths. Throws when the call fails. */
+type SignMany = (paths: string[], expiresIn: number) => Promise<{ path: string | null; signedUrl: string | null }[]>;
 
 /** Misses found within this window are signed with one Storage call. */
 const BATCH_MS = 15;
@@ -64,8 +81,35 @@ function batched(signMany: (paths: string[]) => ReturnType<SignMany>) {
     });
 }
 
-/** Path → signed URL; a path that cannot be signed is left out. Storage is called only for links nobody has signed this window. */
-export async function cachedSignedUrls(bucket: MediaBucket, paths: string[], signMany: SignMany): Promise<Record<string, string>> {
+const signFull =
+  (from: Bucket): SignMany =>
+  async (paths, expiresIn) => {
+    const { data, error } = await from.createSignedUrls(paths, expiresIn);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  };
+
+/** Storage signs resized links one at a time only. One that fails is left out, like a missing file in a full-size batch. */
+const signSmall =
+  (from: Bucket): SignMany =>
+  async (paths, expiresIn) => {
+    const out: { path: string; signedUrl: string | null }[] = [];
+    for (let i = 0; i < paths.length; i += SMALL_AT_ONCE) {
+      const lot = paths.slice(i, i + SMALL_AT_ONCE);
+      const signed = await Promise.all(lot.map((path) => from.createSignedUrl(path, expiresIn, { transform: SMALL_PHOTO })));
+      signed.forEach((r, j) => out.push({ path: lot[j], signedUrl: r.data?.signedUrl ?? null }));
+    }
+    return out;
+  };
+
+/**
+ * Path → signed URL; a path that cannot be signed is left out. `from` is the bucket on whichever client is allowed to sign.
+ * Storage is called only for links nobody has signed this window. `small` = a list tile (see SMALL_PHOTO; product photos only).
+ */
+export async function cachedSignedUrls(bucket: MediaBucket, paths: string[], from: Bucket, opts: { small?: boolean } = {}): Promise<Record<string, string>> {
+  const small = Boolean(opts.small) && bucket === 'product-images' && smallPhotosOn();
+  const signMany = small ? signSmall(from) : signFull(from);
+  const size = small ? SMALL_KEY : '';
   const { signS, windowS } = SIGN_POLICY[bucket];
   const now = Date.now();
   const window = Math.floor(now / (windowS * 1000));
@@ -73,7 +117,7 @@ export async function cachedSignedUrls(bucket: MediaBucket, paths: string[], sig
   const out: Record<string, string> = {};
   const missing: string[] = [];
   for (const path of new Set(paths.filter(Boolean))) {
-    const hit = memory.get(`${bucket}:${path}`);
+    const hit = memory.get(`${bucket}:${size}${path}`);
     if (hit && hit.until > now) out[path] = hit.url;
     else missing.push(path);
   }
@@ -83,12 +127,12 @@ export async function cachedSignedUrls(bucket: MediaBucket, paths: string[], sig
   let failure: unknown = null;
   await Promise.all(
     missing.map(async (path) => {
-      const read = unstable_cache(() => signOne(path), ['signed-url', bucket, path, String(window)], { revalidate: windowS });
+      const read = unstable_cache(() => signOne(path), ['signed-url', bucket, `${size}${path}`, String(window)], { revalidate: windowS });
       try {
         // Outside the page's render store on purpose. Inside it, Next tags the entry with the page's path, and every
         // revalidatePath('/', 'layout') (a visit opened, a quote line added) would throw all links away and mint new ones.
         const url = viaLocalProxy(await workUnitAsyncStorage.exit(read));
-        const key = `${bucket}:${path}`;
+        const key = `${bucket}:${size}${path}`;
         out[path] = url;
         memory.delete(key);
         memory.set(key, { url, until });
@@ -107,5 +151,8 @@ export async function cachedSignedUrls(bucket: MediaBucket, paths: string[], sig
 
 /** After a file is deleted. Its shared entry ends with its window and nothing refers to the path any more. */
 export function forgetSignedUrls(bucket: MediaBucket, paths: string[]) {
-  for (const path of paths) memory.delete(`${bucket}:${path}`);
+  for (const path of paths) {
+    memory.delete(`${bucket}:${path}`);
+    memory.delete(`${bucket}:${SMALL_KEY}${path}`);
+  }
 }

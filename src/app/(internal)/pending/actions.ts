@@ -105,7 +105,7 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
     const extension = file?.type === 'image/jpeg' ? 'jpg' : file?.type === 'image/png' ? 'png' : 'webp';
     const to = `${uid}/${Date.now()}.${extension}`;
     let copied = false;
-    if (file && !(await bucket.upload(to, file, { contentType: file.type || 'image/webp' })).error) {
+    if (file && !(await bucket.upload(to, file, { contentType: file.type || 'image/webp', cacheControl: '31536000', upsert: false })).error) {
       copied = !(await admin.from('profiles').update({ avatar_path: to }).eq('id', uid)).error;
       if (copied) await bucket.remove([from]);
       else await bucket.remove([to]);

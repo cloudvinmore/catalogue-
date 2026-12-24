@@ -15,7 +15,7 @@ async function encodePortrait(file: File | Blob) {
 }
 
 async function put(path: string, blob: Blob, type: string): Promise<string | null> {
-  const { error } = await getBrowserClient().storage.from('staff-avatars').upload(path, blob, { contentType: type });
+  const { error } = await getBrowserClient().storage.from('staff-avatars').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false });
   return error ? null : path;
 }
 

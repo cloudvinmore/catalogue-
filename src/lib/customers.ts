@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { effectivePermissions, ownSalesScope } from '@/lib/auth/permissions';
@@ -221,25 +222,30 @@ export type CustomerSort = keyof typeof CUSTOMER_SORTS;
  * A salesperson's dates are their own (048): `last_visited_at` moves when a colleague attends the customer, so a dated view
  * is the customers they attended in it, plus those created by or assigned to them in it. Null = filter as usual.
  */
-async function ownIdsInWindow(supabase: Supabase, opts: CustomerFilters): Promise<string[] | null> {
-  if (!opts.since && !opts.until) return null;
-  const scope = ownSalesScope(await getSessionProfile());
+const cachedOwnIdsInWindow = cache(async (since: string, until: string): Promise<string[] | null> => {
+  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
+  const scope = ownSalesScope(profile);
   if (!scope) return null;
   let visits = supabase.from('customer_visits').select('customer_id').eq('handled_by', scope);
   let created = supabase.from('customers').select('id').or(`created_by.eq.${scope},assigned_salesman_id.eq.${scope}`);
-  if (opts.since) {
-    visits = visits.gte('visited_at', opts.since);
-    created = created.gte('created_at', opts.since);
+  if (since) {
+    visits = visits.gte('visited_at', since);
+    created = created.gte('created_at', since);
   }
-  if (opts.until) {
-    visits = visits.lt('visited_at', opts.until);
-    created = created.lt('created_at', opts.until);
+  if (until) {
+    visits = visits.lt('visited_at', until);
+    created = created.lt('created_at', until);
   }
   const [v, c] = await Promise.all([visits.order('visited_at', { ascending: false }).limit(1000), created.order('created_at', { ascending: false }).limit(MAX_WINDOW_IDS)]);
   if (v.error) throw new Error(v.error.message);
   if (c.error) throw new Error(c.error.message);
   const ids = new Set<string>([...(v.data ?? []).map((r) => r.customer_id as string), ...(c.data ?? []).map((r) => r.id as string)]);
   return [...ids].slice(0, MAX_WINDOW_IDS); // the ids travel in the request URL
+});
+
+async function ownIdsInWindow(_supabase: Supabase, opts: CustomerFilters): Promise<string[] | null> {
+  if (!opts.since && !opts.until) return null;
+  return cachedOwnIdsInWindow(opts.since ?? '', opts.until ?? '');
 }
 
 const MAX_WINDOW_IDS = 400;
@@ -345,6 +351,22 @@ export async function countCustomers(opts: CustomerFilters): Promise<number> {
   const { count, error } = await customerQuery(supabase, 'id', opts, await ownIdsInWindow(supabase, opts), { count: 'exact', head: true });
   if (error) throw new Error(error.message);
   return count ?? 0;
+}
+
+/** Single-pass Customers pill counts via `062` RPC (RLS + 048 own-scope preserved), falling back to 3 head queries pre-`062`. */
+export async function countCustomerPills(weekFrom: string): Promise<{ total: number; newThisWeek: number; incomplete: number }> {
+  const supabase = await createClient();
+  const rpcRes = await supabase.rpc('customer_pill_counts', { p_week_from: weekFrom });
+  if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
+    const r = rpcRes.data as { total?: number | string; newThisWeek?: number | string; incomplete?: number | string };
+    return { total: Number(r.total ?? 0), newThisWeek: Number(r.newThisWeek ?? 0), incomplete: Number(r.incomplete ?? 0) };
+  }
+  const [total, newThisWeek, incomplete] = await Promise.all([
+    countCustomers({}),
+    countCustomers({ addedSince: weekFrom }),
+    countCustomers({ incomplete: true }),
+  ]);
+  return { total, newThisWeek, incomplete };
 }
 
 export type VisitRow = {

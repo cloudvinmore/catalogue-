@@ -1,5 +1,5 @@
-import { FormPageSkeleton } from '@/components/page-skeletons';
+import { CardPageSkeleton } from '@/components/page-skeletons';
 
-export default function Loading() {
-  return <FormPageSkeleton label="Loading change request" />;
+export default function PendingRequestLoading() {
+  return <CardPageSkeleton label="Loading request" cards={3} />;
 }

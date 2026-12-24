@@ -18,7 +18,7 @@ export async function uploadComplaintFile(folder: UploadFolder, blob: Blob, ext:
   if (who?.name === 'AuthRetryableFetchError') return { ok: false, error: OFFLINE_ERROR };
   if (!data.user) return { ok: false, error: SIGNED_OUT_ERROR };
   const path = `${folder}/${data.user.id}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from(COMPLAINT_BUCKET).upload(path, blob, { contentType, cacheControl: '3600', upsert: false });
+  const { error } = await supabase.storage.from(COMPLAINT_BUCKET).upload(path, blob, { contentType, cacheControl: '31536000', upsert: false });
   if (error) return { ok: false, error: 'Unable to upload a file. Check your connection and try again.' };
   return { ok: true, path };
 }

@@ -93,7 +93,7 @@ export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; 
               <span aria-hidden className="flex shrink-0 -space-x-2">
                 {items.slice(0, 3).map((it) => (
                   <span key={it.id} className="size-11 overflow-hidden rounded-tag border-2 border-surface bg-tint">
-                    {it.heroUrl ? <img src={it.heroUrl} alt="" className="size-full object-cover object-[50%_80%]" /> : null}
+                    {it.heroUrl ? <img src={it.heroUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_80%]" /> : null}
                   </span>
                 ))}
               </span>

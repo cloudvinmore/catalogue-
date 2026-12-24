@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Download, ImageOff, Loader2, SearchX } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
 import { SearchField } from '@/components/search-field';
@@ -18,9 +18,10 @@ import { DEFAULT_EXPO_EVENT, expoWhatsappMessage } from '@/lib/qr/payload';
 import { TENT_FORMATS, buildTentCardsPdf, type TentFormat } from '@/lib/qr/tent-cards';
 import { productQrLink } from '@/lib/qr/product-labels';
 import { whatsappLink } from '@/lib/money';
+import { runSafeAction } from '@/lib/net-action';
 import { requiredMobile } from '@/lib/validation/customer';
 import { cn } from '@/lib/utils';
-import { getTentCardFacts } from './actions';
+import { getQrStudioThumbs, getTentCardFacts } from './actions';
 
 export type StudioProduct = {
   id: string;
@@ -55,6 +56,8 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
   const [phone, setPhone] = useState(companyPhone);
   const [event, setEvent] = useState(DEFAULT_EXPO_EVENT);
   const [busy, setBusy] = useState(false);
+  const [lazyThumbs, setLazyThumbs] = useState<Record<string, string | null>>({});
+  const requestedThumbs = useRef<Set<string>>(new Set());
   // A phone shows one step at a time; from 768px both stand side by side.
   const [step, setStep] = useState<'choose' | 'print'>('choose');
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +81,24 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
       brandCounts: Object.fromEntries(BRAND_OPTIONS.map((b) => [b, found.filter((p) => inBrand(p, b)).length])),
     };
   }, [keyed, brand, deferredSearch]);
+
+  // The page arrives with the first covers only. The rest of the rows shown follow, up to 100 at a time: each answer (null = no
+  // photo) starts the next lot. A failed lot is let go, so the next search or filter asks for it again.
+  useEffect(() => {
+    const missing = shown
+      .filter((p) => !p.thumbUrl && !(p.id in lazyThumbs) && !requestedThumbs.current.has(p.id))
+      .slice(0, 100)
+      .map((p) => p.id);
+    if (!missing.length) return;
+    missing.forEach((id) => requestedThumbs.current.add(id));
+    void runSafeAction(() => getQrStudioThumbs({ productIds: missing })).then((res) => {
+      if (!res.ok) {
+        missing.forEach((id) => requestedThumbs.current.delete(id));
+        return;
+      }
+      setLazyThumbs((prev) => ({ ...prev, ...Object.fromEntries(missing.map((id) => [id, res.data[id] ?? null])) }));
+    });
+  }, [shown, lazyThumbs]);
 
   const filtered = !!search.trim() || brand !== 'All';
   function resetFilters() {
@@ -222,7 +243,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
                       label={
                         <span className="flex min-w-0 items-center gap-3">
                           <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
-                            {p.thumbUrl ? <img src={p.thumbUrl} alt="" width={48} height={48} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" aria-hidden />}
+                            {(p.thumbUrl ?? lazyThumbs[p.id]) ? <img src={p.thumbUrl ?? lazyThumbs[p.id] ?? undefined} alt="" width={48} height={48} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" aria-hidden />}
                           </span>
                           <span className="min-w-0">
                             <span className="block text-[15px] leading-snug font-medium break-words">{p.name}</span>

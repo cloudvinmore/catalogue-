@@ -3,6 +3,7 @@ import { BRAND_VIEW_LABEL, bannerBrand, DEFAULT_BANNER_DELAY_MS, HERO_BANNERS_KE
 import type { HeroSlide } from '@/lib/catalogue';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { HERO_BANNERS_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
 import { dealerHeroPick } from './hero-pick';
 import { signDealerImages, signDealerVideos } from './media';
 import type { DealerViewer } from './viewer';
@@ -33,9 +34,10 @@ async function dealerLinks(picked: HeroSlideMeta[], viewer: DealerViewer): Promi
  */
 export async function getDealerHero(viewer: DealerViewer): Promise<{ slides: HeroSlide[]; delayMs: number }> {
   try {
-    const { data, error } = await createAdminClient().from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
-    if (error) throw new Error(error.message);
-    const banners = normalizeHeroBanners(data?.value);
+    const raw = await sharedSetting(HERO_BANNERS_KEY, HERO_BANNERS_CACHE_TAG, () =>
+      createAdminClient().from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle(),
+    );
+    const banners = normalizeHeroBanners(raw);
     const picked = dealerHeroPick(banners, viewer.visibleBrands);
     const [images, videos, links] = await Promise.all([
       signDealerImages(picked.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]))),

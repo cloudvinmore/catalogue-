@@ -13,10 +13,10 @@ import { canAccess } from '@/lib/auth/permissions';
 import { guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { logPriceAudit } from '@/lib/price-audit';
 import { round2 } from '@/lib/money';
-import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import { sanitizeSearch, signImagePaths, signThumbPaths } from '@/lib/products';
 import { staffRefFor } from '@/lib/staff-trace';
 import { signMediaPaths } from '@/lib/storage-urls';
-import { alternateSearch, searchFilter } from '@/lib/search-normalize';
+import { SEARCH_POOL, alternateSearch, rankHits, searchFilter } from '@/lib/search-normalize';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import {
   BRAND_COOKIE,
@@ -55,6 +55,8 @@ import {
 import { NO_PRODUCT, OUT_OF_STOCK_SPECS, colourProductIds, listColourOptions } from '@/lib/catalogue-filters';
 import type { Brand, SessionProfile } from '@/lib/types';
 import { loadStaffExtras } from '@/lib/product-extras';
+import { noteRpcFallback } from '@/lib/rpc-fallback';
+import { HERO_BANNERS_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
 
 /*
  * Permission-aware catalogue reads (flags from profiles.permissions with the SQL ceilings applied).
@@ -239,19 +241,31 @@ export const getCategoryChips = cache(async (askedView?: BrandView): Promise<Cat
 export async function getCatalogueLetters(viewer: Viewer, opts: { view: BrandView; q?: string; category?: string; colour?: string; inStock?: boolean }): Promise<CatalogueLetter[]> {
   const supabase = await createClient();
   const view = lockedBrandView(viewer) ?? opts.view;
+  const term = sanitizeSearch(opts.q);
+  if (!term) {
+    const rpcRes = await supabase.rpc('catalogue_letters', {
+      p_brands: brandsForView(view),
+      p_category: opts.category ?? null,
+      p_colour: opts.colour ?? null,
+      p_in_stock: Boolean(opts.inStock),
+    });
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      return collectStartingLetters((rpcRes.data as { letter: string }[]).map((r) => ({ name: r.letter })));
+    }
+    noteRpcFallback('catalogue_letters', rpcRes.error);
+  }
   const colourIds = opts.colour ? await colourProductIds(supabase, 'product_variants_public', opts.colour) : null;
-  const run = async (term: string) => {
-    const matches = term ? await variantMatches(supabase, term) : [];
+  const run = async (word: string) => {
+    const matches = word ? await variantMatches(supabase, word) : [];
     let q = supabase.from('products_public').select('name').in('brand', brandsForView(view));
     if (opts.category) q = q.contains('categories', [opts.category]);
     if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
     if (opts.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
-    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+    if (word) q = q.or(searchFilter(word, matches.map((m) => m.product_id)));
     const { data, error } = await q.limit(2000);
     if (error) throw new Error(error.message);
     return (data ?? []) as { name: string }[];
   };
-  const term = sanitizeSearch(opts.q);
   let rows = await run(term);
   const alt = term && rows.length === 0 ? alternateSearch(term) : null;
   if (alt) rows = await run(alt);
@@ -352,7 +366,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
     heroes.set(r.id, shown);
     heroPaths.set(r.id, shown?.images[0] ?? null);
   }
-  const urls = await signImagePaths([...heroPaths.values()].filter((p): p is string => !!p));
+  const urls = await signThumbPaths([...heroPaths.values()].filter((p): p is string => !!p));
 
   const cards: CatalogueCard[] = page.map((r) => {
     const vs = byProduct.get(r.id) ?? [];
@@ -517,7 +531,7 @@ export async function getShortlistDetails(viewer: Viewer, ids: string[]): Promis
   const rows = (productRows ?? []) as unknown as (Record<string, unknown> & { id: string })[];
   const all = (colourRows ?? []) as unknown as { id: string; product_id: string; color_name: string; color_hex: string | null; images: string[] | null; price_delta?: number }[];
   const start = new Map(((sizes.data ?? []) as { product_id: string; moq_qty: number | null; pack_qty: number | null }[]).map((r) => [r.product_id, r.moq_qty || r.pack_qty || 1]));
-  const urls = await signImagePaths(all.map((v) => v.images?.[0]).filter((p): p is string => Boolean(p)));
+  const urls = await signThumbPaths(all.map((v) => v.images?.[0]).filter((p): p is string => Boolean(p)));
   const items = rows.map((r) => ({
     id: r.id,
     startQty: start.get(r.id) ?? 1,
@@ -667,15 +681,15 @@ export async function searchProducts(
     const found = await variantMatches(supabase, word);
     let q = supabase
       .from('products_public')
-      .select('id, sku_code, name, brand')
+      .select('id, sku_code, name, brand, availability:specs->>availability')
       .or(searchFilter(word, found.map((m) => m.product_id)));
     if (opts.brands) q = q.in('brand', opts.brands);
     const { data } = await q
-      // Newest first: only `limit` suggestions come back, and a just-published product must be among them.
+      // A wide pool, newest first, ranked here: only `limit` suggestions come back, and the ones people mean must be among them.
       .order('updated_at', { ascending: false })
       .order('name')
-      .limit(limit);
-    return { matches: found, rows: (data ?? []) as HitRow[] };
+      .limit(SEARCH_POOL);
+    return { matches: found, rows: rankHits((data ?? []) as (HitRow & { availability: string | null })[], word, found).slice(0, limit) };
   };
   const byId = async (ids: string[]) => {
     let q = supabase.from('products_public').select('id, sku_code, name, brand').in('id', ids);
@@ -724,7 +738,7 @@ export async function searchProducts(
   const variants = (vs ?? []) as { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[] }[];
   const thumbPath = new Map<string, string>();
   for (const v of variants) if (!thumbPath.has(v.product_id) && v.images[0]) thumbPath.set(v.product_id, v.images[0]);
-  const urls = await signImagePaths([...thumbPath.values(), ...(opts.colours ? variants.map((v) => v.images[0]).filter(Boolean) : [])]);
+  const urls = await signThumbPaths([...thumbPath.values(), ...(opts.colours ? variants.map((v) => v.images[0]).filter(Boolean) : [])]);
   const upper = t.toUpperCase();
 
   return guardPricePayload(
@@ -770,7 +784,7 @@ export type HeroSlide = {
   link?: { href: string; label: string };
 };
 
-/** Signed URLs for stored slides: images and posters through the shared 5 h cache, videos from hero-videos (6 h). */
+/** Signed URLs for stored slides: images and posters and videos through the shared link cache (12 h links, see signed-url-cache.ts). */
 export async function signHeroSlides<T extends { path: string; kind?: 'image' | 'video'; posterPath?: string }>(stored: T[]): Promise<(T & { url: string; posterUrl: string | null })[]> {
   const videos = stored.filter((s) => s.kind === 'video');
   const [imageUrls, videoUrls] = await Promise.all([
@@ -800,11 +814,10 @@ async function heroProductLinks(stored: { productSku?: string }[]): Promise<Map<
   return new Map(((data ?? []) as { sku_code: string; name: string }[]).map((p) => [p.sku_code, { href: `/p/${encodeURIComponent(p.sku_code)}`, label: `View ${p.name}` }]));
 }
 
-/** One read per render. */
+/** One read per render, shared across requests for 5 min outside the render store (invalidated via HERO_BANNERS_CACHE_TAG). */
 const readHeroSetting = cache(async (): Promise<unknown> => {
   const supabase = await createClient();
-  const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
-  return data?.value;
+  return sharedSetting(HERO_BANNERS_KEY, HERO_BANNERS_CACHE_TAG, () => supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle());
 });
 
 /**

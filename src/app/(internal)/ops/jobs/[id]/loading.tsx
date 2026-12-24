@@ -1,5 +1,5 @@
 import { CardPageSkeleton } from '@/components/page-skeletons';
 
-export default function Loading() {
-  return <CardPageSkeleton label="Loading the task" cards={2} />;
+export default function OpsJobLoading() {
+  return <CardPageSkeleton label="Loading task" cards={3} />;
 }

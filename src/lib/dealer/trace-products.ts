@@ -1,6 +1,6 @@
 import 'server-only';
 import { assertPriceFree } from '@/lib/price-guard';
-import { signImagePaths } from '@/lib/products';
+import { signThumbPaths } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand } from '@/lib/types';
 import type { TracedProduct } from './shared';
@@ -50,7 +50,7 @@ async function thumbnails(ids: string[], scope: TraceScope): Promise<Map<string,
     if (!paths.has(v.product_id) && v.images?.[0]) paths.set(v.product_id, v.images[0]);
   }
   // A missing picture must not hide the match itself.
-  const urls = paths.size ? await signImagePaths([...paths.values()]).catch(() => ({}) as Record<string, string>) : {};
+  const urls = paths.size ? await signThumbPaths([...paths.values()]).catch(() => ({}) as Record<string, string>) : {};
   for (const [id, path] of paths) if (urls[path]) out.set(id, urls[path]);
   return out;
 }

@@ -19,7 +19,7 @@ import { requireSession } from '@/lib/auth/session';
 import { awaitsGraphics, awaitsPhotos, getPendingCounts } from '@/lib/pending';
 import type { PendingCounts } from '@/lib/pending-shared';
 import { listApprovals } from '@/lib/product-approvals';
-import { listMissingDetails, listProductsForMedia, signImagePaths, type MediaListItem } from '@/lib/products';
+import { listMissingDetails, listProductsForMedia, signThumbPaths, type MediaListItem } from '@/lib/products';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
@@ -68,12 +68,29 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
   const [profile, { tab: asked }] = await Promise.all([requireSession(), searchParams]);
   const allowed = pendingTabs(profile);
   if (!allowed.length) redirect('/?denied=1');
+  if (!asked && allowed.length > 1) {
+    return (
+      <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 pb-24 lg:pb-10">
+        <h1 className="page-title">Pending</h1>
+        <Suspense fallback={<div className="grid items-start gap-6 md:grid-cols-2"><SkeletonListPanel rows={4} /><SkeletonListPanel rows={3} /></div>}>
+          <OverviewSection profile={profile} allowed={allowed} />
+        </Suspense>
+      </div>
+    );
+  }
   const counts = await getPendingCounts(profile);
   // Pricing a price-free draft is rare since 039: it shows only while something waits there.
   const tabs = ORDER.filter((t) => allowed.includes(t) && (t !== 'pricing' || counts.productsNeedPricing > 0 || asked === 'pricing'));
   const tab = tabs.find((t) => t === asked) ?? (tabs.length === 1 ? tabs[0] : null);
 
-  if (!tab) return <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} />;
+  if (!tab) {
+    return (
+      <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 pb-24 lg:pb-10">
+        <h1 className="page-title">Pending</h1>
+        <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 pb-24 lg:pb-10">
@@ -92,13 +109,17 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
   );
 }
 
+async function OverviewSection({ profile, allowed }: { profile: SessionProfile; allowed: PendingTab[] }) {
+  const counts = await getPendingCounts(profile);
+  const tabs = ORDER.filter((t) => allowed.includes(t) && (t !== 'pricing' || counts.productsNeedPricing > 0));
+  return <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} />;
+}
+
 function Overview({ tabs, counts, graphics }: { tabs: PendingTab[]; counts: PendingCounts; graphics: boolean }) {
   // For the media team the photos and details are the job itself, not tidying up.
   const title = (g: Group) => (g === 'tidy' && graphics ? 'To do' : GROUP_TITLE[g]);
   const groups = (graphics ? (['tidy', 'decide', 'follow'] as const) : (['decide', 'tidy', 'follow'] as const)).map((g) => ({ g, items: tabs.filter((t) => TAB[t].group === g) })).filter(({ items }) => items.length);
   return (
-    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 pb-24 lg:pb-10">
-      <h1 className="page-title">Pending</h1>
       <div className="grid items-start gap-6 md:grid-cols-2">
         {groups.map(({ g, items }) => {
           const total = items.reduce((n, t) => n + TAB[t].count(counts), 0);
@@ -130,7 +151,6 @@ function Overview({ tabs, counts, graphics }: { tabs: PendingTab[]; counts: Pend
           );
         })}
       </div>
-    </div>
   );
 }
 
@@ -144,7 +164,7 @@ function Done({ title, children }: { title: string; children?: React.ReactNode }
 
 async function productList(filter: (p: MediaListItem) => boolean, pendingOnly = true) {
   const products = (await listProductsForMedia({ pendingOnly })).filter(filter);
-  const urls = await signImagePaths(products.flatMap((p) => (p.hero_path ? [p.hero_path] : [])));
+  const urls = await signThumbPaths(products.flatMap((p) => (p.hero_path ? [p.hero_path] : [])));
   return { products, urls };
 }
 
@@ -383,7 +403,7 @@ async function Mine({ profile }: { profile: SessionProfile }) {
   ]);
   const products = all.filter((p) => p.submitted_by === profile.id);
   const updates = (updatesRes.data ?? []) as OwnUpdate[];
-  const urls = await signImagePaths(products.flatMap((p) => (p.hero_path ? [p.hero_path] : [])));
+  const urls = await signThumbPaths(products.flatMap((p) => (p.hero_path ? [p.hero_path] : [])));
   const nothing = !products.length && !updates.length && !requests?.length;
 
   return (
