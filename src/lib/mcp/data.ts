@@ -1,10 +1,11 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-/** The functions of migration 066, and nothing else: this list is the whole reach of /api/mcp into the database. */
+/** The functions of migrations 066 and 067, and nothing else: this list is the whole reach of /api/mcp into the database. */
 export const MCP_FUNCTIONS = [
   'mcp_verify_token', 'mcp_touch_token', 'mcp_catalogue_taxonomy', 'mcp_catalogue_search', 'mcp_catalogue_products',
   'mcp_sales_briefing', 'mcp_pending_summary', 'mcp_complaints_summary', 'mcp_demand_summary',
+  'mcp_catalogue_health', 'mcp_log_activity',
 ] as const;
 export type McpFunction = (typeof MCP_FUNCTIONS)[number];
 
@@ -15,13 +16,13 @@ export class McpDataError extends Error {
   }
 }
 
-export type McpRpc = <T>(fn: Exclude<McpFunction, 'mcp_verify_token' | 'mcp_touch_token'>, args?: Record<string, unknown>) => Promise<T>;
+export type McpRpc = <T>(fn: Exclude<McpFunction, 'mcp_verify_token' | 'mcp_touch_token' | 'mcp_log_activity'>, args?: Record<string, unknown>) => Promise<T>;
 
 async function call(fn: McpFunction, args: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await createAdminClient().rpc(fn, args);
   if (!error) return data;
   if (error.code === '28000') throw new McpDataError('gone');
-  if (error.code === '42501' && /owner briefings/.test(error.message)) throw new McpDataError('scope');
+  if (error.code === '42501' && /cannot open (owner )?briefings/.test(error.message)) throw new McpDataError('scope');
   console.error(`[mcp] ${fn}`, error.code ?? '', error.message);
   throw new McpDataError('failed');
 }
@@ -41,3 +42,6 @@ export async function touchKey(tokenHash: string): Promise<void> {
   touched.set(tokenHash, now);
   await call('mcp_touch_token', { p_token_hash: tokenHash }).catch(() => touched.delete(tokenHash));
 }
+
+/** For what must never hold up or break an answer. The error is already in the server log. */
+export const callQuietly = (fn: McpFunction, args: Record<string, unknown>): Promise<void> => call(fn, args).then(() => undefined, () => undefined);

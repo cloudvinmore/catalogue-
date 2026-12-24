@@ -9,7 +9,7 @@ export const KEY_LIMIT = 60;
 const BAD_KEY_LIMIT = 30;
 
 export type McpCaller = { keyId: string; scope: McpScope; tokenHash: string };
-export type AuthResult = { ok: true; caller: McpCaller } | { ok: false; status: 401 | 429 | 503; retryAfterSec?: number };
+export type AuthResult = { ok: true; caller: McpCaller } | { ok: false; status: 401 | 429 | 503; retryAfterSec?: number; /** Set when a working key is over its limit. */ tokenHash?: string };
 
 /**
  * Keys that worked on this instance. Only decides who is still looked up once an address has sent too many wrong keys: many people
@@ -43,6 +43,6 @@ export async function authenticate(headers: Headers, verify: typeof verifyKey = 
   worked.add(tokenHash);
 
   const limit = rateLimit(`mcp-key:${row.id}`, KEY_LIMIT, MINUTE);
-  if (!limit.ok) return { ok: false, status: 429, retryAfterSec: limit.retryAfterSec };
+  if (!limit.ok) return { ok: false, status: 429, retryAfterSec: limit.retryAfterSec, tokenHash };
   return { ok: true, caller: { keyId: row.id, scope: row.scope, tokenHash } };
 }

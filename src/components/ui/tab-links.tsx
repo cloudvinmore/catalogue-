@@ -1,7 +1,8 @@
 import Link from '@/components/app-link';
+import { CountBadge } from '@/components/count-badge';
 import { cn } from '@/lib/utils';
 
-export type TabLink = { key: string; label: string; href: string; count?: number | null };
+export type TabLink = { key: string; label: string; href: string; count?: number | null; /** Waiting for this person: a red number, left out at zero. */ due?: number };
 
 /** Primary tabs of a page: words on a hairline, the current one underlined. Each is its own address, so these are links. */
 export function TabLinks({ items, current, label, className }: { items: TabLink[]; current: string; label: string; className?: string }) {
@@ -21,6 +22,7 @@ export function TabLinks({ items, current, label, className }: { items: TabLink[
           >
             {t.label}
             {t.count != null ? <span className="tabular-nums">({t.count})</span> : null}
+            {t.due ? <CountBadge n={t.due} /> : null}
           </Link>
         );
       })}

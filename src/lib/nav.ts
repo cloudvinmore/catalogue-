@@ -1,4 +1,5 @@
 import { can } from '@/lib/auth/roles';
+import { canRequestAiAccess } from '@/lib/mcp/access';
 import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsDriver, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 import { tempMarketingMediaNav } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
@@ -236,7 +237,7 @@ export function searchRights(profile: SessionProfile): { canOpenOrders: boolean;
  * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
  */
-export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' | 'ops' | 'pickup' }[] = [
+export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' | 'ops' | 'pickup' | 'ai' }[] = [
   { prefix: '/catalogue/lookbook', need: 'view_catalogue' },
   { prefix: '/catalogue', need: 'view_catalogue' },
   { prefix: '/kiosk', need: 'view_catalogue' },
@@ -259,6 +260,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/pending', need: 'pending' },
   { prefix: '/ops', need: 'ops' },
   { prefix: '/pickup', need: 'pickup' },
+  { prefix: '/account/ai-access', need: 'ai' },
 ];
 
 /** Customer-facing and sales pages a Digital Marketing login never opens, whatever its flags (the pages refuse it too). */
@@ -280,5 +282,6 @@ export function canOpen(profile: NavProfile, href: string): boolean {
   if (rule.need === 'dealers') return canApproveDealers(profile);
   if (rule.need === 'ops') return can(profile, 'ops');
   if (rule.need === 'pickup') return can(profile, 'pickup');
+  if (rule.need === 'ai') return profile.role === 'super_admin' || canRequestAiAccess(profile);
   return canAccess(profile, rule.need);
 }

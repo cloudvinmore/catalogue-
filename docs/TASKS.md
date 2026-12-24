@@ -1576,6 +1576,15 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] `066_mcp_read_only_tokens.sql` applied on Supabase Cloud: all 10 check-row columns matched (confirmed by the owner, 2026-12-24).
 - [ ] After deploy: create a key, connect Claude, run one real supplier PDF, then revoke a test key and see it stop.
 
+### AI assistant access V2: managers, ChatGPT, activity log (2026-12-24, migration 067)
+- [x] Managers ask for access in Settings, the owner approves, the manager opens their own key once. Warehouse is held to the catalogue and stock check in the app and in Postgres.
+- [x] Owner page in three tabs: Keys, Requests, Activity; the waiting count on the Admin page.
+- [x] 9 read-only tools (new: catalogue health), browsing by category in plain or Chinese words, two photo angles, one-hour photo links, two ready prompts.
+- [x] ChatGPT sign-in instead of the planned REST bridge (Custom GPTs with actions are retired).
+- [x] Setup steps for Claude, ChatGPT and others in plain words; `scripts/check-mcp.ts` extended; docs.
+- [x] Migration `067` applied on Cloud (2026-12-24); every column of the check row matched.
+- [ ] After deploy: request → approve → activate with a manager login, connect Claude and ChatGPT, read both in Activity, then revoke.
+
 ### Page speed (2026-12-24, no SQL)
 - [x] Upload tools and the slideshow's form checker are out of every first load; `scripts/check-bundle.ts` holds it.
 - [x] Early connection to the photo server; brand tiles at low priority; the other Home banner slides wait for the first.

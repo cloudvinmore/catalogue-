@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { KeyRound, LogOut } from 'lucide-react';
+import { Bot, KeyRound, LogOut } from 'lucide-react';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { signOut } from '@/app/login/actions';
@@ -10,9 +10,10 @@ import { PasskeyRow } from '@/components/account/passkey-row';
 import type { PasskeyItem } from '@/components/passkey-manager';
 import { OwnPasswordForm } from '@/components/own-password-form';
 import { SettingsDialogRow } from '@/components/ui/settings-dialog';
-import { SettingsGroup } from '@/components/ui/settings-list';
+import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
 import { Button } from '@/components/ui/button';
 import { sharesOwnCard } from '@/lib/auth/permissions';
+import { canRequestAiAccess } from '@/lib/mcp/access';
 import { alertScope } from '@/lib/notifications/scope';
 import { ROLE_LABEL } from '@/lib/types';
 import { changeOwnPassword, removePasskey } from './actions';
@@ -87,6 +88,13 @@ export default async function AccountPage() {
         <NotificationsRow userId={profile.id} scope={alertScope(profile)} />
         {canInstall ? <InstallRow appName="Indfurn Team app" /> : null}
       </SettingsGroup>
+
+      {/* Managers and the warehouse desk only (067). Nobody else's page carries a word of it; the owner has it on the Admin page. */}
+      {canRequestAiAccess(profile) ? (
+        <SettingsGroup title="Tools">
+          <SettingsRow href="/account/ai-access" prefetch={false} icon={<Bot />} label="AI assistant access" value="Check supplier PDFs with Claude or ChatGPT" />
+        </SettingsGroup>
+      ) : null}
 
       {owner ? <CompanyRules /> : null}
 

@@ -22,8 +22,12 @@ const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 // The dealer door, invite link and activation check their own codes and the registered phone (030).
 // /api/cron/sla is called by the scheduler and checks its own bearer secret (CRON_SECRET, fail closed) (047).
 // /api/mcp answers AI assistants and checks its own bearer key on every request (066, fail closed): exact address, no cookie is read.
+// /api/ai/oauth/token takes a one-time code from ChatGPT and /api/ai/photo/* a sealed one-hour photo address (067): each checks itself.
 // /dealer/legal/* is the partner contract text only (no session, no database), read before the first sign-in too.
-const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/id-card/event', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/api/mcp', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/id-card/event', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/api/mcp', '/api/ai/oauth/token', '/api/ai/photo/', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
+
+/** What ChatGPT reads before a person signs in (067): addresses only, no data. */
+const AI_SIGN_IN_DOCUMENTS = ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp', '/.well-known/oauth-authorization-server'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
@@ -57,6 +61,8 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/team', roles: ['super_admin', 'manager'] },
   // What dealers are saving (059): the owner and anyone who handles customers. The page and the function check again.
   { prefix: '/demand', roles: ['super_admin'], permission: ['manage_customers'] },
+  // AI assistant access (067): the owner, managers and the warehouse desk. The pages, the actions and Postgres check again.
+  { prefix: '/account/ai-access', roles: ['super_admin', 'manager'], permission: ['ops_warehouse'] },
   // INDFURN Team app (045). Its door and manifest are public and never reach the gate.
   { prefix: '/ops', roles: ['super_admin', 'ops_staff'] },
 ];
@@ -136,12 +142,15 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     return card;
   }
   // AI assistants (066): the route refuses everything without a valid key. A browser session is neither read nor refreshed here.
-  if (request.nextUrl.pathname === '/api/mcp') {
+  if (request.nextUrl.pathname === '/api/mcp' || request.nextUrl.pathname === '/api/ai/oauth/token') {
     const mcp = NextResponse.next({ request });
     mcp.headers.set('Cache-Control', 'private, no-store');
     mcp.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return mcp;
   }
+  // The sealed photo address and the two sign-in documents (067) set their own headers. Any other /.well-known address is simply not here.
+  if (request.nextUrl.pathname.startsWith('/api/ai/photo/') || AI_SIGN_IN_DOCUMENTS.includes(request.nextUrl.pathname)) return NextResponse.next({ request });
+  if (request.nextUrl.pathname.startsWith('/.well-known/')) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   // A paired showroom tablet never sees the owner door or its installable app, whoever is signed in on it. This is the one
   // database read middleware makes, and only on these two paths. A POST goes on to the sign-in action, which refuses with words.
   const path = request.nextUrl.pathname;

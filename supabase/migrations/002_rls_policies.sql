@@ -4760,3 +4760,70 @@ grant execute on function public.mcp_pending_summary(text) to service_role;
 grant execute on function public.mcp_complaints_summary(text) to service_role;
 grant execute on function public.mcp_demand_summary(text) to service_role;
 -- <<< 066:access
+
+-- >>> 067:access
+-- Requests: a person reads and sends their own, the owner reads and decides all. Everything else goes through the functions.
+alter table public.ai_access_requests enable row level security;
+revoke all on public.ai_access_requests from public, anon, authenticated, service_role;
+grant select on public.ai_access_requests to authenticated;
+grant insert (requester_id, requested_scope, note) on public.ai_access_requests to authenticated;
+grant update (status, decided_by, decided_at, decision_note) on public.ai_access_requests to authenticated;
+
+drop policy if exists ai_access_requests_select on public.ai_access_requests;
+create policy ai_access_requests_select on public.ai_access_requests for select to authenticated
+  using ((select app.role())::text = 'super_admin'
+         or (requester_id = (select auth.uid()) and (select app.can_request_ai_access('catalogue_stock'))));
+drop policy if exists ai_access_requests_insert on public.ai_access_requests;
+create policy ai_access_requests_insert on public.ai_access_requests for insert to authenticated
+  with check (requester_id = (select auth.uid()) and status = 'pending' and decided_by is null and decided_at is null
+              and app.can_request_ai_access(requested_scope));
+drop policy if exists ai_access_requests_decide on public.ai_access_requests;
+create policy ai_access_requests_decide on public.ai_access_requests for update to authenticated
+  using ((select app.role())::text = 'super_admin' and status in ('pending','approved'))
+  with check ((select app.role())::text = 'super_admin' and status in ('approved','declined','revoked')
+              and decided_by = (select auth.uid()) and decided_at is not null);
+
+-- The log: the owner reads. Nobody writes, changes or deletes a row through the API, the server included.
+alter table public.ai_activity_logs enable row level security;
+revoke all on public.ai_activity_logs from public, anon, authenticated, service_role;
+grant select on public.ai_activity_logs to authenticated;
+drop policy if exists ai_activity_logs_owner_select on public.ai_activity_logs;
+create policy ai_activity_logs_owner_select on public.ai_activity_logs for select to authenticated
+  using ((select app.role())::text = 'super_admin');
+
+-- Sign-in codes: no policy and no grant. Only the two functions touch them.
+alter table public.ai_oauth_codes enable row level security;
+revoke all on public.ai_oauth_codes from public, anon, authenticated, service_role;
+
+-- Keys: the owner's screen shows whose each one is. assigned_to, request_id and client_channel are never written through the API.
+grant select (assigned_to, request_id, client_channel) on public.mcp_access_tokens to authenticated;
+
+revoke all on function app.ai_access_allows(uuid, text) from public, anon, authenticated;
+revoke all on function app.mcp_scope(text) from public, anon, authenticated;
+revoke all on function app.mcp_require(text, boolean) from public, anon, authenticated;
+revoke all on function app.mcp_product(uuid) from public, anon, authenticated;
+revoke all on function app.log_ai_activity(text, text, text, integer, text) from public, anon, authenticated;
+revoke all on function app.guard_ai_access_request() from public, anon, authenticated;
+revoke all on function app.ai_request_revoked() from public, anon, authenticated;
+revoke all on function app.mcp_token_revoked() from public, anon, authenticated;
+revoke all on function app.can_request_ai_access(text) from public, anon;
+grant execute on function app.can_request_ai_access(text) to authenticated;
+
+-- For signed-in people. Each checks the caller itself.
+revoke all on function public.grant_ai_access(uuid, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.claim_approved_ai_request(uuid, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.my_ai_access() from public, anon, authenticated, service_role;
+revoke all on function public.ai_oauth_issue_code(text, text, text, text, text, text) from public, anon, authenticated, service_role;
+grant execute on function public.grant_ai_access(uuid, text, text) to authenticated;
+grant execute on function public.claim_approved_ai_request(uuid, text, text) to authenticated;
+grant execute on function public.my_ai_access() to authenticated;
+grant execute on function public.ai_oauth_issue_code(text, text, text, text, text, text) to authenticated;
+
+-- For the server only.
+revoke all on function public.ai_oauth_exchange(text, text, text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.mcp_log_activity(text, text, text, integer, text) from public, anon, authenticated;
+revoke all on function public.mcp_catalogue_health(text) from public, anon, authenticated;
+grant execute on function public.ai_oauth_exchange(text, text, text, text, text, text, text) to service_role;
+grant execute on function public.mcp_log_activity(text, text, text, integer, text) to service_role;
+grant execute on function public.mcp_catalogue_health(text) to service_role;
+-- <<< 067:access

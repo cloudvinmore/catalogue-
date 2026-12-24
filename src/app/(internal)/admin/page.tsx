@@ -51,7 +51,7 @@ export default async function AdminHubPage() {
   const profile = await requireRole(['super_admin']);
   const supabase = await createClient();
   const published = () => supabase.from('products').select('id', { count: 'exact', head: true }).eq('publish_status', 'PUBLISHED');
-  const [live, hidden, stock, staff, settings, counts, dealers, devices, owners, scans, jar] = await Promise.all([
+  const [live, hidden, stock, staff, settings, counts, dealers, devices, owners, scans, jar, aiRequests] = await Promise.all([
     published().eq('is_active', true),
     published().eq('is_active', false),
     stockOut(supabase),
@@ -63,6 +63,7 @@ export default async function AdminHubPage() {
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_active', true).eq('role', 'super_admin'),
     getCardScanSummary(),
     cookies(),
+    supabase.from('ai_access_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ]);
   // The same rule as Home: shown until the person marks that scan as seen.
   const cancelledScan = !!scans?.revoked_7d && !!scans.latest_revoked_at && decodeURIComponent(jar.get(CARD_ALERT_SEEN)?.value ?? '') !== scans.latest_revoked_at;
@@ -107,7 +108,13 @@ export default async function AdminHubPage() {
         <SettingsGroup title="Company">
           <SettingsRow href="/account#company" prefetch={false} icon={<Building2 />} label="Company & rules" value="Quotation details, bank, terms and discount limits" />
           {/* Linked from here only: ADMIN_HUB also feeds the More menu, and no other screen names this page. */}
-          <SettingsRow href="/admin/ai-access" prefetch={false} icon={<KeyRound />} label="AI assistant access" value="Read-only keys for Claude or Antigravity" />
+          <SettingsRow
+            href={aiRequests.count ? '/admin/ai-access?tab=requests' : '/admin/ai-access'}
+            prefetch={false}
+            icon={<KeyRound />}
+            label="AI assistant access"
+            value={aiRequests.count ? warn(`${count(aiRequests.count, 'request', 'requests')} waiting`) : 'Claude and ChatGPT for you and your managers'}
+          />
         </SettingsGroup>
       </div>
     </div>

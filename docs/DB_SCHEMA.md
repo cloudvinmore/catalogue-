@@ -913,3 +913,22 @@ Run after 065, as one query. Idempotent. Run again after re-running 002, 003, 00
 All nine `mcp_*` functions are executable by the service role only.
 
 The check row expects: `visual_tags_in_view_expect_1 = 1`, `price_columns_in_view_expect_0 = 0`, `keys_rls_on_expect_true = true`, `key_policies_expect_insert_select_update = INSERT,SELECT,UPDATE`, `hash_or_delete_open_expect_false = false`, `server_functions_expect_9 = 9`, `functions_open_to_people_expect_0 = 0`, `functions_reading_prices_or_contacts_expect_0 = 0`, `functions_that_can_write_expect_1 = 1`.
+
+## 067_ai_access_requests_and_audit.sql
+
+Run after 066, as one query, **before** deploying the matching app. Idempotent. Run again after re-running 066 or any file 066 lists. `001` carries the `067:schema` block and `002` the `067:access` block, verbatim.
+
+| Object | What it is |
+| --- | --- |
+| `public.ai_access_requests` | A manager's request: `requester_id`, `requested_scope` (`catalogue_stock` / `manager_briefing`), `note`, `status` (`pending`, `approved`, `declined`, `claimed`, `revoked`), who decided, when and why. One open request per person. RLS: a person inserts and reads their own; the owner reads all and decides |
+| `public.ai_activity_logs` | What each key asked for: person, channel, tool, cleaned summary, number of results, outcome, time. Append-only; only the owner reads it |
+| `public.ai_oauth_codes` | One-time codes for the ChatGPT sign-in: hash only, 5 minutes, used once. No policy and no grant |
+| `public.mcp_access_tokens` | Gains `assigned_to` (empty = an owner's own key), `request_id`, `client_channel` (`mcp` / `chatgpt`) and the scope `manager_briefing` |
+| `app.ai_access_allows`, `app.can_request_ai_access` | Who may hold which scope: a manager, or `ops_staff` with `ops_warehouse`; a briefing only with `manage_customers`. Checked again on every call |
+| `app.mcp_scope`, `app.mcp_require` | Replaced: a manager's key stops when their role, switches, account or approval no longer allow it |
+| Triggers on requests and keys | A request moves only pending → approved / declined and approved → revoked; revoking a manager's key ends the request and its other keys |
+| `grant_ai_access`, `claim_approved_ai_request`, `my_ai_access`, `ai_oauth_issue_code` | For signed-in people; each checks the caller itself |
+| `ai_oauth_exchange`, `mcp_log_activity`, `mcp_catalogue_health` | Service role only |
+| `app.mcp_product`, `mcp_catalogue_search`, `mcp_sales_briefing`, `mcp_pending_summary`, `mcp_demand_summary` | Replaced: second photo and photo count, several categories in one search, brand and category figures, a manager's view without staff requests. Same signatures, still price-free |
+
+The check row expects: `tables_with_rls_expect_3 = 3`, `policies_expect_… = ai_access_requests:INSERT,ai_access_requests:SELECT,ai_access_requests:UPDATE,ai_activity_logs:SELECT`, `anything_left_open_expect_false = false`, `server_functions_expect_11 = 11`, and 0 in the last four columns.

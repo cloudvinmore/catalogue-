@@ -544,7 +544,12 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 - **Home Banners & Admin Hub**: banner slides display the linked product's thumbnail, name and code directly on the slide card and highlight the active `Photo position` (`Top | Centre | Bottom`) preset with `FILTER_ON`. On `/admin` and in `More`, `Permanent ID cards` uses `IdCard` and `Staff photos & IDs` uses `UserRound` (`account`), so every item has a distinct icon.
 
 ## AI assistant access (2026-12-24)
-- **Page** (`/admin/ai-access`, owner only, linked from the Admin page's Company group): two buttons (Create access key, Setup steps), then Active keys and Revoked keys as hairline rows: name, a quiet scope pill, the first characters in mono, one line of dates. Revoke is an outline button in `danger` text and always asks first.
-- **Create access key**: a `lg` dialog with a name and two radio cards (`border-primary bg-primary/5` when chosen). Catalogue & stock check is chosen first.
-- **New key**: shown once, full screen on phones, on a `tint` panel with Copy token as the one filled button beside it. Closing with × or Escape first asks whether the key was copied; a tap outside does nothing.
-- **Setup steps**: one assistant at a time through `RadioPills`, numbered steps, then the value to copy. Settings blocks scroll inside their own frame, never the page.
+- **Owner page** (`/admin/ai-access`): `TabLinks` Keys / Requests / Activity, a red `CountBadge` on Requests only while something waits.
+- **Keys**: Give access (filled) and Setup steps, then Active and Revoked keys as hairline rows: name, role line, quiet scope pill, a ChatGPT pill when it signed in that way, the first characters in mono, one line of dates. Revoke is an outline button in `danger` text at the right of the row at every width, and always asks first. A key that stopped by itself says why in `gold-ink`.
+- **Requests**: grouped Waiting for you / Approved, key not opened yet / Earlier. Approve filled, Decline outline, side by side.
+- **Activity**: Person and Action selects, then rows in plain words ("Searched the catalogue: table frame"), the outcome as a pill on the right, time in India. No tool name, key or code word is ever printed.
+- **Give access**: a dialog that first asks who it is for. Scopes are radio cards (`ScopeChoice`, `border-primary bg-primary/5` when chosen); Catalogue & stock check is chosen first. A manager who may hold one scope only sees it as text.
+- **Manager page** (`/account/ai-access`): one card with one job at a time: ask, waiting, activate, connected.
+- **Allow ChatGPT** (`/account/ai-access/connect`): one centred card, who is signed in, what it can read, Allow, Cancel.
+- **New key**: shown once, full screen on phones, on a `tint` panel with Copy access key as the one filled button beside it. Closing with × or Escape first asks whether the key was copied; a tap outside does nothing.
+- **Setup steps**: one assistant at a time through `RadioPills`, numbered steps, then the value to copy. Settings blocks scroll inside their own frame, never the page. Commands and settings files stay folded under Advanced / desktop setup.

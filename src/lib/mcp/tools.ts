@@ -4,21 +4,25 @@ import { parseBrand } from '@/lib/catalogue-shared';
 import { istDay, monthStart, weekStart } from '@/lib/ist-date';
 import { tidySearch } from '@/lib/search-normalize';
 import { AVAILABILITY_OPTIONS } from '@/lib/specs';
+import { resolveCategories } from '@/lib/mcp/categories';
 import type { McpRpc } from '@/lib/mcp/data';
 import {
-  formatComplaints, formatDemand, formatPending, formatProduct, formatSales, formatSearch, formatTaxonomy, heroPhoto, visualCaption,
-  type DbComplaints, type DbDemand, type DbPending, type DbProduct, type DbSales, type DbTaxonomy,
+  categoryList, formatComplaints, formatDemand, formatHealth, formatPending, formatProduct, formatSales, formatSearch, formatTaxonomy, mainPhotos, visualCaption,
+  type DbCatalogueHealth, type DbComplaints, type DbDemand, type DbPending, type DbProduct, type DbSales, type DbTaxonomy,
 } from '@/lib/mcp/format';
 import { assertSafePayload } from '@/lib/mcp/scrub';
-import { scopeAllows, type McpScope } from '@/lib/mcp/scopes';
+import { scopeAllows, type McpScope, type ToolNeed } from '@/lib/mcp/scopes';
 
+/** Never more than ten pictures in one answer: 8 products from one angle, or 5 from two. */
 export const MAX_VISUALS = 8;
+export const MAX_TWO_ANGLES = 5;
 const MAX_COLOUR_PHOTOS = 4;
 
 export type McpContent = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/jpeg' };
-export type ToolResult = { content: McpContent[]; isError?: true };
-/** What a tool may touch: reads bound to the caller's key, and small pictures. Nothing here can write. */
-export type ToolContext = { rpc: McpRpc; thumbnails: (paths: string[]) => Promise<Record<string, string>> };
+/** `count` and `seen` are for the owner's Activity log only and never travel to the assistant. */
+export type ToolResult = { content: McpContent[]; isError?: true; count?: number; seen?: string };
+/** What a tool may touch: reads bound to the caller's key, small pictures and their one-hour links. Nothing here can write. */
+export type ToolContext = { rpc: McpRpc; thumbnails: (paths: string[]) => Promise<Record<string, string>>; photoUrl: (path: string) => string };
 
 const json = (value: unknown): McpContent => ({ type: 'text', text: JSON.stringify(assertSafePayload(value)) });
 const picture = (data: string): McpContent => ({ type: 'image', data, mimeType: 'image/jpeg' });
@@ -28,12 +32,14 @@ type Tool = {
   name: string;
   title: string;
   description: string;
-  scope: McpScope;
+  needs: ToolNeed;
   input: z.ZodType;
+  /** The question in a few words, for the Activity log. */
+  summary: (args: never) => string;
   run: (args: unknown, ctx: ToolContext) => Promise<ToolResult>;
 };
-function tool<S extends z.ZodType>(t: Omit<Tool, 'input' | 'run'> & { input: S; run: (args: z.infer<S>, ctx: ToolContext) => Promise<ToolResult> }): Tool {
-  return { ...t, run: (args, ctx) => t.run(args as z.infer<S>, ctx) };
+function tool<S extends z.ZodType>(t: Omit<Tool, 'input' | 'run' | 'summary'> & { input: S; summary?: (args: z.infer<S>) => string; run: (args: z.infer<S>, ctx: ToolContext) => Promise<ToolResult> }): Tool {
+  return { ...t, summary: t.summary ?? (() => ''), run: (args, ctx) => t.run(args as z.infer<S>, ctx) };
 }
 
 // ---- Search words ---------------------------------------------------------------------------------------------------
@@ -78,65 +84,99 @@ export const TOOLS: readonly Tool[] = [
     title: 'Catalogue overview',
     description:
       'Brands, categories with product counts, colour names and how many products are in each stock status. Call this once first, so that searches use the names the catalogue really has.',
-    scope: 'catalogue_stock',
+    needs: 'catalogue',
     input: z.strictObject({}),
-    run: async (_args, ctx) => ({ content: [json(formatTaxonomy(await ctx.rpc<DbTaxonomy>('mcp_catalogue_taxonomy')))] }),
+    run: async (_args, ctx) => {
+      const t = await ctx.rpc<DbTaxonomy>('mcp_catalogue_taxonomy');
+      return { content: [json(formatTaxonomy(t))], count: t.categories.length };
+    },
   }),
   tool({
     name: 'search_catalogue_for_match',
     title: 'Search the catalogue',
     description:
-      'Find INDFURN products that could match a described item. Any word may match; products matching more words come first. Returns details without pictures: compare the likely ones with get_product_visuals. Supplier codes differ from INDFURN codes, so search by category, shape, material and colour. Set include_hidden to true to find products that are switched off in the catalogue.',
-    scope: 'catalogue_stock',
+      'Find INDFURN products that could match a described item, or browse a whole category by leaving query out. Any word may match; products matching more words come first. A general category such as "table" or "table frame" finds every kind of table. Returns details without pictures: compare the likely ones with get_product_visuals. Supplier codes differ from INDFURN codes, so go by category, shape, material and colour. Set include_hidden to true to find products that are switched off in the catalogue. When next_offset is not null there are more. When nothing is found, available_categories lists the names to try.',
+    needs: 'catalogue',
     input: z.strictObject({
-      query: z.string().max(200).optional().describe('Words such as "curved velvet sofa brass legs", or a product code.'),
+      query: z.string().max(200).optional().describe('Words such as "curved velvet sofa brass legs", or an INDFURN product code. Leave out to browse.'),
       brand: brandInput,
-      category: z.string().max(80).optional().describe('A category name, or part of one, from list_catalogue_taxonomy.'),
+      category: z.string().max(80).optional().describe('A category name, part of one, or the word a supplier uses ("coffee table", "table frame").'),
       availability: z.enum(AVAILABILITY_OPTIONS).optional(),
       colour: z.string().max(60).optional().describe('A colour name, or part of one.'),
       include_hidden: z.boolean().default(false).describe('Also return products hidden from the catalogue (is_active false).'),
       limit: z.int().min(1).max(30).default(15),
       offset: z.int().min(0).max(5000).default(0),
     }),
+    summary: (a) =>
+      [a.query ? `"${a.query}"` : 'Browsing', a.category, a.brand, a.colour && `colour ${a.colour}`, a.availability, a.include_hidden && 'hidden included', a.offset > 0 && `from ${a.offset + 1}`]
+        .filter(Boolean)
+        .join(' · '),
     run: async (a, ctx) => {
       const words = searchTerms(a.query ?? '');
-      const data = await ctx.rpc<{ total: number; items: DbProduct[] }>('mcp_catalogue_search', {
-        p_words: words,
-        p_code: codeOf(a.query ?? ''),
-        p_brand: a.brand ? parseBrand(a.brand) : null,
-        p_category: a.category ?? null,
-        p_availability: a.availability ?? null,
-        p_colour: a.colour ?? null,
-        p_include_hidden: a.include_hidden,
-        p_limit: a.limit,
-        p_offset: a.offset,
-      });
-      return { content: [json(formatSearch(data, { limit: a.limit, offset: a.offset, words: words.length }))] };
+      const asked = a.category?.trim() || null;
+      const taxonomy = asked ? await ctx.rpc<DbTaxonomy>('mcp_catalogue_taxonomy') : null;
+      const categories = asked && taxonomy ? resolveCategories(asked, taxonomy.categories.flatMap((c) => c.name ?? [])) : [];
+      const search = (withWords: boolean) =>
+        ctx.rpc<{ total: number; items: DbProduct[] }>('mcp_catalogue_search', {
+          p_words: withWords ? words : [],
+          p_code: withWords ? codeOf(a.query ?? '') : null,
+          p_brand: a.brand ? parseBrand(a.brand) : null,
+          p_category: categories.length > 0 ? categories.join('\n') : asked,
+          p_availability: a.availability ?? null,
+          p_colour: a.colour ?? null,
+          p_include_hidden: a.include_hidden,
+          p_limit: a.limit,
+          p_offset: a.offset,
+        });
+      let data = await search(true);
+      // A supplier's words often fit nothing: show the category itself rather than an empty answer.
+      const widened = data.total === 0 && categories.length > 0 && words.length > 0;
+      if (widened) data = await search(false);
+      const found = formatSearch(data, { limit: a.limit, offset: a.offset, words: widened ? 0 : words.length });
+      return {
+        content: [
+          json({
+            ...found,
+            ...(asked ? { categories_searched: categories } : {}),
+            ...(widened && data.total > 0 ? { note: 'No product fits the words in query. These are all products in the category.' } : {}),
+            ...(data.total === 0 ? { available_categories: categoryList(taxonomy ?? (await ctx.rpc<DbTaxonomy>('mcp_catalogue_taxonomy'))) } : {}),
+          }),
+        ],
+        count: data.total,
+      };
     },
   }),
   tool({
     name: 'get_product_visuals',
     title: 'See product photos',
-    description: `Small photos (256 x 256) of up to ${MAX_VISUALS} products, each after a line with its name, code, brand, stock status and colours. Use them to compare shape, legs and upholstery with a supplier picture. Ask again for the next ${MAX_VISUALS}.`,
-    scope: 'catalogue_stock',
-    input: z.strictObject({
-      product_ids: z.array(z.uuid()).min(1).max(MAX_VISUALS, `Ask for at most ${MAX_VISUALS} products at a time`).describe('product_id values from search_catalogue_for_match.'),
-    }),
+    description: `Small photos (256 x 256) of up to ${MAX_VISUALS} products, each after a line with its name, code, brand, stock status and colours, and a photo link that works for about one hour. Show that link in your answer as a Markdown image so that the person sees the INDFURN product. Set angles_per_product to 2 for a second view of the main colour, with at most ${MAX_TWO_ANGLES} products. Use the photos to compare shape, legs and upholstery with a supplier picture.`,
+    needs: 'catalogue',
+    input: z
+      .strictObject({
+        product_ids: z.array(z.uuid()).min(1).max(MAX_VISUALS, `Ask for at most ${MAX_VISUALS} products at a time`).describe('product_id values from search_catalogue_for_match.'),
+        angles_per_product: z.union([z.literal(1), z.literal(2)]).default(1).describe(`1, or 2 for a second angle (at most ${MAX_TWO_ANGLES} products then).`),
+      })
+      .refine((a) => a.angles_per_product === 1 || a.product_ids.length <= MAX_TWO_ANGLES, {
+        path: ['product_ids'],
+        message: `With 2 angles ask for at most ${MAX_TWO_ANGLES} products at a time`,
+      }),
+    summary: (a) => `${a.product_ids.length} products${a.angles_per_product === 2 ? ', 2 angles' : ''}`,
     run: async (a, ctx) => {
       const ids = [...new Set(a.product_ids.map((id) => id.toLowerCase()))];
       const products = await ctx.rpc<DbProduct[]>('mcp_catalogue_products', { p_ids: ids });
-      const photos = await ctx.thumbnails(products.map((p) => heroPhoto(p) ?? ''));
+      const shown = products.map((p) => ({ product: p, paths: mainPhotos(p, a.angles_per_product) }));
+      const photos = await ctx.thumbnails(shown.flatMap((s) => s.paths));
       const content: McpContent[] = [];
-      products.forEach((p, i) => {
-        const path = heroPhoto(p);
-        const data = path ? photos[path] : undefined;
-        const caption = visualCaption(i + 1, p) + (path && !data ? ' · Photo could not be loaded' : '');
-        content.push({ type: 'text', text: assertSafePayload(caption) });
-        if (data) content.push(picture(data));
+      shown.forEach(({ product, paths }, i) => {
+        const ready = paths.filter((path) => photos[path]);
+        const lines = [visualCaption(i + 1, product) + (paths.length > 0 && ready.length === 0 ? ' · Photo could not be loaded' : '')];
+        ready.forEach((path, n) => lines.push(`${n === 0 ? 'Photo link (1 hour)' : 'Second angle (1 hour)'}: ${ctx.photoUrl(path)}`));
+        content.push({ type: 'text', text: assertSafePayload(lines.join('\n')) });
+        for (const path of ready) content.push(picture(photos[path]));
       });
       const missing = ids.filter((id) => !products.some((p) => p.id === id));
       if (missing.length) content.push({ type: 'text', text: `Not in the catalogue: ${missing.join(', ')}` });
-      return { content };
+      return { content, count: products.length, seen: products.map((p) => p.name).join(', ') };
     },
   }),
   tool({
@@ -144,7 +184,7 @@ export const TOOLS: readonly Tool[] = [
     title: 'Check one product',
     description:
       'Stock status of one product by product_id or product code (a colour code works too; dashes and case do not matter): every colour with its own availability, dimensions, material, MOQ, packing, and whether the product is hidden. include_thumbnails adds up to 4 colour photos.',
-    scope: 'catalogue_stock',
+    needs: 'catalogue',
     input: z
       .strictObject({
         product_id: z.uuid().optional(),
@@ -152,6 +192,7 @@ export const TOOLS: readonly Tool[] = [
         include_thumbnails: z.boolean().default(false),
       })
       .refine((a) => Boolean(a.product_id) !== Boolean(a.sku_code), 'Give either product_id or sku_code'),
+    summary: (a) => a.sku_code ?? '',
     run: async (a, ctx) => {
       const [product] = await ctx.rpc<DbProduct[]>('mcp_catalogue_products', a.product_id ? { p_ids: [a.product_id] } : { p_code: a.sku_code });
       if (!product) return problem('No such product in the INDFURN catalogue. A supplier code will not match: search by description instead.');
@@ -166,27 +207,41 @@ export const TOOLS: readonly Tool[] = [
           if (data && c) content.push({ type: 'text', text: assertSafePayload(`${c.color_name} · ${c.variant_sku} · ${c.availability}`) }, picture(data));
         }
       }
-      return { content };
+      return { content, count: 1, seen: `${product.name} (${product.sku_code})` };
+    },
+  }),
+  tool({
+    name: 'get_catalogue_health',
+    title: 'Catalogue health',
+    description:
+      'How complete and how available the catalogue is, in total, by brand and by category: live and hidden products, ready, limited, made to order and out of stock, products missing photos, dimensions or specifications, and the categories with the highest share out of stock. Counts only.',
+    needs: 'catalogue',
+    input: z.strictObject({}),
+    run: async (_args, ctx) => {
+      const d = await ctx.rpc<DbCatalogueHealth>('mcp_catalogue_health');
+      return { content: [json(formatHealth(d))], count: d.categories.length };
     },
   }),
   tool({
     name: 'get_sales_briefing',
     title: 'Sales briefing',
     description:
-      'For today, yesterday, this week (from Monday) or this month, in India time: customers attended (showroom, expo, phone, field), quotations issued, the most quoted products with pieces, and activity per salesperson. Counts only, no amounts and no customers.',
-    scope: 'owner_briefing',
+      'For today, yesterday, this week (from Monday) or this month, in India time: customers attended (showroom, expo, phone, field), quotations issued, the most quoted products, categories and brands with pieces, and activity per salesperson. Counts only, no amounts and no customers.',
+    needs: 'briefing',
     input: z.strictObject({ period: z.enum(PERIODS).default('today') }),
+    summary: (a) => a.period.replace('_', ' '),
     run: async (a, ctx) => {
       const { from, to } = periodRange(a.period);
-      return { content: [json(formatSales(await ctx.rpc<DbSales>('mcp_sales_briefing', { p_from: from, p_to: to }), { period: a.period, from, to }))] };
+      const d = await ctx.rpc<DbSales>('mcp_sales_briefing', { p_from: from, p_to: to });
+      return { content: [json(formatSales(d, { period: a.period, from, to }))], count: d.quotations };
     },
   }),
   tool({
     name: 'get_pending_summary',
     title: 'What is waiting',
     description:
-      'Counts of what is waiting: products and changes to approve, dealers and staff to approve, complaints awaiting a decision, live products missing photos, MOQ or packing, staff without an ID photo and dealers without a logo.',
-    scope: 'owner_briefing',
+      'Counts of what is waiting: products and changes to approve, dealers to approve, complaints awaiting a decision, live products missing photos, MOQ or packing, and dealers without a logo. An owner also gets the staff figures.',
+    needs: 'briefing',
     input: z.strictObject({}),
     run: async (_args, ctx) => ({ content: [json(formatPending(await ctx.rpc<DbPending>('mcp_pending_summary')))] }),
   }),
@@ -195,17 +250,24 @@ export const TOOLS: readonly Tool[] = [
     title: 'Open complaints',
     description:
       'Open dealer complaints: how many at each stage, how many are high priority, and up to 40 tickets with firm, product, stage, age in days and who each one is with. No amounts and no phone numbers.',
-    scope: 'owner_briefing',
+    needs: 'briefing',
     input: z.strictObject({}),
-    run: async (_args, ctx) => ({ content: [json(formatComplaints(await ctx.rpc<DbComplaints>('mcp_complaints_summary')))] }),
+    run: async (_args, ctx) => {
+      const d = await ctx.rpc<DbComplaints>('mcp_complaints_summary');
+      return { content: [json(formatComplaints(d))], count: d.open };
+    },
   }),
   tool({
     name: 'get_dealer_demand_summary',
     title: 'What dealers are saving',
-    description: 'The products most dealers have saved to their wishlist, with how many dealers saved each. No dealer is named.',
-    scope: 'owner_briefing',
+    description:
+      'The products most dealers have saved to their wishlist, with how many dealers saved each and whether it is in stock, and the same demand by brand and by category. No dealer is named.',
+    needs: 'briefing',
     input: z.strictObject({}),
-    run: async (_args, ctx) => ({ content: [json(formatDemand(await ctx.rpc<DbDemand>('mcp_demand_summary')))] }),
+    run: async (_args, ctx) => {
+      const d = await ctx.rpc<DbDemand>('mcp_demand_summary');
+      return { content: [json(formatDemand(d))], count: d.products };
+    },
   }),
 ];
 
@@ -213,7 +275,7 @@ export const findTool = (name: string) => TOOLS.find((t) => t.name === name);
 
 /** What tools/list answers for a key. An assistant is told only about the tools its key can use. */
 export function listTools(scope: McpScope) {
-  return TOOLS.filter((t) => scopeAllows(scope, t.scope)).map((t) => {
+  return TOOLS.filter((t) => scopeAllows(scope, t.needs)).map((t) => {
     const inputSchema: Record<string, unknown> = { ...z.toJSONSchema(t.input, { io: 'input' }) };
     delete inputSchema.$schema;
     return {
