@@ -8,6 +8,7 @@ import { logoCount } from '@/lib/pending';
 import { requireStaffPhotos } from '@/lib/auth/session';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import type { CardPrintPerson } from '@/lib/staff-cards-shared';
 import { createClient } from '@/lib/supabase/server';
 import { DealerLogos } from './dealer-logos';
@@ -16,10 +17,13 @@ import { StaffMediaView, type MediaStaff } from './staff-media-view';
 
 export const metadata: Metadata = { title: 'Staff photos & IDs' };
 
-export default async function StaffMediaPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function StaffMediaPage({ searchParams }: { searchParams: Promise<{ tab?: string; print?: string; qr?: string }> }) {
   // Media rights and the owner. list_staff_for_media and marketing_list_dealer_firms check the same thing again.
-  const [profile, { tab }] = await Promise.all([requireStaffPhotos(), searchParams]);
+  const [profile, { tab, print, qr }] = await Promise.all([requireStaffPhotos(), searchParams]);
   const logos = tab === 'logos';
+  const isOwner = profile.role === 'super_admin';
+  const initialPrint = print === '1';
+  const initialQrStyle: CardQrStyle = qr === 'plain' ? 'plain' : 'logo';
   const supabase = await createClient();
   // On the Staff tab, read only the cached badge count instead of fetching the entire dealer branding roster.
   const firms = logos ? await listDealerBranding() : null;
@@ -48,7 +52,8 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
       </div>
     );
   }
-  const canRequest = canSubmitStaffRequests(profile);
+  // Only non-owners submit staff requests; the owner adds staff directly on /admin/employees.
+  const canRequest = !isOwner && canSubmitStaffRequests(profile);
   const [{ data, error }, printRes, managers] = await Promise.all([
     supabase.rpc('list_staff_for_media'),
     supabase.rpc('list_staff_for_card_print'),
@@ -100,6 +105,9 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
         printStaff={printStaff}
         managers={(managers ?? []) as ManagerOption[]}
         canRequest={canRequest}
+        isOwner={isOwner}
+        initialPrint={initialPrint}
+        initialQrStyle={initialQrStyle}
       />
     </div>
   );

@@ -879,3 +879,18 @@ Run after 063, as one query. Idempotent. Run again after 012 or 057. `001` carri
 | Bucket `product-files` | Adds `model/gltf-binary`, `model/vnd.usdz+zip` and `application/octet-stream`. Still private, 26214400 bytes. Media rights write under `3d/` too; no dealer policy |
 
 The check row expects: 3 model columns, 2 views with 8 columns, 0 price columns, signed-in reads true, direct writes false, anon access false, 3 functions updated, 1 bucket, 3 write policies with `3d`, 4 storage policies.
+
+## 065_alert_resolution_and_ops_facts.sql
+
+Run after 064, as one query. Idempotent. Run again after re-running 033, 046, 047, 050, 054 or 063. `001` carries the `065:schema` block and `002` the `065:access` block, verbatim. Safe before or after the matching app deploy. Applied on Supabase Cloud (2026-12-24).
+
+| Object | Change |
+| --- | --- |
+| `public.user_notifications.resolved_at` + `user_notifications_entity_unresolved_idx` | New nullable timestamp (`where resolved_at is null` partial index). Not in `authenticated`'s update column grant (`read_at` only). Finished work alerts are stamped and hidden from the Bell without deleting rows |
+| `app.resolve_complaint_alerts(uuid)` | Stamps `resolved_at = now()` alongside `read_at` once the complaint work it asked for is finished (backfilled on existing rows). News alerts for dealers or salespeople stay unresolved |
+| `public.get_complaint_counts()` | Adds `to_answer`, matching the Pending complaints queue (approver decisions plus unassigned/own new or checking tickets) |
+| `public.ops_list_tasks(text, uuid)` | Adds `recommendation` and published `approver_phone` (`manager`/`sales_staff` with `show_phone_on_card`, never owner) on `ACCOUNTS` tasks only. Still zero prices, costs, office notes or dealer messages |
+| `public.ops_my_assigned_pickups()` | Adds `decision` and `contact_name` (still zero pickup codes or amounts) |
+| `public.ops_list_returns(uuid)` | Adds `incoming`: approved complaints with open `PICKUP` tasks awaiting collection (no dates) |
+
+The check row expects: `resolved_column_expect_1 = 1`, `finished_alerts_left_expect_0 = 0`, `resolved_but_unread_expect_0 = 0`, `people_can_resolve_expect_false = false`, `functions_updated_expect_4 = 4`, `ops_functions_reading_cost_expect_0 = 0`, `closed_doors_open_expect_false = false`, `signed_in_execute_expect_true = true`.

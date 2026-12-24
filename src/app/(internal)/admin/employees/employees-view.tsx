@@ -91,6 +91,7 @@ export function EmployeesView({
   scanSummary,
   cardAlertSeen,
   openScans,
+  openAdd = false,
 }: {
   employees: EmployeeRow[];
   retired: RetiredPerson[];
@@ -98,10 +99,12 @@ export function EmployeesView({
   devices: Record<string, StaffDevice> | null;
   scanSummary: CardScanSummary | null;
   cardAlertSeen: boolean;
-  /** Home's cancelled-card warning opens the log at once. */
+  /** Home's or Admin's inactive-card warning opens the log at once. */
   openScans: boolean;
+  /** Owner's "Add staff" shortcut from Staff photos & IDs opens the Add staff dialog at once. */
+  openAdd?: boolean;
 }) {
-  const [adding, setAdding] = useState<Adding | null>(null);
+  const [adding, setAdding] = useState<Adding | null>(() => (openAdd ? { mode: 'staff' } : null));
   // The two anti-leak tools, opened from the header's ⋯ menu.
   const [tool, setTool] = useState<'trace' | 'inspect' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -150,8 +153,10 @@ export function EmployeesView({
       return { manager: m, team, shown: filtering ? team.filter(matches) : team };
     })
     .filter((t) => !filtering || matches(t.manager) || t.shown.length > 0);
-  // Nobody is lost: everyone who is not a manager and not on a manager's team.
-  const direct = employees.filter((e) => e.role !== 'manager' && !(e.manager_id && managerIds.has(e.manager_id)) && matches(e));
+  // Owner accounts sit in their own section above direct reports (owner-only console).
+  const ownerRows = employees.filter((e) => e.role === 'super_admin' && matches(e));
+  // Nobody is lost: everyone who is not an owner, not a manager and not on a manager's team.
+  const direct = employees.filter((e) => e.role !== 'manager' && e.role !== 'super_admin' && !(e.manager_id && managerIds.has(e.manager_id)) && matches(e));
 
   const roleCounts = Object.fromEntries(ROLE_FILTERS.map((r) => [r, employees.filter((e) => inRole(e, r) && inDept(e, dept) && inEntity(e, entity) && inStatus(e) && inSearch(e)).length]));
   const deptCounts = Object.fromEntries(DEPT_FILTERS.map((d) => [d, employees.filter((e) => inRole(e, role) && inDept(e, d) && inEntity(e, entity) && inStatus(e) && inSearch(e)).length]));
@@ -239,7 +244,7 @@ export function EmployeesView({
         summary={scanSummary}
         scopeLabel="Every scan of a staff ID card, and what people tapped."
         alertSeen={cardAlertSeen}
-        openOn={openScans ? 'Cancelled cards' : undefined}
+        openOn={openScans ? 'Inactive when scanned' : undefined}
         back={<PageBackLink href="/admin" label="Admin" />}
         primary={
           <Button onClick={() => setAdding({ mode: 'staff' })} className="max-sm:px-4">
@@ -463,13 +468,19 @@ export function EmployeesView({
               </section>
             );
           })}
+          {ownerRows.length ? (
+            <section className="overflow-hidden rounded-panel border border-line bg-surface">
+              <h2 className="border-b border-line px-4 py-3 font-semibold">Owners</h2>
+              <ul className="divide-y divide-line">{ownerRows.map((e) => row(e))}</ul>
+            </section>
+          ) : null}
           {direct.length ? (
             <section className="overflow-hidden rounded-panel border border-line bg-surface">
               <h2 className="border-b border-line px-4 py-3 font-semibold">Reports to you</h2>
               <ul className="divide-y divide-line">{direct.map((e) => row(e))}</ul>
             </section>
           ) : null}
-          {!teams.length && !direct.length ? (
+          {!teams.length && !ownerRows.length && !direct.length ? (
             <EmptyState icon={<SearchX />} title="No one matches" actions={<Button variant="outline" onClick={clearAll}>Clear search and filters</Button>} />
           ) : null}
         </div>

@@ -149,9 +149,9 @@ export function BannerPreview({
           <span id="photo-position" className="text-[13px] font-semibold text-ink-2">
             Photo position
           </span>
-          <div role="group" aria-labelledby="photo-position" className={cn('inline-flex', TRAY)}>
+          <div role="group" aria-labelledby="photo-position" className="inline-flex items-center gap-1.5">
             {QUICK.map((q) => {
-              const active = pos.fx === 50 && pos.fy === q.fy;
+              const active = Math.abs(pos.fx - 50) <= 2 && Math.abs(pos.fy - q.fy) <= 2;
               return (
                 <button
                   key={q.label}
@@ -161,7 +161,11 @@ export function BannerPreview({
                     place(50, q.fy);
                     schedule();
                   }}
-                  className={cn(SEG, active ? SEG_ON : 'text-ink-2 hover:text-ink')}
+                  className={cn(
+                    SEG,
+                    'hit-44 border',
+                    active ? cn(FILTER_ON, 'shadow-sm') : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                  )}
                 >
                   {q.label}
                 </button>

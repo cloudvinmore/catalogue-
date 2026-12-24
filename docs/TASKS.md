@@ -1551,3 +1551,19 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] `064_product_3d_ar_models.sql` applied on Cloud, every value in its check row as expected (confirmed by the owner, 2026-12-24).
 - [x] `npm run dealer:probe` with test dealer DL9001: every check passes (2026-12-24).
 - [ ] Upload one real model and check View in your room on an Android phone and an iPhone, floor and wall.
+
+### V3 Polish — Batches A, B (Migration 065), and C (2026-12-24)
+- [x] **Batch A (`3d18430`, zero SQL):** selling flow, quotations (GST state confirmation, missing bank notice, PDF bank details, Valid until), customers (grouped follow-ups, Add follow-up modal, GSTIN for unregistered dealers, Clear all, unified `"Incomplete profile"`), catalogue (`"Available to order"`, available-first search), and sign-in doors (inline password prompt preserving typed ID).
+- [x] **Batch B (`5bbdf96`, Migration `065`):** complaints, Operations tasks/returns/pickups, Pending counts, Bell alert resolution (`user_notifications.resolved_at`), `RelativeTime` (`components/relative-time.tsx`), `lib/ops/maps.ts`, mirrored in `001`/`002` and `supabase/cloud_setup/*`.
+- [x] **Migration `065_alert_resolution_and_ops_facts.sql` applied on Supabase Cloud:** all 8 check-row columns matched (`1 / 0 / 0 / false / 4 / 0 / false / true`, 2026-12-24).
+- [x] **Batch C (Owner, Marketing, ID Cards — zero SQL):**
+  - `/admin/cards`: compact combined Vinmore emblem + print-permission strip, crisp 1-line Vinmore warning naming affected cards + `"Print without logo"` way out, horizontal `ScrollRail` status filters, mobile `⋯` on name line clearing the dock on `375×812`, `768×1024` right-rail lock for `Pause` + `⋯`, and `RelativeScanTime` fixing React hydration `#418`.
+  - Inactive-scan alert wording clarified to `"A card that was not active when scanned"` / `"Inactive when scanned"` on `/admin` and `CardScansSheet`.
+  - `/account`: full-screen phone `Profile & ID card` modal (`"Your details"` for Owner), compact scaled `Credential` fitting barcode + flip button above the fold on `375×812`, `ORGANISATION` cell spacing fixed, `Save number` shown only after edit, and `pb-32` Owner Settings `Sign out` dock clearance.
+  - `/admin/products`: viewport-bounded A–Z jump rail clearing the floating dock from scroll `0`, Brand-first row line 2 (never clipped by long codes on `375px`), `"Save without photos"`, disabled `"Send for approval"` until a photo is added, and explicit total/live/hidden photo count scope.
+  - `/admin/scoreboard` & `lib/scoreboard.ts`: `"This month"` (batched daily calls, skipping prior-period comparison), `"N pieces quoted"`, and standardized `"quotations"`.
+  - `/admin/leads`: Call (`telHref`) and WhatsApp (`whatsappHref`) buttons, IST dates (`lib/ist-date.ts`), formatted phones (`formatMobile`), and unified `"Incomplete profile"`.
+  - `/admin/employees`: separate `Owners` section above `"Reports to you"` (Owner screen only; 100% owner stealth preserved everywhere else).
+  - `/admin/staff-media`: Owner `"Add staff"` (`/admin/employees?add=1`, reserving `"New staff request"` for non-owners), full-width mobile selects avoiding `"All departmen..."` truncation, `"All"` photo filter label, and unified `<Printer />` icon.
+  - `/admin/products/banners`: linked product thumbnail + name on slide card (price-free views) and highlighted active `Photo position` (`Top | Centre | Bottom`) preset.
+  - `/admin`, `lib/nav.ts`, `/demand`: distinct icons for `Permanent ID cards` (`idcard`) vs `Staff photos & IDs` (`account`/`UserRound`), Demand subtitle `"N saves of M products from K dealers"`, and unified `telHref`/phone formatting.

@@ -19,10 +19,10 @@ export const metadata: Metadata = { title: 'Staff' };
 /** The cookie holds the scan time the owner has looked at. */
 const sameMoment = (seen: string | undefined, latest: string | null | undefined) => Boolean(seen && latest && seen === latest);
 
-export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ scans?: string }> }) {
+export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ scans?: string; add?: string }> }) {
   // Owner only. The /admin layout also admits catalogue editors, so this page checks for itself (middleware does too).
   const me = await requireRole(['super_admin']);
-  const [{ scans }, jar] = await Promise.all([searchParams, cookies()]);
+  const [{ scans, add }, jar] = await Promise.all([searchParams, cookies()]);
   const supabase = await createClient();
   const [{ data }, overview, { data: retiredRows }, scanSummary] = await Promise.all([
     // Private card columns (phone, DOJ, blood group, emergency number, card token, flags) come only through staff_profiles() (034).
@@ -60,7 +60,16 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 pb-24 lg:pb-10">
-      <EmployeesView employees={employees} retired={retired} currentUserId={me.id} devices={devices} scanSummary={scanSummary} cardAlertSeen={sameMoment(jar.get(CARD_ALERT_SEEN)?.value, scanSummary?.latest_revoked_at)} openScans={scans === 'cancelled'} />
+      <EmployeesView
+        employees={employees}
+        retired={retired}
+        currentUserId={me.id}
+        devices={devices}
+        scanSummary={scanSummary}
+        cardAlertSeen={sameMoment(jar.get(CARD_ALERT_SEEN)?.value, scanSummary?.latest_revoked_at)}
+        openScans={scans === 'cancelled'}
+        openAdd={add === '1'}
+      />
     </div>
   );
 }

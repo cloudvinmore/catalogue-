@@ -46,7 +46,7 @@ const DELAY_PRESETS: { ms: number; label: string }[] = [
 ];
 
 /** `url` is the image, or the video for a video slide (`posterUrl` = its still frame). */
-export type BannerSlideItem = HeroSlideMeta & { url: string; posterUrl?: string | null };
+export type BannerSlideItem = HeroSlideMeta & { url: string; posterUrl?: string | null; productThumbUrl?: string | null };
 const isVideoFile = (f: File) => (HERO_VIDEO_TYPES as readonly string[]).includes(f.type);
 const POSTER_MAX_BYTES = 900 * 1024; // product-images bucket limit is 1 MB
 const MAX_INPUT_BYTES = 25 * 1024 * 1024;
@@ -213,7 +213,12 @@ export function BannerManager({
       if (!res.ok) throw new Error(res.error);
       originals.current.delete(oldPath);
       originals.current.set(slide.path, source);
-      setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === oldPath ? { ...meta, url, productSku: s.productSku, productLabel: s.productLabel } : s)) }));
+      setSlidesByView((prev) => ({
+        ...prev,
+        [at]: prev[at].map((s) =>
+          s.path === oldPath ? { ...meta, url, productSku: s.productSku, productLabel: s.productLabel, productThumbUrl: s.productThumbUrl } : s,
+        ),
+      }));
       setSelected((prev) => ({ ...prev, [at]: slide.path }));
       setMessage({ view: at, ok: true, text: 'Slide updated.' });
     } catch (e) {
@@ -345,11 +350,23 @@ export function BannerManager({
   }
 
   /** Links the chosen slide to a product, or clears it (null). Returns the refusal, so the picker can say it where the person is. */
-  async function linkProduct(path: string, sku: string | null): Promise<string | null> {
+  async function linkProduct(path: string, sku: string | null, thumbUrl?: string | null): Promise<string | null> {
     const at = view;
     const res = await setBannerProduct({ view: at, path, sku }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
     if (!res.ok) return res.error;
-    setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === path ? { ...s, productSku: res.data?.productSku, productLabel: res.data?.productLabel } : s)) }));
+    setSlidesByView((prev) => ({
+      ...prev,
+      [at]: prev[at].map((s) =>
+        s.path === path
+          ? {
+              ...s,
+              productSku: res.data?.productSku,
+              productLabel: res.data?.productLabel,
+              productThumbUrl: sku ? (thumbUrl ?? null) : null,
+            }
+          : s,
+      ),
+    }));
     return null;
   }
 
@@ -463,7 +480,7 @@ export function BannerManager({
           </div>
         ) : null}
 
-        {current ? <BannerProductLink key={`link-${current.path}`} view={view} slide={current} disabled={!!busy} onLink={(sku) => linkProduct(current.path, sku)} /> : null}
+        {current ? <BannerProductLink key={`link-${current.path}`} view={view} slide={current} disabled={!!busy} onLink={(sku, thumbUrl) => linkProduct(current.path, sku, thumbUrl)} /> : null}
 
         {/* Filmstrip: tap a slide to frame it; the last tile adds one (tap or drop). */}
         <ScrollRail label={`${label} slides`} className="-mx-1 flex snap-x scroll-px-1 gap-3 px-1 pt-1 pb-2">

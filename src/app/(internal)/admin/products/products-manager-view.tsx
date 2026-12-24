@@ -21,7 +21,7 @@ import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { ActionBar, CancelButton } from './action-bar';
 import { bulkProductLifecycle, deleteProduct, hideProduct, loadVariantThumbs, restoreProductToInStock, setProductStockState } from './actions';
-import { needsAngles } from './angles';
+import { ANGLE_TARGET, needsAngles } from './angles';
 import { BulkLifecycleDialog, productCount, type BulkKind, type BulkRun } from './bulk-lifecycle-dialog';
 import { LifecycleDialog, type LifecycleKind } from './lifecycle-dialog';
 import type { ProductListRow } from './product-list-rows';
@@ -66,10 +66,61 @@ function rowMatchesColour(p: ProductListRow, targetKey: string, outOnly: boolean
   return variants.some((v) => colourKey(v.color_name) === targetKey && (fullOut || oos.has(v.id.toLowerCase())));
 }
 
-/** Slim right-edge A to Z rail: tap a letter or drag along it. Letters with no product are dimmed and ignored. */
-function LetterRail({ available, active, onPick }: { available: ReadonlySet<string>; active: string | null; onPick: (letter: string) => void }) {
+/**
+ * Slim right-edge A to Z rail: tap a letter or drag along it. Letters with no product are dimmed and ignored.
+ * Measures the visible space between the list's current top (down to the 72px sticky top bar) and the floating bottom dock
+ * so every letter (# through Z) stays completely clear of the dock from scroll 0 without overlapping the page header.
+ */
+function LetterRail({
+  available,
+  active,
+  selecting,
+  onPick,
+}: {
+  available: ReadonlySet<string>;
+  active: string | null;
+  selecting: boolean;
+  onPick: (letter: string) => void;
+}) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    const outer = outerRef.current;
+    const sticky = stickyRef.current;
+    if (!outer || !sticky) return;
+
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const isDesktop = window.innerWidth >= 1024;
+      // Reserve dock height (64px + 8px on mobile; 72px + 20px on lg) + 20px air, plus ActionBar when selecting.
+      const dockClearance = (isDesktop ? 112 : 92) + (selecting ? 64 : 0);
+      const stickyTop = 72; // 4.5rem under the 56px top bar
+      const rect = outer.getBoundingClientRect();
+      const topEdge = Math.max(stickyTop, rect.top);
+      const bottomEdge = Math.min(vh - dockClearance, rect.bottom);
+      const availableHeight = Math.max(250, Math.min(544, Math.floor(bottomEdge - topEdge)));
+      sticky.style.height = `${availableHeight}px`;
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+
+    measure();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.visualViewport?.addEventListener('resize', schedule, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+    };
+  }, [selecting]);
 
   function letterAt(clientY: number): string | null {
     const box = ref.current?.getBoundingClientRect();
@@ -88,8 +139,8 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
   const at = shownLetter ? LETTERS.indexOf(shownLetter as (typeof LETTERS)[number]) : -1;
 
   return (
-    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-6 sm:w-8">
-      <div className="sticky top-[4.5rem] h-[min(34rem,calc(100dvh-11.5rem))]">
+    <div ref={outerRef} aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-6 sm:w-8">
+      <div ref={stickyRef} className="sticky top-[4.5rem] h-[min(22rem,calc(100dvh-11.5rem))] sm:h-[min(34rem,calc(100dvh-11.5rem))]">
         <div
           ref={ref}
           className="flex h-full touch-none flex-col justify-between rounded-full py-1 select-none"
@@ -121,7 +172,7 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
                 }
               }}
               className={cn(
-                'flex w-full flex-1 items-center justify-center text-xs leading-none',
+                'flex w-full flex-1 items-center justify-center text-[10px] leading-none sm:text-xs',
                 available.has(l) ? 'font-semibold text-ink-2' : 'pointer-events-none text-muted/30',
                 l === active && 'text-primary',
               )}
@@ -1007,10 +1058,27 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       {filtered ? (
         <div className="flex min-h-11 items-center justify-between gap-3 text-[13px] text-muted">
           <p role="status" className="tabular-nums">
-            {shown.length} {shown.length === 1 ? 'product' : 'products'}
-            {anglesView ? ', most quoted first' : ''}
+            {anglesView ? (
+              <>
+                {shown.length} live {shown.length === 1 ? 'product' : 'products'} under {ANGLE_TARGET} photos, most quoted first
+              </>
+            ) : status === 'missing-photos' ? (
+              (() => {
+                const hiddenShown = shown.filter(isHiddenRow).length;
+                return (
+                  <>
+                    {shown.length} {shown.length === 1 ? 'product' : 'products'} without all colour photos
+                    {hiddenShown ? ` (${shown.length - hiddenShown} live, ${hiddenShown} hidden)` : ''}
+                  </>
+                );
+              })()
+            ) : (
+              <>
+                {shown.length} of {rows.length} {rows.length === 1 ? 'product' : 'products'}
+              </>
+            )}
           </p>
-          <button type="button" onClick={reset} className="hit-44 font-semibold text-primary underline underline-offset-4">
+          <button type="button" onClick={reset} className="hit-44 shrink-0 font-semibold text-primary underline underline-offset-4">
             Show all
           </button>
         </div>
@@ -1050,7 +1118,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               ) : null}
             </div>
           </div>
-          {railOn ? <LetterRail available={availableLetters} active={activeLetter} onPick={jumpToLetter} /> : null}
+          {railOn ? <LetterRail available={availableLetters} active={activeLetter} selecting={selecting} onPick={jumpToLetter} /> : null}
         </div>
       )}
 

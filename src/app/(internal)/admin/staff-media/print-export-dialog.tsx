@@ -50,16 +50,21 @@ function toPrintable(p: CardPrintPerson): PrintableStaffCard {
 export function PrintExportDialog({
   open,
   people,
+  initialQrStyle = 'logo',
   onClose,
   onDone,
 }: {
   open: boolean;
   people: CardPrintPerson[];
+  initialQrStyle?: CardQrStyle;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
   const [mode, setMode] = useState<ExportMode>('pdf');
-  const [qrStyle, setQrStyle] = useState<CardQrStyle>('logo');
+  const [qrStyle, setQrStyle] = useState<CardQrStyle>(initialQrStyle);
+  useEffect(() => {
+    if (open) setQrStyle(initialQrStyle);
+  }, [open, initialQrStyle]);
   const [pdfLayout, setPdfLayout] = useState<CardPdfLayout>('horizontal_duplex');
   const [bleedMm, setBleedMm] = useState<0 | 3>(3);
   const [emergencyPolicy, setEmergencyPolicy] = useState<EmergencyPrintPolicy>('opted_in');
@@ -80,7 +85,8 @@ export function PrintExportDialog({
 
   const originStatus = useMemo(() => getPermanentCardOrigin(), []);
   const sensitiveAllowed = people.some((p) => p.sensitive_allowed);
-  const hasVinmore = useMemo(() => people.some((p) => entityOf(p).value === 'Vinmore'), [people]);
+  const vinmoreCount = useMemo(() => people.filter((p) => entityOf(p).value === 'Vinmore').length, [people]);
+  const hasVinmore = vinmoreCount > 0;
   const missingPhotos = useMemo(() => people.filter((p) => !p.avatarUrl).length, [people]);
   const missingTokens = useMemo(() => people.filter((p) => !/^[0-9a-f]{48}$/i.test(p.id_card_token)).length, [people]);
 
@@ -208,8 +214,17 @@ export function PrintExportDialog({
 
         {/* Warnings */}
         {vinmoreMissingEmblem ? (
-          <Alert tone="info" className="border-gold/45 bg-gold/[0.1] text-xs text-ink">
-            The Vinmore emblem has not been added yet, so Vinmore QR codes print with a plain white centre.
+          <Alert tone="info" className="flex items-center justify-between gap-2 border-gold/45 bg-gold/[0.1] text-xs text-ink">
+            <span className="min-w-0 truncate">
+              Vinmore logo missing ({vinmoreCount} Vinmore {vinmoreCount === 1 ? 'card' : 'cards'} affected).
+            </span>
+            <button
+              type="button"
+              onClick={() => setQrStyle('plain')}
+              className="hit-44 shrink-0 font-semibold whitespace-nowrap text-primary underline underline-offset-4"
+            >
+              Print without logo
+            </button>
           </Alert>
         ) : null}
         {missingPhotos > 0 ? (

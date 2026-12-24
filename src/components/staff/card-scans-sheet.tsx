@@ -24,11 +24,11 @@ import { markCardAlertSeen } from '@/lib/card-alert-seen';
 import { cn } from '@/lib/utils';
 import { loadCardScansAction } from './card-scan-actions';
 
-export const SCAN_FILTERS = ['All', 'Cancelled cards', 'Active cards', 'Buttons tapped'] as const;
+export const SCAN_FILTERS = ['All', 'Inactive when scanned', 'Active cards', 'Buttons tapped'] as const;
 export type ScanFilter = (typeof SCAN_FILTERS)[number];
 
 /** Renders IST timestamp cleanly on initial paint, then switches to live relative wording ("14 mins ago") after mount. */
-function RelativeScanTime({ iso }: { iso: string | null }) {
+export function RelativeScanTime({ iso }: { iso: string | null }) {
   const [label, setLabel] = useState<string>(() => (iso ? formatScanTimeIst(iso) : 'recently'));
 
   useEffect(() => {
@@ -38,7 +38,7 @@ function RelativeScanTime({ iso }: { iso: string | null }) {
     return () => clearInterval(t);
   }, [iso]);
 
-  return <span suppressHydrationWarning>{label}</span>;
+  return <time dateTime={iso ?? undefined}>{label}</time>;
 }
 
 /**
@@ -58,14 +58,14 @@ export function RevokedScanAlert({
   const who =
     summary.latest_revoked_code && summary.latest_revoked_name
       ? `${summary.latest_revoked_code} (${summary.latest_revoked_name})`
-      : summary.latest_revoked_code || summary.latest_revoked_name || 'A cancelled ID card';
+      : summary.latest_revoked_code || summary.latest_revoked_name || 'An inactive ID card';
   const where = summary.latest_revoked_city ? `from ${summary.latest_revoked_city}` : 'from an unknown location';
   const device = summary.latest_revoked_device ? ` (${summary.latest_revoked_device})` : '';
 
   return (
     <section
       role="alert"
-      aria-label="A cancelled ID card was scanned"
+      aria-label="A card that was not active when scanned"
       className="flex flex-col gap-3 rounded-panel border border-danger/35 bg-danger/[0.07] p-4 shadow-contact sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex min-w-0 items-start gap-3">
@@ -74,7 +74,7 @@ export function RevokedScanAlert({
         </span>
         <div className="min-w-0">
           <p className="text-sm font-bold text-ink tabular-nums">
-            {summary.revoked_7d === 1 ? 'A cancelled ID card was scanned' : `Cancelled ID cards were scanned ${summary.revoked_7d} times`}
+            {summary.revoked_7d === 1 ? 'A card that was not active when scanned' : `A card that was not active when scanned (${summary.revoked_7d} times)`}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-pretty text-ink-2">
             {who} was scanned <RelativeScanTime iso={summary.latest_revoked_at} /> {where}
@@ -145,9 +145,9 @@ export function CardScansSheet({
     if (!open) return;
     // Answers that arrive after the sheet was closed or left are ignored.
     let alive = true;
-    void fetchScans(filter === 'Cancelled cards');
-    if (filter === 'Cancelled cards') {
-      // Also populate the full count pills in the background when opening directly to Revoked alerts.
+    void fetchScans(filter === 'Inactive when scanned');
+    if (filter === 'Inactive when scanned') {
+      // Also populate the full count pills in the background when opening directly to inactive-scan alerts.
       void loadScans({ onlyRevoked: false, limit: 120 }).then((res) => {
         if (!alive) return;
         if (res.ok) {
@@ -167,9 +167,9 @@ export function CardScansSheet({
 
   function handleFilterChange(next: ScanFilter) {
     onFilterChange(next);
-    if (next === 'Cancelled cards' && revokedScans === null) {
+    if (next === 'Inactive when scanned' && revokedScans === null) {
       void fetchScans(true);
-    } else if (next !== 'Cancelled cards' && scans.length === 0) {
+    } else if (next !== 'Inactive when scanned' && scans.length === 0) {
       void fetchScans(false);
     }
   }
@@ -178,14 +178,14 @@ export function CardScansSheet({
     const revokedInAll = scans.filter((s) => s.card_status === 'INACTIVE').length;
     return {
       'All': scans.length,
-      'Cancelled cards': revokedScans ? revokedScans.length : revokedInAll,
+      'Inactive when scanned': revokedScans ? revokedScans.length : revokedInAll,
       'Active cards': scans.filter((s) => s.card_status === 'ACTIVE').length,
       'Buttons tapped': scans.filter((s) => CARD_BUTTON_CLICK_EVENTS.includes(s.event_type)).length,
     };
   }, [scans, revokedScans]);
 
   const visibleScans = useMemo(() => {
-    if (filter === 'Cancelled cards') {
+    if (filter === 'Inactive when scanned') {
       return revokedScans ?? scans.filter((s) => s.card_status === 'INACTIVE');
     }
     if (filter === 'Active cards') return scans.filter((s) => s.card_status === 'ACTIVE');
@@ -222,7 +222,7 @@ export function CardScansSheet({
               stats.revoked_7d > 0 ? 'border-danger/35 bg-danger/[0.07]' : 'border-line bg-tint/55',
             )}
           >
-            <p className={cn('text-xs leading-tight font-medium', stats.revoked_7d > 0 ? 'text-danger' : 'text-muted')}>Cancelled cards</p>
+            <p className={cn('text-xs leading-tight font-medium', stats.revoked_7d > 0 ? 'text-danger' : 'text-muted')}>Inactive scans, 7d</p>
             <p className={cn('mt-1 text-xl leading-none font-bold tabular-nums', stats.revoked_7d > 0 ? 'text-danger' : 'text-ink')}>
               {stats.revoked_7d}
             </p>
@@ -236,7 +236,7 @@ export function CardScansSheet({
             size="sm"
             className="hit-44 shrink-0"
             disabled={loading}
-            onClick={() => fetchScans(filter === 'Cancelled cards')}
+            onClick={() => fetchScans(filter === 'Inactive when scanned')}
           >
             <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} aria-hidden /> Refresh
           </Button>
@@ -266,7 +266,7 @@ export function CardScansSheet({
         {error ? (
           <Alert tone="error" className="flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={() => fetchScans(filter === 'Cancelled cards')}>
+            <Button variant="outline" size="sm" onClick={() => fetchScans(filter === 'Inactive when scanned')}>
               Retry
             </Button>
           </Alert>
@@ -301,7 +301,7 @@ export function CardScansSheet({
                       )}
                     >
                       <span aria-hidden className={cn('size-1.5 rounded-full', revoked ? 'bg-danger' : 'bg-ok')} />
-                      {revoked ? 'Cancelled' : 'Active'}
+                      {revoked ? 'Not active then' : 'Active'}
                     </Badge>
                   </div>
 
@@ -339,12 +339,12 @@ export function CardScansSheet({
         ) : (
           <EmptyState
             compact
-            icon={filter === 'Cancelled cards' ? <ShieldAlert aria-hidden /> : <ScanLine aria-hidden />}
-            title={filter === 'Cancelled cards' ? 'No cancelled card was scanned' : 'No scans yet'}
+            icon={filter === 'Inactive when scanned' ? <ShieldAlert aria-hidden /> : <ScanLine aria-hidden />}
+            title={filter === 'Inactive when scanned' ? 'No inactive card was scanned' : 'No scans yet'}
             className="rounded-panel border border-dashed border-line-strong bg-surface/60"
           >
-            {filter === 'Cancelled cards'
-              ? 'A scan of a switched-off person’s card appears here.'
+            {filter === 'Inactive when scanned'
+              ? 'Scans of a card that was not active at the time appear here.'
               : 'Scans of staff ID cards appear here.'}
           </EmptyState>
         )}
@@ -451,7 +451,7 @@ export function CardScansHeader({
       {alertSeen || seenNow ? null : (
         <RevokedScanAlert
           summary={liveSummary}
-          onViewRevoked={() => openSheet('Cancelled cards')}
+          onViewRevoked={() => openSheet('Inactive when scanned')}
           onSeen={() => {
             setSeenNow(true);
             if (liveSummary?.latest_revoked_at) markCardAlertSeen(liveSummary.latest_revoked_at);

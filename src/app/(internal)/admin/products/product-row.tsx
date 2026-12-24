@@ -240,9 +240,12 @@ function ProductRowView({
                     ) : null}
                   </span>
 
-                  {/* Line 2: code and brand; prices under them on a phone, in their own column from 768px (full priced users only) */}
-                  <span className="truncate text-[13px] text-muted tabular-nums">
-                    {p.sku_code}, {formatBrandLabel(p.brand)}
+                  {/* Line 2: brand (never cut off) and code; prices under them on a phone, in their own column from 768px (full priced users only) */}
+                  <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] text-muted">
+                    <span className="shrink-0">{formatBrandLabel(p.brand)},</span>
+                    <span translate="no" className="min-w-0 truncate tabular-nums">
+                      {p.sku_code}
+                    </span>
                   </span>
                   {p.prices ? (
                     <span className="flex flex-wrap items-baseline gap-x-2.5 text-[13px] whitespace-nowrap tabular-nums md:hidden">

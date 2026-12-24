@@ -8,12 +8,14 @@ import { CopyButton } from '@/components/copy-button';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
+import { telHref } from '@/lib/complaints/shared';
 import { approvalMessage } from '@/lib/dealer/messages';
 import type { PendingDealerStaff } from '@/lib/dealer/requests';
 import type { DealerRecord } from '@/lib/dealer/shared';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { decideDealerStaff } from './actions';
+import { formatDealerPhone } from './dealer-format';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 
 export type DealerMessage = {
@@ -95,9 +97,10 @@ export function useStaffDecision(notify: (message: DealerMessage) => void) {
 }
 
 function Call({ mobile, label }: { mobile: string; label: string }) {
+  const formatted = formatDealerPhone(mobile) ?? mobile;
   return (
-    <a href={`tel:+91${mobile}`} aria-label={`Call ${label} on ${mobile}`} className="hit-44 inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4 tabular-nums">
-      <Phone className="size-3.5 shrink-0" aria-hidden /> {mobile}
+    <a href={telHref(mobile)} aria-label={`Call ${label} on ${formatted}`} className="hit-44 inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4 tabular-nums">
+      <Phone className="size-3.5 shrink-0" aria-hidden /> {formatted}
     </a>
   );
 }

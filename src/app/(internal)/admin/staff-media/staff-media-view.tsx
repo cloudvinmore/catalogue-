@@ -2,16 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, Download, Printer, Search, UserPlus, UserSearch } from 'lucide-react';
+import { Camera, Printer, Search, UserPlus, UserSearch } from 'lucide-react';
+import Link from '@/components/app-link';
 import { Pills } from '@/components/filter-pills';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select } from '@/components/ui/form';
 import { TaskBar } from '@/components/ui/task-bar';
 import { DEPARTMENTS, sameDepartment } from '@/lib/auth/permissions';
 import { ENTITY_LIST, entityOf } from '@/lib/entities';
+import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { checkVinmoreEmblem } from '@/lib/qr/id-card';
 import type { CardPrintPerson } from '@/lib/staff-cards-shared';
 import { upperCaseInput } from '@/lib/utils';
@@ -42,7 +44,7 @@ export type MediaStaff = {
 
 const PHOTO_FILTERS = ['Missing', 'Has photo', 'All'] as const;
 type PhotoFilter = (typeof PHOTO_FILTERS)[number];
-const PHOTO_LABEL: Record<PhotoFilter, string> = { Missing: 'No photo', 'Has photo': 'Has photo', All: 'Any photo' };
+const PHOTO_LABEL: Record<PhotoFilter, string> = { Missing: 'No photo', 'Has photo': 'Has photo', All: 'All' };
 type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
 const COMPANY_FILTERS = ['All', ...ENTITY_LIST.map((e) => e.label)] as const;
 type CompanyFilter = (typeof COMPANY_FILTERS)[number];
@@ -57,23 +59,30 @@ export function StaffMediaView({
   printStaff = [],
   managers,
   canRequest,
+  isOwner = false,
+  initialPrint = false,
+  initialQrStyle = 'logo',
 }: {
   tabs: React.ReactNode;
   staff: MediaStaff[];
   printStaff?: CardPrintPerson[];
   managers: ManagerOption[];
   canRequest: boolean;
+  isOwner?: boolean;
+  initialPrint?: boolean;
+  initialQrStyle?: CardQrStyle;
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
-  const [photo, setPhoto] = useState<PhotoFilter>(() => (staff.some((p) => p.is_active && !p.avatar_path) ? 'Missing' : 'All'));
+  const [photo, setPhoto] = useState<PhotoFilter>(() => (initialPrint ? 'All' : staff.some((p) => p.is_active && !p.avatar_path) ? 'Missing' : 'All'));
   const [dept, setDept] = useState<DeptFilter>('All');
   const [company, setCompany] = useState<CompanyFilter>('All');
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const [activeOnly, setActiveOnly] = useState(initialPrint);
+  const [picking, setPicking] = useState(initialPrint && printStaff.length > 0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [exportOpen, setExportOpen] = useState(false);
+  const [preferredQrStyle, setPreferredQrStyle] = useState<CardQrStyle>(initialQrStyle);
   const [editing, setEditing] = useState<string | null>(null);
   const [emblemMissing, setEmblemMissing] = useState(false);
 
@@ -121,7 +130,8 @@ export function StaffMediaView({
     [staff, selected, printById],
   );
   const noPhoto = selectedPrintPeople.filter((p) => !p.avatarUrl).length;
-  const noEmblem = emblemMissing && selectedPrintPeople.some((p) => entityOf(p).value === 'Vinmore');
+  const vinmorePicked = selectedPrintPeople.filter((p) => entityOf(p).value === 'Vinmore').length;
+  const noEmblem = emblemMissing && preferredQrStyle === 'logo' && vinmorePicked > 0;
   const allShownSelected = shown.length > 0 && shown.every((p) => selected.has(p.id));
   const toggleSelected = (id: string) =>
     setSelected((prev) => {
@@ -152,7 +162,11 @@ export function StaffMediaView({
                 <Printer aria-hidden /> Print ID cards
               </Button>
             ) : null}
-            {canRequest && !picking ? (
+            {isOwner && !picking ? (
+              <Link href="/admin/employees?add=1" className={buttonVariants()}>
+                <UserPlus aria-hidden /> Add staff
+              </Link>
+            ) : canRequest && !picking ? (
               <Button onClick={() => setAdding(true)} aria-haspopup="dialog">
                 <UserPlus aria-hidden /> New staff request
               </Button>
@@ -166,8 +180,8 @@ export function StaffMediaView({
       {picking ? null : tabs}
 
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_11rem_15rem]">
-        <div className="relative col-span-2 md:col-span-1">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_11rem_15rem]">
+        <div className="relative sm:col-span-2 md:col-span-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input
             type="search"
@@ -306,12 +320,27 @@ export function StaffMediaView({
             <p className="text-ink-2 tabular-nums">
               {selectedPrintPeople.length ? `${selectedPrintPeople.length} chosen` : 'Choose at least one person'}
               {noPhoto ? <span className="text-gold-ink"> · {noPhoto === 1 ? '1 person has no photo' : `${noPhoto} people have no photo`}</span> : null}
-              {noEmblem ? <span className="text-gold-ink"> · Vinmore emblem is missing from their QR code</span> : null}
+              {noEmblem ? (
+                <span className="text-gold-ink">
+                  {' '}
+                  · Vinmore logo missing ({vinmorePicked} {vinmorePicked === 1 ? 'card' : 'cards'}){' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreferredQrStyle('plain');
+                      setExportOpen(true);
+                    }}
+                    className="font-semibold text-primary underline underline-offset-4"
+                  >
+                    Print without logo
+                  </button>
+                </span>
+              ) : null}
             </p>
           }
         >
           <Button className="max-sm:flex-1" onClick={() => setExportOpen(true)} disabled={!selectedPrintPeople.length}>
-            <Download aria-hidden /> Print {selectedPrintPeople.length ? `${selectedPrintPeople.length} ` : ''}ID card{selectedPrintPeople.length === 1 ? '' : 's'}
+            <Printer aria-hidden /> Print {selectedPrintPeople.length ? `${selectedPrintPeople.length} ` : ''}ID card{selectedPrintPeople.length === 1 ? '' : 's'}
           </Button>
           <Button variant="ghost" onClick={stopPrintMode}>
             Cancel
@@ -319,17 +348,19 @@ export function StaffMediaView({
         </TaskBar>
       ) : null}
 
-      <NewRequestSheet
-        open={adding}
-        managers={managers}
-        onClose={() => setAdding(false)}
-        onSent={() => {
-          setAdding(false);
-          showFlash('Sent for approval');
-          refreshPendingCounts();
-          router.refresh();
-        }}
-      />
+      {canRequest ? (
+        <NewRequestSheet
+          open={adding}
+          managers={managers}
+          onClose={() => setAdding(false)}
+          onSent={() => {
+            setAdding(false);
+            showFlash('Sent for approval');
+            refreshPendingCounts();
+            router.refresh();
+          }}
+        />
+      ) : null}
 
       <StaffMediaSheet
         person={person}
@@ -345,6 +376,7 @@ export function StaffMediaView({
       <PrintExportDialog
         open={exportOpen}
         people={selectedPrintPeople}
+        initialQrStyle={preferredQrStyle}
         onClose={() => setExportOpen(false)}
         onDone={(msg) => {
           setExportOpen(false);

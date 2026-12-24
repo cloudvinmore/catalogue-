@@ -118,7 +118,7 @@ export function formatScanLocationDevice(scan: Pick<CardScanRow, 'city' | 'regio
   return `${loc} · ${dev}`;
 }
 
-/** Formats an ISO timestamp in IST as "18 Dec, 5:42 PM". */
+/** Formats an ISO timestamp in IST as "18 Dec, 5:42 PM". Normalises non-breaking spaces so SSR and browser match byte-for-byte. */
 export function formatScanTimeIst(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -131,6 +131,7 @@ export function formatScanTimeIst(iso: string): string {
     timeZone: 'Asia/Kolkata',
   })
     .format(d)
+    .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
 }
 

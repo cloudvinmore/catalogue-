@@ -53,6 +53,7 @@ export function PassLanyard({ muted = false, className }: { muted?: boolean; cla
 export function PassSleeve({
   children,
   hardware = 'lanyard',
+  compact = false,
   muted = false,
   sweep = false,
   className,
@@ -60,6 +61,8 @@ export function PassSleeve({
 }: {
   children: React.ReactNode;
   hardware?: 'lanyard' | 'slot';
+  /** Tighter slot top for the `/account` phone modal so the barcode and flip button fit above the fold. */
+  compact?: boolean;
   muted?: boolean;
   sweep?: boolean;
   className?: string;
@@ -68,14 +71,14 @@ export function PassSleeve({
   if (hardware === 'slot') {
     return (
       <div className={cn('pass-sleeve shadow-pass relative isolate flex flex-col overflow-hidden rounded-panel', className)}>
-        <div aria-hidden className="relative h-11 shrink-0">
-          <span className="pass-eyelet absolute top-[13px] left-[14%] size-[18px] rounded-full" />
-          <span className="pass-eyelet absolute top-[13px] right-[14%] size-[18px] rounded-full" />
-          <span className="pass-hole absolute top-[15px] left-1/2 h-3.5 w-16 -translate-x-1/2 rounded-full" />
+        <div aria-hidden className={cn('relative shrink-0', compact ? 'h-9' : 'h-11')}>
+          <span className={cn('pass-eyelet absolute left-[14%] rounded-full', compact ? 'top-[10px] size-4' : 'top-[13px] size-[18px]')} />
+          <span className={cn('pass-eyelet absolute right-[14%] rounded-full', compact ? 'top-[10px] size-4' : 'top-[13px] size-[18px]')} />
+          <span className={cn('pass-hole absolute left-1/2 -translate-x-1/2 rounded-full', compact ? 'top-[12px] h-3 w-14' : 'top-[15px] h-3.5 w-16')} />
           <span className="absolute inset-x-0 bottom-[3px] h-px bg-ink/12 shadow-[0_1px_0_rgb(255_255_255/0.85)]" />
           <span className="absolute inset-x-0 bottom-0 h-px bg-ink/8" />
         </div>
-        <div className={cn('flex flex-1 flex-col px-2.5 pb-3', innerClassName)}>{children}</div>
+        <div className={cn('flex flex-1 flex-col px-2.5', compact ? 'pb-2.5' : 'pb-3', innerClassName)}>{children}</div>
         <span aria-hidden className="pass-glare" />
         {sweep ? <span aria-hidden className="credential-sweep" /> : null}
       </div>
@@ -139,11 +142,11 @@ export function PassFrame({
 }
 
 /** The card's masthead: the real company logo (and Cinzel wordmark for INDFURN), then the dotted rule with "Official pass" and the Staff ID. */
-export function PassHeader({ entity, code, label = 'Official pass', muted = false }: { entity: Entity; code: string | null; label?: string; muted?: boolean }) {
+export function PassHeader({ entity, code, label = 'Official pass', muted = false, compact = false }: { entity: Entity; code: string | null; label?: string; muted?: boolean; compact?: boolean }) {
   const vinmore = entity.idPrefix === 'VN';
   return (
-    <header className="flex flex-col gap-2">
-      <div className="flex min-h-11 items-center gap-2.5">
+    <header className={cn('flex flex-col', compact ? 'gap-1.5' : 'gap-2')}>
+      <div className={cn('flex items-center gap-2.5', compact ? 'min-h-9' : 'min-h-11')}>
         {vinmore ? (
           <img
             src="/id-card/logo-vinmore.png"
@@ -151,7 +154,7 @@ export function PassHeader({ entity, code, label = 'Official pass', muted = fals
             width={828}
             height={366}
             draggable={false}
-            className={cn('pointer-events-none h-11 w-auto shrink-0 object-contain mix-blend-multiply select-none', muted && 'opacity-60 grayscale')}
+            className={cn('pointer-events-none w-auto shrink-0 object-contain mix-blend-multiply select-none', compact ? 'h-9' : 'h-11', muted && 'opacity-60 grayscale')}
           />
         ) : (
           <>
@@ -161,16 +164,16 @@ export function PassHeader({ entity, code, label = 'Official pass', muted = fals
               width={279}
               height={275}
               draggable={false}
-              className={cn('pointer-events-none size-11 shrink-0 object-contain mix-blend-multiply select-none', muted && 'opacity-60 grayscale')}
+              className={cn('pointer-events-none shrink-0 object-contain mix-blend-multiply select-none', compact ? 'size-9' : 'size-11', muted && 'opacity-60 grayscale')}
             />
-            <p translate="no" className="font-wordmark inline-flex items-center gap-1.5 pl-px text-[19px] leading-none text-ink">
+            <p translate="no" className={cn('font-wordmark inline-flex items-center gap-1.5 pl-px leading-none text-ink', compact ? 'text-[17px]' : 'text-[19px]')}>
               {entity.masthead}
               <span aria-hidden className="size-1.5 bg-gold" />
             </p>
           </>
         )}
       </div>
-      <div className="flex items-baseline justify-between gap-3 border-t border-dotted border-ink/40 pt-2">
+      <div className={cn('flex items-baseline justify-between gap-3 border-t border-dotted border-ink/40', compact ? 'pt-1.5' : 'pt-2')}>
         <p className="micro text-ink-2">{label}</p>
         {code ? (
           <p translate="no" className="text-[12px] leading-none font-semibold tracking-[0.02em] text-ink tabular-nums">

@@ -11,7 +11,7 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { DateInput } from '@/components/ui/date-input';
 import { ErrorNotice } from '@/components/ui/notice';
 import { requireRole } from '@/lib/auth/session';
-import { weekStart } from '@/lib/ist-date';
+import { monthStart, weekStart } from '@/lib/ist-date';
 import { CHANNEL_LABEL, SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, VISIT_CHANNELS } from '@/lib/customer-shared';
 import {
   AUDIT_ACTIONS,
@@ -58,39 +58,51 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
           { key: 'audit', label: 'Dealer price log', href: '/admin/scoreboard?tab=audit' },
         ]}
       />
-      {tab === 'audit' ? <AuditTab filters={sp} /> : <BoardTab asked={sp.date} week={sp.range === 'week'} />}
+      {tab === 'audit' ? (
+        <AuditTab filters={sp} />
+      ) : (
+        <BoardTab asked={sp.date} range={sp.range === 'month' ? 'month' : sp.range === 'week' ? 'week' : 'day'} />
+      )}
     </div>
   );
 }
 
 const NOT_LOADED = 'This feature is awaiting a system update. Contact technical support.';
 
-async function BoardTab({ asked, week }: { asked?: string; week: boolean }) {
+async function BoardTab({ asked, range }: { asked?: string; range: 'day' | 'week' | 'month' }) {
   const { today, yesterday } = istDays();
   const parsed = parseDay(asked);
-  const date = !week && parsed && parsed <= today ? parsed : today;
+  const date = range === 'day' && parsed && parsed <= today ? parsed : today;
   const dayBefore = istDays(Date.parse(`${date}T12:00:00+05:30`)).yesterday;
-  // The week runs from Monday to today, and is compared with the same weekdays a week earlier.
-  const days = week ? daysBetween(weekStart(today), today) : [date];
-  const earlier = week ? days.map((d) => new Date(Date.parse(`${d}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)) : [dayBefore];
+  // This week runs Monday to today (compared with last week); This month runs from the 1st to today (no prior-period call).
+  const days = range === 'month' ? daysBetween(monthStart(today), today) : range === 'week' ? daysBetween(weekStart(today), today) : [date];
+  const earlier =
+    range === 'week'
+      ? days.map((d) => new Date(Date.parse(`${d}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10))
+      : range === 'day'
+        ? [dayBefore]
+        : null;
   const [board, split, prior] = await Promise.all([
-    week ? getRangeBoard(days) : getScoreboard(date),
+    range === 'day' ? getScoreboard(date) : getRangeBoard(days),
     getDaySplit(days[0], date),
-    week ? getRangeBoard(earlier) : getScoreboard(dayBefore),
+    earlier ? (range === 'week' ? getRangeBoard(earlier) : getScoreboard(dayBefore)) : Promise.resolve(null),
   ]);
-  const period: Period = week
-    ? { when: 'this week', before: 'last week', label: 'Last week', href: null, today: true }
-    : {
-        when: date === today ? 'today' : 'on this day',
-        before: date === today ? 'yesterday' : 'the day before',
-        label: date === today ? 'Yesterday' : 'The day before',
-        href: `/admin/scoreboard?date=${dayBefore}`,
-        today: date === today,
-      };
+  const period: Period =
+    range === 'month'
+      ? { when: 'this month', before: '', label: '', href: null, today: true }
+      : range === 'week'
+        ? { when: 'this week', before: 'last week', label: 'Last week', href: null, today: true }
+        : {
+            when: date === today ? 'today' : 'on this day',
+            before: date === today ? 'yesterday' : 'the day before',
+            label: date === today ? 'Yesterday' : 'The day before',
+            href: `/admin/scoreboard?date=${dayBefore}`,
+            today: date === today,
+          };
 
   return (
     <div className="flex flex-col gap-5">
-      <DateControls date={date} today={today} yesterday={yesterday} week={week} />
+      <DateControls date={date} today={today} yesterday={yesterday} range={range} />
       {board ? (
         <Board board={board} split={split} period={period} prior={prior ? { visits: prior.summary.totalVisits, quotes: prior.summary.quotationsCount } : null} />
       ) : (
@@ -210,7 +222,7 @@ function Board({ board, split, period, prior }: { board: Scoreboard; split: DayS
                   <span className="w-5 shrink-0 text-right text-sm font-semibold text-muted tabular-nums">{i + 1}</span>
                   <p className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{row.fullName}</p>
                   <p className="shrink-0 text-sm text-ink-2 tabular-nums">
-                    {[row.visitsCount ? nVisits(row.visitsCount) : null, row.quotationsCount ? `${row.quotationsCount} ${row.quotationsCount === 1 ? 'quote' : 'quotes'}` : null].filter(Boolean).join(', ')}
+                    {[row.visitsCount ? nVisits(row.visitsCount) : null, row.quotationsCount ? nQuotes(row.quotationsCount) : null].filter(Boolean).join(', ')}
                   </p>
                 </li>
               ))}
@@ -245,7 +257,9 @@ function Board({ board, split, period, prior }: { board: Scoreboard; split: DayS
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-xs text-muted tabular-nums">
-                      <span className="block text-sm font-semibold text-ink">{p.quotedQty ? `${p.quotedQty} quoted` : ''}</span>
+                      <span className="block text-sm font-semibold text-ink">
+                        {p.quotedQty ? `${p.quotedQty} ${p.quotedQty === 1 ? 'piece' : 'pieces'} quoted` : ''}
+                      </span>
                       <span className="block">
                         {p.viewsCount} {p.viewsCount === 1 ? 'view' : 'views'}
                       </span>

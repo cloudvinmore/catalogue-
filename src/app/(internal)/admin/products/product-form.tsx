@@ -603,7 +603,7 @@ function Visibility({ isNew, saving, onSendForPhotos }: { isNew: boolean; saving
   const hasPhoto = useHasPhoto();
   // A saved product has its own switch at the end of the page.
   if (!isNew) return null;
-  if (!hasPhoto) return <Alert>No photo yet. The photo team is asked for one, and the product goes live once it is added.</Alert>;
+  if (!hasPhoto) return <Alert>No photo yet. Save without photos to queue it for the photo team; it goes live once photos are added.</Alert>;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-1">
       <Checkbox label="Visible in catalogue" className="min-h-11" {...register('is_active')} />
@@ -642,11 +642,11 @@ function SaveBar({
   if (approval) {
     return (
       <ActionBar status={status ?? (hasPhoto ? null : <span className="text-muted">Add at least one photo first.</span>)}>
-        <Button type="submit" disabled={saving} onClick={() => onIntent(undefined, false)}>
+        <Button type="submit" disabled={saving || !hasPhoto} onClick={() => onIntent(undefined, false)}>
           {sending}
         </Button>
         {isNew ? (
-          <Button type="submit" variant="outline" className={BAR_SECOND} disabled={saving} onClick={() => onIntent(undefined, true)}>
+          <Button type="submit" variant="outline" className={BAR_SECOND} disabled={saving || !hasPhoto} onClick={() => onIntent(undefined, true)}>
             Send and add another
           </Button>
         ) : null}
@@ -660,7 +660,7 @@ function SaveBar({
         {saving ? (
           label
         ) : forPhotos ? (
-          'Send for photos'
+          'Save without photos'
         ) : publish ? (
           'Save and publish'
         ) : (

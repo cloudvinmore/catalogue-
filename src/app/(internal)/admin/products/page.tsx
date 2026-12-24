@@ -24,12 +24,13 @@ export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
   const rows = await loadProductRows(full);
-  // The same three numbers the Admin page counts from, so no total is left unexplained.
+  // The same three numbers the Admin page counts from, with the overall total when hidden or waiting rows exist.
   const live = rows.filter((r) => r.publish_status === 'PUBLISHED' && r.is_active).length;
   const hidden = rows.filter((r) => r.publish_status === 'PUBLISHED' && !r.is_active).length;
   const rejected = rows.filter((r) => r.publish_status === 'REJECTED').length;
   const waiting = rows.length - live - hidden - rejected;
-  const summary = [`${live} live`, hidden && `${hidden} hidden`, waiting && `${waiting} waiting`, rejected && `${rejected} rejected`].filter(Boolean).join(', ');
+  const breakdown = [`${live} live`, hidden && `${hidden} hidden`, waiting && `${waiting} waiting`, rejected && `${rejected} rejected`].filter(Boolean).join(', ');
+  const summary = rows.length === live ? `${live} live` : `${rows.length} total (${breakdown})`;
   const owner = profile.role === 'super_admin';
   // Secondary tools: the bulk sheet always; Home banners and QR stickers unless the dock already has them (Graphics).
   const secondary = [

@@ -55,6 +55,7 @@ export function Credential({
   sweep = false,
   pendulum = false,
   hardware = 'lanyard',
+  compact = false,
   deskPhone,
   onFlip,
   onEmergencyCall,
@@ -74,6 +75,8 @@ export function Credential({
   pendulum?: boolean;
   /** `lanyard` hangs the holder from a clasp (public page); `slot` is the compact top for the /account preview. */
   hardware?: 'lanyard' | 'slot';
+  /** Scaled proportion for the `/account` phone modal so the barcode and flip control fit cleanly above the fold. */
+  compact?: boolean;
   /** Optional company office desk phone for the back institutional footer. */
   deskPhone?: string | null;
   /** Public card analytics hook (fired when flipped). */
@@ -98,8 +101,9 @@ export function Credential({
   const hasEmergency = Boolean(bloodGroup || emergencyDigits);
   const deskDigits = deskPhone?.trim() ? dialDigits(deskPhone) : null;
 
-  const cell = 'flex min-w-0 flex-col gap-1 px-3 py-2.5';
-  const label = 'micro text-muted';
+  // Tighter uppercase tracking (0.08em at 10px) keeps 12-letter "ORGANISATION" well clear of the cell divider at 320px.
+  const cell = cn('flex min-w-0 flex-col gap-0.5 overflow-hidden', compact ? 'px-2.5 py-2' : 'gap-1 px-3 py-2.5');
+  const label = 'text-[10px] leading-none font-semibold tracking-[0.08em] text-muted uppercase';
   const value = 'text-[13px] leading-snug font-semibold break-words text-ink';
   const roleDept = [person.designation?.trim(), person.department?.trim()].filter(Boolean).join(' · ') || '—';
 
@@ -107,11 +111,11 @@ export function Credential({
     <div className="pass-stock relative overflow-hidden rounded-[calc(var(--radius-panel)-10px)]">
       <span aria-hidden className="absolute inset-y-0 left-0 w-2.5 bg-linear-to-b from-gold via-accent to-gold-ink" />
 
-      <div className="flex flex-col gap-4 py-4 pr-4 pl-[calc(0.625rem+1rem)]">
-        <PassHeader entity={entity} code={code} />
+      <div className={cn('flex flex-col pr-4 pl-[calc(0.625rem+1rem)]', compact ? 'gap-2.5 py-3' : 'gap-4 py-4')}>
+        <PassHeader entity={entity} code={code} compact={compact} />
 
         <div className="relative flex justify-center">
-          <div className="pass-mat w-[10.75rem] rounded-tag p-1.5">
+          <div className={cn('pass-mat rounded-tag', compact ? 'w-[7.5rem] p-1' : 'w-[10.75rem] p-1.5')}>
             <div className="@container relative aspect-[4/5] overflow-hidden rounded-[calc(var(--radius-tag)-2px)] bg-scrim outline outline-1 -outline-offset-1 outline-black/10">{portrait}</div>
           </div>
           {since ? (
@@ -119,11 +123,11 @@ export function Credential({
           ) : null}
         </div>
 
-        <div className="flex flex-col items-center gap-1 text-center">
-          <Heading translate="no" className="text-[22px] leading-[1.12] font-bold tracking-[0.01em] text-balance break-words text-ink uppercase">
+        <div className="flex flex-col items-center gap-0.5 text-center">
+          <Heading translate="no" className={cn('leading-[1.12] font-bold tracking-[0.01em] text-balance break-words text-ink uppercase', compact ? 'text-[18px]' : 'text-[22px]')}>
             {person.full_name}
           </Heading>
-          {person.designation ? <p className="text-base leading-snug font-medium text-balance text-ink-2">{person.designation}</p> : null}
+          {person.designation ? <p className={cn('leading-snug font-medium text-balance text-ink-2', compact ? 'text-sm' : 'text-base')}>{person.designation}</p> : null}
         </div>
 
         <dl className="grid grid-cols-2 overflow-hidden rounded-tag border border-line-strong/80 bg-surface/55">
@@ -153,11 +157,11 @@ export function Credential({
           </div>
         </dl>
 
-        <div className="flex flex-col gap-3">
+        <div className={cn('flex flex-col', compact ? 'gap-2' : 'gap-3')}>
           <p className="text-center text-[9.5px] leading-snug font-semibold tracking-[0.12em] text-balance text-ink-2 uppercase">Official representative of {entity.masthead}</p>
-          <div className="flex items-end justify-between gap-4 border-t border-dotted border-ink/40 pt-3">
-            <StaffBarcode code={code} className="h-10 min-w-0 flex-1 text-ink" />
-            <p translate="no" className="shrink-0 text-[22px] leading-none font-bold tracking-tight text-ink tabular-nums">
+          <div className={cn('flex items-end justify-between gap-3 border-t border-dotted border-ink/40', compact ? 'pt-2' : 'gap-4 pt-3')}>
+            <StaffBarcode code={code} className={cn('min-w-0 flex-1 text-ink', compact ? 'h-8' : 'h-10')} />
+            <p translate="no" className={cn('shrink-0 leading-none font-bold tracking-tight text-ink tabular-nums', compact ? 'text-[18px]' : 'text-[22px]')}>
               {formatStaffId(code)}
             </p>
           </div>
@@ -193,9 +197,9 @@ export function Credential({
         )}
       </div>
 
-      <div className="relative z-[1] flex flex-1 flex-col justify-between gap-4 py-4 pr-4 pl-[calc(0.625rem+1rem)]">
-        <div className="flex flex-col gap-3.5">
-          <div className="flex items-baseline justify-between gap-3 border-b border-dotted border-ink/40 pb-2">
+      <div className={cn('relative z-[1] flex flex-1 flex-col justify-between pr-4 pl-[calc(0.625rem+1rem)]', compact ? 'gap-2.5 py-3' : 'gap-4 py-4')}>
+        <div className={cn('flex flex-col', compact ? 'gap-2.5' : 'gap-3.5')}>
+          <div className={cn('flex items-baseline justify-between gap-3 border-b border-dotted border-ink/40', compact ? 'pb-1.5' : 'pb-2')}>
             <p className="micro text-ink-2">Service details</p>
             <p translate="no" className="text-[12px] leading-none font-semibold tracking-[0.02em] text-ink tabular-nums">
               ID: {code}
@@ -203,7 +207,7 @@ export function Credential({
           </div>
 
           <div className="flex flex-col gap-0.5">
-            <p translate="no" className="text-[19px] leading-tight font-bold tracking-[0.01em] text-balance break-words text-ink uppercase">
+            <p translate="no" className={cn('leading-tight font-bold tracking-[0.01em] text-balance break-words text-ink uppercase', compact ? 'text-[17px]' : 'text-[19px]')}>
               {person.full_name}
             </p>
             <p className="text-xs font-medium text-ink-2">{organisation}</p>
@@ -271,8 +275,8 @@ export function Credential({
   );
 
   return (
-    <div className={cn('flex flex-col gap-5', className)}>
-      <InteractivePass hardware={hardware} sweep={sweep} pendulum={pendulum} front={frontStock} back={backStock} personName={person.full_name} onFlip={onFlip} />
+    <div className={cn('flex flex-col', compact ? 'gap-3' : 'gap-5', className)}>
+      <InteractivePass hardware={hardware} compact={compact} sweep={sweep} pendulum={pendulum} front={frontStock} back={backStock} personName={person.full_name} onFlip={onFlip} />
       {actions}
       {footer ? <footer className="flex items-center justify-center gap-1.5 text-center text-[11px] text-balance text-muted">{footer}</footer> : null}
     </div>

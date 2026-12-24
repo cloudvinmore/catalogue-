@@ -6,8 +6,10 @@ import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
+import { telHref } from '@/lib/complaints/shared';
 import type { TracedAccount } from '@/lib/dealer/shared';
 import { traceRefCode } from './actions';
+import { formatDealerPhone } from './dealer-format';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
@@ -39,12 +41,6 @@ export function TraceRefCode({ owner = false, open: controlled, onClose }: { own
       </Sheet>
     </>
   );
-}
-
-/** A 10-digit Indian mobile gets +91; a staff number saved with a country code or spaces is dialled as written. */
-function telHref(value: string): string {
-  const digits = value.replace(/\D/g, '');
-  return digits.length === 10 ? `tel:+91${digits}` : `tel:${value.trim().startsWith('+') ? '+' : ''}${digits}`;
 }
 
 function TraceForm({ owner }: { owner: boolean }) {
@@ -131,7 +127,7 @@ function TraceForm({ owner }: { owner: boolean }) {
                   <dd className="font-semibold break-words">
                     {label === 'Mobile' && value ? (
                       <a href={telHref(value)} className="underline underline-offset-4 tabular-nums">
-                        {value}
+                        {formatDealerPhone(value) ?? value}
                       </a>
                     ) : (
                       (value ?? 'None')

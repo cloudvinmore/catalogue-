@@ -25,7 +25,7 @@ const CATALOGUE: NavItem = { href: '/catalogue', label: 'Catalogue', icon: 'cata
 const SCAN: NavItem = { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] };
 const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
 const ORDERS: NavItem = { href: '/orders', label: 'Quotations', icon: 'orders', prefixes: ['/orders'] };
-const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] };
+const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'account', prefixes: ['/admin/staff-media'] };
 const DEALERS: NavItem = { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', prefixes: ['/admin/dealers'] };
 const PICKUP: NavItem = { href: '/pickup', label: 'Pickup', icon: 'scan', prefixes: ['/pickup'] };
 const COMPLAINTS: NavItem = { href: '/complaints', label: 'Complaints', icon: 'complaints', prefixes: ['/complaints'] };
@@ -151,7 +151,7 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
     items: [
       { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, access, passwords and ID cards' },
       { href: '/admin/cards', label: 'Permanent ID cards', icon: 'idcard', note: 'Pause, replace or print ID cards' },
-      { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', note: 'Portraits, card details, print exports and dealer logos' },
+      { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'account', note: 'Portraits, card details, print exports and dealer logos' },
       { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', note: 'Invite, approve and manage dealers' },
       { href: '/admin/devices', label: 'Devices', icon: 'devices', note: 'Device lock and shared showroom tablets' },
     ],

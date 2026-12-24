@@ -55,7 +55,7 @@ export default async function AccountPage() {
   const noNumber = !me.phone ? 'Add your mobile number so customers can call you.' : me.showPhone ? null : 'Your phone number is hidden on your card. Show it so customers can call you.';
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-32 lg:pb-12">
       <div className="flex flex-col gap-4">
         <h1 className="page-title">Settings</h1>
         {/* Same rule as top-bar card sharing: only staff who hand out their own public card get Show QR. Owner never does. */}

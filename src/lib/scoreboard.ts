@@ -62,12 +62,24 @@ export const daysBetween = (from: string, to: string): string[] => {
   return days;
 };
 
+/** Reads daily scoreboards in small parallel batches so a full month never floods Supabase with 31 concurrent RPCs. */
+async function loadDayBoards(days: string[]): Promise<(Scoreboard | null)[]> {
+  const out: (Scoreboard | null)[] = [];
+  for (let i = 0; i < days.length; i += 7) {
+    const chunk = await Promise.all(days.slice(i, i + 7).map(getScoreboard));
+    out.push(...chunk);
+    if (chunk.some((b) => !b)) return out;
+  }
+  return out;
+}
+
 /**
  * Several days as one board. The RPC answers one day, so visits, quotations and each person's figures are added up; the
  * products are counted over the whole range instead, because adding up each day's top eight would miss some.
  */
 export async function getRangeBoard(days: string[]): Promise<Scoreboard | null> {
-  const [boards, topProducts] = await Promise.all([Promise.all(days.map(getScoreboard)), getRangeProducts(days[0], days[days.length - 1])]);
+  if (!days.length) return null;
+  const [boards, topProducts] = await Promise.all([loadDayBoards(days), getRangeProducts(days[0], days[days.length - 1])]);
   if (!topProducts || boards.some((b) => !b)) return null;
   const all = boards as Scoreboard[];
   const summary = { ...all[0].summary };

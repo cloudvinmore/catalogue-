@@ -89,7 +89,7 @@ export default async function AdminHubPage() {
       {counts.decisions || noBank || cancelledScan ? (
         <SettingsGroup title="Needs attention">
           {counts.decisions ? <SettingsRow href="/pending" prefetch={false} icon={<Inbox />} label={`${count(counts.decisions, 'decision', 'decisions')} waiting for you`} value="Dealers, products, staff and complaints" /> : null}
-          {cancelledScan ? <SettingsRow href="/admin/employees?scans=cancelled" prefetch={false} icon={<IdCard />} label="Cancelled ID card scanned" value={warn('See who scanned it and where.')} /> : null}
+          {cancelledScan ? <SettingsRow href="/admin/employees?scans=cancelled" prefetch={false} icon={<IdCard />} label="A card that was not active when scanned" value={warn('See who scanned it and where.')} /> : null}
           {noBank ? <SettingsRow href="/account#company" prefetch={false} icon={<Landmark />} label="Bank & UPI details" value={warn('Not set. Customers cannot see where to pay.')} /> : null}
         </SettingsGroup>
       ) : null}

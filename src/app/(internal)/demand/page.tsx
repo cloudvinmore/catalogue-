@@ -8,7 +8,9 @@ import { ScrollRail } from '@/components/ui/scroll-rail';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OutOfStockTag } from '@/components/ui/out-of-stock-tag';
 import { requirePermission } from '@/lib/auth/session';
+import { telHref } from '@/lib/complaints/shared';
 import { DEMAND_MAX, DEMAND_PAGE, loadDemand, loadFirmPhones, type DemandProduct } from '@/lib/demand';
+import { formatDay, istDay } from '@/lib/ist-date';
 import { firstBatchSize } from '@/lib/load-more';
 import { whatsappLink } from '@/lib/money';
 import { FirmFilter } from './firm-filter';
@@ -16,7 +18,6 @@ import { FirmFilter } from './firm-filter';
 export const metadata: Metadata = { title: 'Saved by dealers' };
 export const dynamic = 'force-dynamic';
 
-const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const saved = (n: number) => `${n} ${n === 1 ? 'dealer' : 'dealers'} saved`;
 
 /** What dealers are saving. No price is read or shown. Owner, managers and salespeople with customer access; the owner and dealer approvers can also call the firm. */
@@ -30,6 +31,14 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
 
   // With one dealer, or nothing saved twice, "most saved" is only the recent list again.
   const top = demand && demand.firms.length > 1 && demand.top.some((p) => p.dealers > 1) ? demand.top : [];
+  // Distinct saved products in scope: exact whenever top (< 8) or the full unfiltered rows hold every entry.
+  const productCount = !demand
+    ? 0
+    : demand.top.length < 8
+      ? demand.top.length
+      : !firmId && !q && demand.rows.length === demand.entries
+        ? new Set(demand.rows.map((r) => r.productId)).size
+        : null;
   const more = new URLSearchParams({ ...(firmId ? { firm: firmId } : {}), ...(q ? { q } : {}), n: String(Math.min(DEMAND_MAX, limit + DEMAND_PAGE)) });
 
   return (
@@ -38,7 +47,9 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
         <h1 className="page-title">Saved by dealers</h1>
         {demand?.entries ? (
           <p className="text-sm text-muted tabular-nums">
-            {demand.entries} saved {demand.entries === 1 ? 'product' : 'products'} from {demand.firms.length} {demand.firms.length === 1 ? 'dealer' : 'dealers'}
+            {demand.entries} {demand.entries === 1 ? 'save' : 'saves'}
+            {productCount !== null ? ` of ${productCount} ${productCount === 1 ? 'product' : 'products'}` : ''} from {demand.firms.length}{' '}
+            {demand.firms.length === 1 ? 'dealer' : 'dealers'}
           </p>
         ) : null}
       </header>
@@ -105,7 +116,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
                               {r.firm}
                             </span>
                             <time dateTime={r.savedAt} className="text-xs text-muted tabular-nums">
-                              {day.format(new Date(r.savedAt))}
+                              {formatDay(istDay(new Date(r.savedAt)))}
                             </time>
                           </span>
                         </span>
@@ -153,7 +164,7 @@ function FirmContact({ phone, firm, product }: { phone: string; firm: string; pr
   const cls = buttonVariants({ variant: 'outline' });
   return (
     <span className="flex gap-2 px-3 pb-3 sm:shrink-0 sm:py-3 sm:pl-0">
-      <a href={`tel:${phone}`} aria-label={`Call ${firm}`} className={`${cls} flex-1 sm:flex-none`}>
+      <a href={telHref(phone)} aria-label={`Call ${firm}`} className={`${cls} flex-1 sm:flex-none`}>
         <Phone aria-hidden /> Call
       </a>
       <a href={whatsappLink(phone, `Hello, this is INDFURN. You saved ${product} in the Partner portal. Can we help with it?`)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${firm}`} className={`${cls} flex-1 sm:flex-none`}>

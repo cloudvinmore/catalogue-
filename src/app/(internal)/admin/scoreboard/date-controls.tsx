@@ -9,19 +9,30 @@ import { cn } from '@/lib/utils';
 
 const pill = 'press-sm inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors';
 
-/** Today, Yesterday, This week (from Monday) or any earlier day (India time). The control that is on is the only place the day is written. */
-export function DateControls({ date, today, yesterday, week }: { date: string; today: string; yesterday: string; week: boolean }) {
+/** Today, Yesterday, This week (from Monday), This month (from the 1st), or any earlier day (India time). */
+export function DateControls({
+  date,
+  today,
+  yesterday,
+  range,
+}: {
+  date: string;
+  today: string;
+  yesterday: string;
+  range: 'day' | 'week' | 'month';
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const other = !week && date !== today && date !== yesterday;
+  const other = range === 'day' && date !== today && date !== yesterday;
 
   return (
     <div className="flex flex-wrap items-center gap-2" aria-busy={pending || undefined}>
       {(
         [
-          [!week && date === today, 'Today', '/admin/scoreboard'],
-          [!week && date === yesterday, 'Yesterday', `/admin/scoreboard?date=${yesterday}`],
-          [week, 'This week', '/admin/scoreboard?range=week'],
+          [range === 'day' && date === today, 'Today', '/admin/scoreboard'],
+          [range === 'day' && date === yesterday, 'Yesterday', `/admin/scoreboard?date=${yesterday}`],
+          [range === 'week', 'This week', '/admin/scoreboard?range=week'],
+          [range === 'month', 'This month', '/admin/scoreboard?range=month'],
         ] as const
       ).map(([on, label, href]) => (
         <Link key={label} href={href} replace scroll={false} aria-current={on ? 'page' : undefined} className={cn(pill, on ? FILTER_ON : 'border-line-strong bg-surface text-ink hover:bg-tint')}>

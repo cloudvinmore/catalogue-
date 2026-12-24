@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Link2, Loader2, Search, X } from 'lucide-react';
+import { ChevronRight, ImageOff, Link2, Loader2, Search, X } from 'lucide-react';
 import { FloatingDialog } from '@/components/floating-dialog';
 import { BRAND_VIEW_LABEL, brandsForView, formatBrandLabel, type BrandView, type SearchHit } from '@/lib/catalogue-shared';
 import { fetchJson } from '@/lib/net';
@@ -26,7 +26,7 @@ export function BannerProductLink({
   slide: BannerSlideItem;
   disabled: boolean;
   /** Saves; resolves to what went wrong, or null. */
-  onLink: (sku: string | null) => Promise<string | null>;
+  onLink: (sku: string | null, thumbUrl?: string | null) => Promise<string | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -72,11 +72,11 @@ export function BannerProductLink({
     setOpen(true);
   };
 
-  async function choose(sku: string | null) {
+  async function choose(sku: string | null, thumbUrl?: string | null) {
     if (saving) return;
     setSaving(sku ?? 'clear');
     setError(null);
-    const problem = await onLink(sku);
+    const problem = await onLink(sku, thumbUrl);
     setSaving(null);
     if (problem) setError(problem);
     else setOpen(false);
@@ -93,20 +93,36 @@ export function BannerProductLink({
           aria-haspopup="dialog"
           disabled={disabled || saving !== null}
           onClick={start}
-          className="press-sm flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+          className="press-sm flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
         >
-          <Link2 aria-hidden className="size-5 shrink-0 text-ink-2" />
+          {linked ? (
+            <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-tag bg-tint ring-1 ring-ink/10">
+              {slide.productThumbUrl ? (
+                <img src={slide.productThumbUrl} alt="" width={88} height={88} className="size-full object-cover" />
+              ) : (
+                <ImageOff aria-hidden className="size-4 text-muted" />
+              )}
+            </span>
+          ) : (
+            <Link2 aria-hidden className="size-5 shrink-0 text-ink-2" />
+          )}
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-medium text-ink">Link to product (optional)</span>
             {linked ? (
-              <span className="block truncate text-[13px] text-ink-2">
-                Opens {slide.productLabel ?? 'product'} · <span translate="no" className="text-[13px] tabular-nums">{linked}</span>
-              </span>
+              <>
+                <span className="block text-xs font-medium text-muted">Linked product</span>
+                <span className="block truncate text-[15px] font-semibold text-ink">{slide.productLabel ?? 'Linked product'}</span>
+                <span translate="no" className="block truncate text-xs text-muted tabular-nums">
+                  {linked}
+                </span>
+              </>
             ) : (
-              <span className="block text-[13px] text-muted">A tap opens the {view === 'BOTH' ? '' : `${BRAND_VIEW_LABEL[view]} `}catalogue</span>
+              <>
+                <span className="block text-[15px] font-medium text-ink">Link to product (optional)</span>
+                <span className="block text-[13px] text-muted">A tap opens the {view === 'BOTH' ? '' : `${BRAND_VIEW_LABEL[view]} `}catalogue</span>
+              </>
             )}
           </span>
-          {linked ? null : <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
         </button>
         {linked ? (
           <button
@@ -147,7 +163,7 @@ export function BannerProductLink({
                   <button
                     type="button"
                     disabled={saving !== null}
-                    onClick={() => void choose(h.sku_code)}
+                    onClick={() => void choose(h.sku_code, h.thumbUrl)}
                     className="press-sm flex min-h-16 w-full items-center gap-3 rounded-tag px-1 py-2 text-left hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
                   >
                     <span className="size-12 shrink-0 overflow-hidden rounded-tag bg-tint">{h.thumbUrl ? <img src={h.thumbUrl} alt="" width={96} height={96} className="size-full object-cover" /> : null}</span>

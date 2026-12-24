@@ -5,17 +5,20 @@ import { useRouter } from 'next/navigation';
 import Link from '@/components/app-link';
 import { ExternalLink, History, Loader2, Pause, Play, RotateCcw, Search, TriangleAlert } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { RelativeScanTime } from '@/components/staff/card-scans-sheet';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input, Select } from '@/components/ui/form';
-import { TRAY } from '@/components/ui/pill-styles';
+import { FILTER_ON, TRAY } from '@/components/ui/pill-styles';
+import { ScrollRail } from '@/components/ui/scroll-rail';
+import { entityOf } from '@/lib/entities';
 import { runSafeAction } from '@/lib/net-action';
 import type { CardOriginStatus } from '@/lib/qr/base-url';
 import { checkVinmoreEmblem } from '@/lib/qr/id-card';
-import { formatRelativeScanTime, formatScanTimeIst } from '@/lib/staff-card-scans-shared';
+import { formatScanTimeIst } from '@/lib/staff-card-scans-shared';
 import {
   CARD_REPLACE_REASONS,
   CARD_REPLACE_REASON_LABEL,
@@ -131,7 +134,10 @@ export function CardsView({
 
   const expectedCode = (replacing?.employee_code ?? '').trim().toUpperCase();
   const codeConfirmed = Boolean(expectedCode) && confirmCode.trim().toUpperCase() === expectedCode;
-  const hasVinmoreCards = cards.some((c) => c.organisation === 'Vinmore');
+  const vinmoreCount = useMemo(
+    () => cards.filter((c) => entityOf({ organisation: c.organisation, employee_code: c.employee_code }).value === 'Vinmore').length,
+    [cards],
+  );
   const target = staffOptions.find((o) => o.id === targetProfileId) ?? null;
   // Giving away the card its holder is using leaves them with a new one that is not printed yet.
   const holderNeedsNewCard = !!reassigning?.profile_id && cardState(reassigning) !== 'CANCELLED';
@@ -151,33 +157,41 @@ export function CardsView({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3 sm:gap-4">
       {!originStatus.isProductionSafe ? (
         <Alert tone="error" className="flex items-start gap-2.5">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
           <span>Do not print cards yet. The web address needs fixing. Contact support.</span>
         </Alert>
       ) : null}
-      {vinmoreMissing && hasVinmoreCards ? (
-        <Alert tone="info" className="flex items-start gap-2.5 border-gold/45 bg-gold/[0.1] text-ink">
-          <TriangleAlert className="mt-0.5 size-5 shrink-0 text-gold-ink" aria-hidden />
-          <span>Vinmore cards would print without the Vinmore emblem in the QR code. Add the emblem before printing any Vinmore card.</span>
-        </Alert>
-      ) : null}
 
-      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-2">
-        <span>
-          Digital Marketing printing joining date, blood group and emergency number:{' '}
-          <strong className="text-ink">{mediaPrintDetailsEnabled ? 'allowed' : 'not allowed'}</strong>
-        </span>
-        <Link href="/account#company" className="hit-44 font-semibold text-primary underline underline-offset-4">
-          Change
-        </Link>
-      </p>
+      <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface text-xs sm:text-sm">
+        {vinmoreMissing && vinmoreCount > 0 ? (
+          <div role="status" className="flex items-center justify-between gap-2 bg-gold/[0.1] px-3 py-2 text-ink">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <TriangleAlert className="size-4 shrink-0 text-gold-ink" aria-hidden />
+              <span className="truncate">
+                Vinmore logo missing ({vinmoreCount} {vinmoreCount === 1 ? 'card' : 'cards'} affected).
+              </span>
+            </span>
+            <Link href="/admin/staff-media?print=1&qr=plain" className="hit-44 shrink-0 font-semibold whitespace-nowrap text-primary underline underline-offset-4">
+              Print without logo
+            </Link>
+          </div>
+        ) : null}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 text-ink-2">
+          <span className="min-w-0 truncate">
+            Digital Marketing card details: <strong className="text-ink">{mediaPrintDetailsEnabled ? 'allowed' : 'not allowed'}</strong>
+          </span>
+          <Link href="/account#company" className="hit-44 shrink-0 font-semibold whitespace-nowrap text-primary underline underline-offset-4">
+            Change
+          </Link>
+        </div>
+      </div>
 
       {notice && !dialogOpen ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label="Permanent ID cards views" className={cn('inline-flex', TRAY)}>
           <button
             type="button"
@@ -185,7 +199,7 @@ export function CardsView({
             aria-selected={tab === 'cards'}
             onClick={() => setTab('cards')}
             className={cn(
-              'press hit-44 h-9 rounded-full px-4 text-sm font-semibold whitespace-nowrap',
+              'press hit-44 h-9 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap sm:px-4',
               tab === 'cards' ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70' : 'text-ink-2 hover:text-ink',
             )}
           >
@@ -197,7 +211,7 @@ export function CardsView({
             aria-selected={tab === 'exports'}
             onClick={() => setTab('exports')}
             className={cn(
-              'press hit-44 inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap',
+              'press hit-44 inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap sm:px-4',
               tab === 'exports' ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70' : 'text-ink-2 hover:text-ink',
             )}
           >
@@ -206,35 +220,35 @@ export function CardsView({
           </button>
         </div>
 
-        <Link href="/admin/staff-media" className="hit-44 text-sm font-semibold text-primary underline underline-offset-4">
+        <Link href="/admin/staff-media?print=1" className="hit-44 text-sm font-semibold whitespace-nowrap text-primary underline underline-offset-4">
           Print ID cards
         </Link>
       </div>
 
       {tab === 'cards' ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-0 flex-1 basis-56">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <div className="relative min-w-0 md:flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
               <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or Staff ID" aria-label="Search cards" className="pl-10" />
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {FILTERS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={stateFilter === s}
-                  onClick={() => setStateFilter(s)}
-                  className={cn(
-                    'press-sm hit-44 h-10 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap tabular-nums',
-                    stateFilter === s
-                      ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink'
-                      : 'border-line bg-surface text-ink-2 hover:border-line-strong',
-                  )}
-                >
-                  {s === 'All' ? 'All' : STATE_LABEL[s]} ({counts[s]})
-                </button>
-              ))}
+            <div className="-mx-4 min-w-0 md:mx-0 md:shrink-0">
+              <ScrollRail as="div" label="Card status" className="flex gap-1.5 px-4 py-0.5 md:px-0">
+                {FILTERS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={stateFilter === s}
+                    onClick={() => setStateFilter(s)}
+                    className={cn(
+                      'press-sm hit-44 inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium whitespace-nowrap tabular-nums md:h-10',
+                      stateFilter === s ? FILTER_ON : 'border-line bg-surface text-ink-2 hover:border-line-strong',
+                    )}
+                  >
+                    {s === 'All' ? 'All' : STATE_LABEL[s]} ({counts[s]})
+                  </button>
+                ))}
+              </ScrollRail>
             </div>
           </div>
 
@@ -243,28 +257,63 @@ export function CardsView({
               {filtered.map((c) => {
                 const state = cardState(c);
                 const accountOn = !!c.profile_id && c.profile_active;
+                const menuItems = [
+                  ...(state !== 'CANCELLED'
+                    ? [{ key: 'replace', label: 'Print a new card', onSelect: () => open(() => { setReplaceReason('LOST'); setReplaceNote(''); setReplaceBatch(''); setConfirmCode(''); setReplacing(c); }) }]
+                    : []),
+                  { key: 'give', label: 'Give to someone else', onSelect: () => open(() => { setTargetProfileId(''); setReassignNote(''); setReassigning(c); }) },
+                  { key: 'more', label: 'More settings', onSelect: () => open(() => { setMetaBatch(c.batch_label ?? ''); setMetaRedirect(c.redirect_url ?? ''); setEditingMeta(c); }) },
+                ];
+                const primaryAction =
+                  state === 'WORKING' ? (
+                    <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => open(() => { setPauseNote(''); setPausing(c); })}>
+                      <Pause className="size-3.5" aria-hidden /> Pause
+                    </Button>
+                  ) : state === 'PAUSED' ? (
+                    <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => run(() => setCardPaused(c.token, 'ACTIVE'), `${nameOf(c)}'s card works again.`)}>
+                      <Play className="size-3.5" aria-hidden /> Resume
+                    </Button>
+                  ) : c.status === 'REVOKED' && accountOn ? (
+                    <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => open(() => setRestoring(c))}>
+                      <RotateCcw className="size-3.5" aria-hidden /> Restore
+                    </Button>
+                  ) : null;
+
                 return (
-                  <li key={c.token} className={cn('flex flex-wrap items-start justify-between gap-3 p-4', state === 'CANCELLED' && 'bg-paper')}>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p translate="no" className="text-[15px] font-semibold text-ink">
-                          {c.full_name ?? 'No one'}
-                        </p>
-                        {c.employee_code ? (
-                          <span translate="no" className="text-xs font-semibold text-muted tabular-nums">
-                            {c.employee_code}
-                          </span>
-                        ) : null}
-                        <Badge className={STATE_BADGE[state]}>{STATE_LABEL[state]}</Badge>
+                  <li
+                    key={c.token}
+                    className={cn(
+                      'flex flex-col gap-2 p-3.5 sm:p-4 md:flex-row md:items-center md:justify-between md:gap-4',
+                      state === 'CANCELLED' && 'bg-paper',
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                          <p translate="no" className="text-[15px] font-semibold break-words text-ink">
+                            {c.full_name ?? 'No one'}
+                          </p>
+                          {c.employee_code ? (
+                            <span translate="no" className="text-xs font-semibold text-muted tabular-nums">
+                              {c.employee_code}
+                            </span>
+                          ) : null}
+                          <Badge className={STATE_BADGE[state]}>{STATE_LABEL[state]}</Badge>
+                        </div>
+                        <div className="-my-1.5 -mr-1.5 shrink-0 md:hidden">
+                          <ActionMenu label={`More for ${c.full_name ?? 'this card'}`} items={menuItems} />
+                        </div>
                       </div>
                       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                         {c.organisation ? <span>{c.organisation}</span> : null}
                         {c.batch_label ? <span>Print batch: {c.batch_label}</span> : null}
-                        <span>Scanned {c.scans_30d} {c.scans_30d === 1 ? 'time' : 'times'} in 30 days</span>
+                        <span className="tabular-nums">
+                          Scanned {c.scans_30d} {c.scans_30d === 1 ? 'time' : 'times'} in 30 days
+                        </span>
                         {c.last_scan_at ? (
                           <span>
-                            Last scan {formatRelativeScanTime(c.last_scan_at)}
-                            {c.last_scan_city ? ` · ${c.last_scan_city}` : ''}
+                            Last scan <RelativeScanTime iso={c.last_scan_at} />
+                            {c.last_scan_city ? `, ${c.last_scan_city}` : ''}
                           </span>
                         ) : null}
                       </p>
@@ -278,32 +327,11 @@ export function CardsView({
                       ) : null}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      {state === 'WORKING' ? (
-                        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => open(() => { setPauseNote(''); setPausing(c); })}>
-                          <Pause className="size-3.5" aria-hidden /> Pause
-                        </Button>
-                      ) : null}
-                      {state === 'PAUSED' ? (
-                        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => run(() => setCardPaused(c.token, 'ACTIVE'), `${nameOf(c)}'s card works again.`)}>
-                          <Play className="size-3.5" aria-hidden /> Resume
-                        </Button>
-                      ) : null}
-                      {c.status === 'REVOKED' && accountOn ? (
-                        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => open(() => setRestoring(c))}>
-                          <RotateCcw className="size-3.5" aria-hidden /> Restore
-                        </Button>
-                      ) : null}
-                      <ActionMenu
-                        label={`More for ${c.full_name ?? 'this card'}`}
-                        items={[
-                          ...(state !== 'CANCELLED'
-                            ? [{ key: 'replace', label: 'Print a new card', onSelect: () => open(() => { setReplaceReason('LOST'); setReplaceNote(''); setReplaceBatch(''); setConfirmCode(''); setReplacing(c); }) }]
-                            : []),
-                          { key: 'give', label: 'Give to someone else', onSelect: () => open(() => { setTargetProfileId(''); setReassignNote(''); setReassigning(c); }) },
-                          { key: 'more', label: 'More settings', onSelect: () => open(() => { setMetaBatch(c.batch_label ?? ''); setMetaRedirect(c.redirect_url ?? ''); setEditingMeta(c); }) },
-                        ]}
-                      />
+                    {primaryAction ? <div className="flex items-center gap-2 md:hidden">{primaryAction}</div> : null}
+
+                    <div className="hidden shrink-0 items-center gap-2 md:flex">
+                      {primaryAction}
+                      <ActionMenu label={`More for ${c.full_name ?? 'this card'}`} items={menuItems} />
                     </div>
                   </li>
                 );

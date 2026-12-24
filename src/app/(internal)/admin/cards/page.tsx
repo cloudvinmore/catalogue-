@@ -35,14 +35,15 @@ export default async function PermanentCardsPage() {
   const originStatus = getPermanentCardOrigin();
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-24 lg:pb-10">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 pb-28 sm:gap-5 lg:pb-10">
       <div>
         <PageBackLink href="/admin" label="Admin" />
         <h1 className="page-title">Permanent ID cards</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">Pause, replace or print staff ID cards.</p>
-        {staffRes.error ? null : (
-          <p className="mt-1 text-sm text-muted tabular-nums">{staffCount(staffOptions.filter((s) => s.is_active).length, owners.count)}</p>
-        )}
+        <p className="mt-1 text-sm text-muted tabular-nums">
+          {staffRes.error
+            ? 'Pause, replace or print staff ID cards.'
+            : staffCount(staffOptions.filter((s) => s.is_active).length, owners.count)}
+        </p>
       </div>
 
       {missingMigration ? (

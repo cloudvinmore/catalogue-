@@ -22,6 +22,7 @@ const clamp = (v: number, min: number, max: number) => (v < min ? min : v > max 
  */
 export function InteractivePass({
   hardware = 'lanyard',
+  compact = false,
   sweep = false,
   pendulum = false,
   front,
@@ -30,6 +31,7 @@ export function InteractivePass({
   onFlip,
 }: {
   hardware?: 'lanyard' | 'slot';
+  compact?: boolean;
   sweep?: boolean;
   pendulum?: boolean;
   front: React.ReactNode;
@@ -232,7 +234,7 @@ export function InteractivePass({
         <div ref={tiltRef} className="pass-preserve-3d will-change-transform">
           {prefersReduced ? (
             <div key={flipped ? 'back' : 'front'} className="fade-in">
-              <PassSleeve hardware={hardware} sweep={!flipped && sweep}>
+              <PassSleeve hardware={hardware} compact={compact} sweep={!flipped && sweep}>
                 {flipped ? back : front}
               </PassSleeve>
             </div>
@@ -248,7 +250,7 @@ export function InteractivePass({
                 className={cn('pass-face', flipped && 'pointer-events-none')}
                 style={{ transform: 'rotateY(0deg)' }}
               >
-                <PassSleeve hardware={hardware} sweep={sweep}>
+                <PassSleeve hardware={hardware} compact={compact} sweep={sweep}>
                   {front}
                 </PassSleeve>
               </div>
@@ -260,7 +262,7 @@ export function InteractivePass({
                 className={cn('pass-face absolute inset-0', !flipped && 'pointer-events-none')}
                 style={{ transform: 'rotateY(180deg)' }}
               >
-                <PassSleeve hardware={hardware} className="h-full" innerClassName="h-full">
+                <PassSleeve hardware={hardware} compact={compact} className="h-full" innerClassName="h-full">
                   {back}
                 </PassSleeve>
               </div>
@@ -298,7 +300,7 @@ export function InteractivePass({
     );
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className={cn('flex flex-col', compact ? 'gap-2.5' : 'gap-3.5')}>
       {animatedPass}
       <div className="flex justify-center">
         <button
