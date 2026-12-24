@@ -107,7 +107,7 @@
   --shadow-tint: #3a1d13;
   --highlight: rgb(255 251 247 / 0.8);
   /* VESLA, Vividly Modern: Jost, a geometric architectural sans (500 titles, 700 headings). */
-  --font-display: var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jost-ext), var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
   --display-weight: 700;
   --display-title-weight: 500;
   --display-tracking: -0.02em;
@@ -189,7 +189,7 @@ html,
   --brand-wonderwud: #163c2b;
   --brand-general: #6b6e62;
   /* Brand typography tokens. Fixed across every theme so card labels always render in each brand's own loaded face. */
-  --font-brand-vesla: var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
+  --font-brand-vesla: var(--font-jost-ext), var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
   --font-brand-wonderwud: var(--font-fraunces), Georgia, 'Times New Roman', serif;
   --font-brand-general: var(--font-bodoni), 'Bodoni 72', Didot, 'Times New Roman', serif;
   /* Fixed dark scrim for photo captions, the camera viewport and glass controls over media: always dark, in every palette. */

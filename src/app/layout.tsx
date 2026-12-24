@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { Bodoni_Moda, Cinzel, Figtree, Fraunces, Jost, Marcellus } from 'next/font/google';
+import { Bodoni_Moda, Cinzel, Figtree, Fraunces, Marcellus } from 'next/font/google';
+import localFont from 'next/font/local';
 import { MotionProvider } from '@/components/motion/motion-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import './globals.css';
@@ -18,7 +19,34 @@ const wordmark = Cinzel({ subsets: ['latin'], weight: ['600', '700'], variable: 
  * General = Bodoni Moda, a sculptural high-contrast serif, used through `.face-general` (General has no theme of its own).
  * All brands, Home greetings and every other screen use Marcellus (`--font-display`).
  */
-const faceVesla = Jost({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-jost', display: 'swap', preload: false });
+// Jost is kept in the project: Google now serves it from an address Turbopack cannot read, which broke every page in `npm run dev`.
+// These are Google's own files (one variable font per file, so both weights read the same one).
+const faceVesla = localFont({
+  src: [
+    { path: './fonts/jost-latin.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/jost-latin.woff2', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-jost',
+  display: 'swap',
+  preload: false,
+});
+/** Accented letters and ₹ for Jost. Listed before it in globals.css; the range keeps it for those characters only. */
+const faceVeslaExt = localFont({
+  src: [
+    { path: './fonts/jost-latin-ext.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/jost-latin-ext.woff2', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-jost-ext',
+  display: 'swap',
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [
+    {
+      prop: 'unicode-range',
+      value: 'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF',
+    },
+  ],
+});
 const faceWonderwud = Fraunces({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-fraunces', display: 'swap', preload: false });
 const faceGeneral = Bodoni_Moda({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-bodoni', display: 'swap', preload: false });
 
@@ -64,7 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const publicCard = await isPublicCard();
   const nonce = (await headers()).get('x-nonce') ?? undefined; // set by the middleware's Content-Security-Policy
   return (
-    <html lang="en-IN" className={`${sans.variable} ${display.variable} ${wordmark.variable} ${faceVesla.variable} ${faceWonderwud.variable} ${faceGeneral.variable}`} suppressHydrationWarning>
+    <html lang="en-IN" className={`${sans.variable} ${display.variable} ${wordmark.variable} ${faceVesla.variable} ${faceVeslaExt.variable} ${faceWonderwud.variable} ${faceGeneral.variable}`} suppressHydrationWarning>
       <head>
         {publicCard ? null : <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />}
       </head>
