@@ -40,6 +40,9 @@ export type TriagedReturn = {
   firm: string;
 };
 
-export type Returns = { pending: PendingReturn[]; history: TriagedReturn[] };
+/** Approved and not collected yet (065), for information only. It carries no date on purpose: nobody is promised one. */
+export type IncomingReturn = { complaint_id: string; token_no: string; firm: string; item: string | null; driver_name: string | null; vehicle_no: string | null };
+
+export type Returns = { pending: PendingReturn[]; history: TriagedReturn[]; incoming: IncomingReturn[] };
 
 export const isOverdue = (dueAt: string | null, now: number) => dueAt !== null && new Date(dueAt).getTime() < now;

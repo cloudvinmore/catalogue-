@@ -4687,3 +4687,16 @@ create policy "product files: media delete" on storage.objects for delete to aut
     and (storage.foldername(name))[1] in ('videos', 'manuals', '3d')
   );
 -- <<< 064:access
+
+-- >>> 065:access
+-- The same doors as before (063, 050, 047, 046), said again. Nothing new is opened.
+revoke all on function app.resolve_complaint_alerts(uuid) from public, anon, authenticated;
+revoke all on function public.get_complaint_counts() from public, anon;
+grant execute on function public.get_complaint_counts() to authenticated;
+revoke all on function public.ops_list_tasks(text, uuid) from public, anon;
+grant execute on function public.ops_list_tasks(text, uuid) to authenticated;
+revoke all on function public.ops_my_assigned_pickups() from public, anon;
+grant execute on function public.ops_my_assigned_pickups() to authenticated;
+revoke all on function public.ops_list_returns(uuid) from public, anon;
+grant execute on function public.ops_list_returns(uuid) to authenticated;
+-- <<< 065:access

@@ -17,8 +17,11 @@ const INTERNAL_PILL = (
   </span>
 );
 
-/** A card the dealer never sees, and that says so. With a `summary` it folds on phones (the pill stays in its header). */
-export function InternalCard({ title, summary, children }: { title: string; summary?: React.ReactNode; children: React.ReactNode }) {
+/**
+ * A card the dealer never sees, and that says so. With a `summary` it folds on phones (the pill stays in its header). `pill={false}` for
+ * the accept step, which the dealer does see the result of.
+ */
+export function InternalCard({ title, summary, pill = true, children }: { title: string; summary?: React.ReactNode; pill?: boolean; children: React.ReactNode }) {
   if (summary) {
     return (
       <CollapsibleCard title={title} tag={INTERNAL_PILL} summary={summary}>
@@ -30,7 +33,7 @@ export function InternalCard({ title, summary, children }: { title: string; summ
     <section aria-label={title} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold tracking-[-0.02em]">{title}</h2>
-        {INTERNAL_PILL}
+        {pill ? INTERNAL_PILL : null}
       </div>
       {children}
     </section>

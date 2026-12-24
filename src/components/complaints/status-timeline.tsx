@@ -11,8 +11,7 @@ const WORD = { done: 'done', current: 'in progress', upcoming: 'not started', re
 /**
  * Where a complaint stands, in the same five stages for staff and dealers. One track runs behind the dots: a rail and a fill
  * that grows to the last reached stage (`initial={false}`: a page opened later shows it full, a live refresh animates it).
- * The current dot breathes. Below 420px only the current stage is named, under the track, with "Step 3 of 5"; from 420px
- * every label shows. All labels stay in the DOM for screen readers.
+ * The current dot breathes. Every stage is named at every width, a little smaller on a phone.
  */
 export function ProgressStepper({ status, decision }: { status: ComplaintStatus; decision: ComplaintDecision | null }) {
   const steps = progressSteps(status, decision);
@@ -21,8 +20,6 @@ export function ProgressStepper({ status, decision }: { status: ComplaintStatus;
   steps.forEach((s, i) => {
     if (s.state !== 'upcoming') reached = i;
   });
-  const here = Math.max(0, steps.findIndex((s) => s.state === 'current' || s.state === 'rejected'));
-  const focus = steps.some((s) => s.state === 'current' || s.state === 'rejected') ? here : n - 1;
   // Dots sit at the middle of n equal columns, so the track runs from the first dot to the last.
   const inset = `calc(100% / ${2 * n})`;
   return (
@@ -46,7 +43,7 @@ export function ProgressStepper({ status, decision }: { status: ComplaintStatus;
               >
                 {s.state === 'done' ? <Check className="size-3.5" /> : s.state === 'rejected' ? <X className="size-3.5" /> : i + 1}
               </span>
-              <span className={cn('sr-only max-w-full text-xs leading-tight text-balance min-[420px]:not-sr-only', s.state === 'current' ? 'font-bold text-ink' : s.state === 'rejected' ? 'font-bold text-danger' : s.state === 'upcoming' ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
+              <span className={cn('max-w-full px-0.5 text-[11px] leading-tight text-balance min-[420px]:text-xs', s.state === 'current' ? 'font-bold text-ink' : s.state === 'rejected' ? 'font-bold text-danger' : s.state === 'upcoming' ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
                 {s.label}
                 <span className="sr-only">, {WORD[s.state]}</span>
               </span>
@@ -54,10 +51,6 @@ export function ProgressStepper({ status, decision }: { status: ComplaintStatus;
           ))}
         </ol>
       </div>
-      <p aria-hidden className="mt-3 text-center text-sm min-[420px]:hidden">
-        <span className={cn('font-bold', steps[focus].state === 'rejected' ? 'text-danger' : 'text-ink')}>{steps[focus].label}</span>
-        <span className="text-muted">, step {focus + 1} of {n}</span>
-      </p>
     </section>
   );
 }

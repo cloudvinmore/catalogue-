@@ -7,5 +7,6 @@ import type { Returns } from '@/lib/ops/triage';
 export async function listReturns(complaintId?: string): Promise<Returns> {
   const { data, error } = await (await createClient()).rpc('ops_list_returns', { p_complaint: complaintId ?? null });
   if (error) throw new Error(`The returns could not be loaded: ${error.message}`);
-  return assertPriceFree(data as Returns, 'ops returns');
+  const r = data as Omit<Returns, 'incoming'> & Partial<Returns>;
+  return assertPriceFree({ ...r, incoming: r.incoming ?? [] }, 'ops returns');
 }

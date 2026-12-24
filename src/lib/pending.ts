@@ -91,7 +91,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     has('photos') ? logoCount(supabase).catch(() => 0) : 0,
     has('mine') ? supabase.from('product_update_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
   ]);
-  const cc = complaintRes ?? { to_inspect: 0, to_decide: 0, to_close: 0 };
+  const cc = complaintRes ?? { to_answer: 0 };
   // Only the keys this app still has (the function also returns numbers for modules retired in 028).
   const data = (base.data ?? {}) as Partial<PendingCounts> & { productsAwaitingApproval?: number; productUpdateRequests?: number; myDealerApprovals?: number };
   const counts: PendingCounts = {
@@ -106,7 +106,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     dealerSeats: dealers?.seats ?? 0,
     dealerStaff: dealers?.staff ?? 0,
     dealerLogos: logos,
-    complaints: has('complaints') ? cc.to_inspect + cc.to_decide : 0,
+    complaints: has('complaints') ? cc.to_answer : 0,
     productApprovals: has('approvals') ? (data.productsAwaitingApproval ?? 0) + (data.productUpdateRequests ?? 0) : 0,
     myChangesRequested: has('mine') ? (data.myChangesRequested ?? 0) : 0,
   };

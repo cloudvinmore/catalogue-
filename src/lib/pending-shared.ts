@@ -56,6 +56,10 @@ export const NO_PENDING: PendingCounts = {
   total: 0,
 };
 
+/** The parts the badge counts, and only those: its sentence then adds up to its number. `media` = photos and logos are this person's work. */
+export const countedSummary = (c: PendingCounts, media: boolean): string[] =>
+  pendingSummary({ ...c, productsNeedDetails: 0, teamStaffNeedPhoto: 0, waitingOnGraphics: 0, mySubmissions: 0, ...(media ? {} : { productsNeedMedia: 0, staffNeedPhoto: 0, dealerLogos: 0 }) });
+
 /** "2 products need photos", "1 staff ID photo request pending": only what is waiting, decisions first. */
 export function pendingSummary(c: PendingCounts): string[] {
   const parts: string[] = [];
@@ -65,7 +69,7 @@ export function pendingSummary(c: PendingCounts): string[] {
   if (c.productApprovals) parts.push(c.productApprovals === 1 ? '1 product to approve' : `${c.productApprovals} products to approve`);
   if (c.productsNeedPricing) parts.push(c.productsNeedPricing === 1 ? '1 product needs a price' : `${c.productsNeedPricing} products need a price`);
   if (c.staffToVerify) parts.push(c.staffToVerify === 1 ? '1 new staff member to approve' : `${c.staffToVerify} new staff to approve`);
-  if (c.complaints) parts.push(c.complaints === 1 ? '1 complaint to decide' : `${c.complaints} complaints to decide`);
+  if (c.complaints) parts.push(c.complaints === 1 ? '1 complaint to answer' : `${c.complaints} complaints to answer`);
   if (c.myChangesRequested) parts.push(c.myChangesRequested === 1 ? '1 product sent back to you' : `${c.myChangesRequested} products sent back to you`);
   if (c.staffNeedPhoto) parts.push(c.staffNeedPhoto === 1 ? '1 staff ID photo to add' : `${c.staffNeedPhoto} staff ID photos to add`);
   if (c.productsNeedMedia) parts.push(c.productsNeedMedia === 1 ? '1 product needs photos' : `${c.productsNeedMedia} products need photos`);

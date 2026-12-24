@@ -6,13 +6,13 @@ import Link from '@/components/app-link';
 import { ImageOff, TriangleAlert } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
+import { RelativeTime } from '@/components/relative-time';
 import { BrandBadge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { formatINR, marginIsNegative } from '@/lib/money';
 import { runSafeAction } from '@/lib/net-action';
 import type { ApprovalRow } from '@/lib/product-approvals';
-import { relativeTime } from '@/lib/relative-time';
 import { cn } from '@/lib/utils';
 import { ActionBar } from '../admin/products/action-bar';
 import { bulkApproveProducts, type BulkApproval } from '../admin/products/actions';
@@ -194,7 +194,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                     </p>
                   ) : null}
                   <p className="mt-1 text-xs break-words text-muted">
-                    {r.submitter} · {relativeTime(r.at)}
+                    {r.submitter} · <RelativeTime iso={r.at} />
                   </p>
                   {problems[r.key] ? (
                     <p role="alert" className="mt-1.5 text-[13px] break-words text-danger">

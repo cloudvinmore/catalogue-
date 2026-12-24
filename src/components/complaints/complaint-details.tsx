@@ -23,7 +23,7 @@ export function ComplaintDetails({
   description: string | null;
   voice: StoredFile | null;
   photos: StoredFile[];
-  /** Staff page: summary lines that stay visible while the card is folded on a phone. */
+  /** Staff page: the card can be folded, and shows these lines while it is. */
   summary?: React.ReactNode;
 }) {
   const body = (

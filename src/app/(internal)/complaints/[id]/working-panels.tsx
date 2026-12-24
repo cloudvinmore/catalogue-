@@ -81,7 +81,7 @@ export function AcknowledgeButton({ id }: { id: string }) {
             })
           }
         >
-          {pending ? 'Saving…' : 'I’m on it'}
+          {pending ? 'Saving…' : 'Accept complaint'}
         </Button>
       </div>
       <Err text={error} />

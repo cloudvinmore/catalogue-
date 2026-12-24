@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import { canAccess, isOpsStaff, ownDealersOnly, pendingTabs } from '@/lib/auth/permissions';
+import { canAccess, isGraphics, isOpsStaff, ownDealersOnly, pendingTabs } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { getComplaintCounts } from '@/lib/complaints/queue';
 import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
@@ -10,7 +10,7 @@ import { canOpen } from '@/lib/nav';
 import type { BellState, InboxAlert, InboxQueue } from '@/lib/notifications/shared';
 import { loadOpsWork } from '@/lib/ops/work';
 import { getPendingCounts, sharedNumber } from '@/lib/pending';
-import { pendingSummary } from '@/lib/pending-shared';
+import { countedSummary } from '@/lib/pending-shared';
 import { createClient } from '@/lib/supabase/server';
 import type { SessionProfile } from '@/lib/types';
 
@@ -63,17 +63,17 @@ export const staffQueues = cache(async (profile: SessionProfile): Promise<Queue[
 
   // What has its own row below. For an approver these are inside the Pending total as well.
   const inPendingComplaints = !!counts && dockHasPending && tabs.includes('complaints');
-  const complaintRows = !canAccess(profile, 'manage_customers') ? 0 : inPendingComplaints ? counts.complaints : complaints ? complaints.to_inspect + complaints.to_decide : 0;
+  const complaintRows = !canAccess(profile, 'manage_customers') ? 0 : inPendingComplaints ? counts.complaints : complaints ? complaints.to_answer : 0;
   const dealers = counts ? counts.dealerApprovals + counts.dealerStaff : 0;
 
   const queues: Queue[] = [];
   if (counts && !ownOnly) {
     const rest = { ...counts, dealerApprovals: 0, dealerStaff: 0, complaints: inPendingComplaints && complaintRows ? 0 : counts.complaints };
     const count = counts.total - dealers - (counts.complaints - rest.complaints);
-    if (count > 0) queues.push({ key: 'pending', label: 'Pending', detail: pendingSummary(rest).slice(0, 2).join(', '), href: '/pending', count, offDock: !dockHasPending });
+    if (count > 0) queues.push({ key: 'pending', label: 'Pending', detail: countedSummary(rest, isGraphics(profile)).join(', '), href: '/pending', count, offDock: !dockHasPending });
   }
   if (complaintRows) {
-    queues.push({ key: 'complaints', label: 'Complaints', detail: 'Waiting to be checked or approved', href: '/complaints', count: complaintRows, offDock: !inPendingComplaints });
+    queues.push({ key: 'complaints', label: 'Complaints', detail: inPendingComplaints ? 'Waiting for your answer' : 'Waiting for you to check', href: inPendingComplaints ? '/pending?tab=complaints' : '/complaints', count: complaintRows, offDock: !inPendingComplaints });
   }
   if (dealers) {
     queues.push({ key: 'dealers', label: 'Dealer approvals', detail: ownOnly ? 'Awaiting your approval' : 'Awaiting approval', href: '/pending?tab=dealers', count: dealers, offDock: !dockHasPending });
@@ -124,10 +124,21 @@ export async function dealerBellCount(profileId: string): Promise<BellState> {
 
 const TIME = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
+type AlertRow = { id: string; title: string; body: string; href: string; created_at: string; read_at: string | null };
+
+/** The last 30 alerts whose work is not finished (065). Before 065 the column is missing, and the list is what it always was. */
+async function alertRows(profileId: string) {
+  const supabase = await createClient();
+  const list = () => supabase.from('user_notifications').select('id, title, body, href, created_at, read_at').eq('profile_id', profileId);
+  const current = await list().is('resolved_at', null).order('created_at', { ascending: false }).limit(30);
+  if (current.error?.code !== '42703' && current.error?.code !== 'PGRST204') return current;
+  return list().order('created_at', { ascending: false }).limit(30);
+}
+
 /** The last 30 alerts and the number still unread. `profile` is given for staff, whose links are checked against their switches. */
 export async function recentAlerts(profileId: string, profile: SessionProfile | null): Promise<{ alerts: InboxAlert[]; unread: number } | null> {
   const [{ data, error }, unread] = await Promise.all([
-    (await createClient()).from('user_notifications').select('id, title, body, href, created_at, read_at').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(30),
+    alertRows(profileId),
     unreadAlerts(profileId),
   ]);
   if (error) {
@@ -137,7 +148,7 @@ export async function recentAlerts(profileId: string, profile: SessionProfile | 
   const today = istDay();
   // The same words about the same thing are one row, the newest.
   const seen = new Set<string>();
-  const rows = ((data ?? []) as { id: string; title: string; body: string; href: string; created_at: string; read_at: string | null }[]).filter((r) => {
+  const rows = ((data ?? []) as AlertRow[]).filter((r) => {
     const key = JSON.stringify([r.title, r.body, r.href]);
     return !seen.has(key) && !!seen.add(key);
   });

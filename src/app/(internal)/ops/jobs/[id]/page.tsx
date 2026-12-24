@@ -1,20 +1,20 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { MapPin, Phone, QrCode } from 'lucide-react';
-import Link from '@/components/app-link';
+import { MapPin, Phone } from 'lucide-react';
 import { VoucherButton } from '@/components/complaints/voucher-button';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
 import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, PRIORITY_LABEL, telHref } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, PRIORITY_LABEL, RECOMMENDATION_LABEL, telHref } from '@/lib/complaints/shared';
+import { mapsHref } from '@/lib/ops/maps';
 import { nowWithTeams } from '@/lib/ops/now-with';
 import { officePhone } from '@/lib/ops/office-phone';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
 import { CreditNoteForm } from './credit-form';
-import { AssignForm, CompleteForm } from './task-panels';
+import { JobForms } from './task-panels';
 import { TicketNo } from '@/components/complaints/ticket-no';
 
 export const metadata: Metadata = { title: 'Task' };
@@ -42,16 +42,21 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const terms = decisionTerms(t.service_mode, t.charge_mode);
   const place = [t.address, t.city].filter(Boolean).join(', ');
   const dispatches = t.duty === 'ops_dispatch';
-  const mapHref = dispatches && t.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([t.firm, place].join(', '))}` : null;
+  // Dispatch and Service are the two who go there.
+  const goes = dispatches || t.duty === 'ops_service';
+  const mapHref = goes ? mapsHref(t.firm, t.address, t.city) : null;
+  const accounts = t.kind === 'ACCOUNTS';
   // Dispatch may need the Service person on a repair or a spare part (063). No number published: the office.
   const service = dispatches && open ? (t.service_contacts ?? null) : null;
-  const office = service && !service.length ? await officePhone(profile.id) : null;
+  // Accounts ask whoever approved it: their number when it is on their own ID card (065), else the office.
+  const office = (service && !service.length) || (accounts && open && !t.approver_phone) ? await officePhone(profile.id) : null;
   // What else is still being worked on, for the accounts question "does this close the complaint?" (063)
   const stillOpen = t.open_with ? [...new Set(t.open_with.filter((w) => w.kind !== 'ACCOUNTS').map((w) => dutyName(w.duty)))].join(' and ') : null;
 
   const facts: [string, string | null][] = [
     ['Product', t.item ?? 'No product chosen'],
     ['Decision', t.decision ? [DECISION_LABEL[t.decision], terms].filter(Boolean).join(', ') : null],
+    ['The check recommended', t.recommendation ? RECOMMENDATION_LABEL[t.recommendation] : null],
     ['Priority', t.priority === 'HIGH' ? PRIORITY_LABEL.HIGH : null],
     ['Complaint registered', t.registered_at ? complaintStamp(t.registered_at) : null],
     ['Approved by', t.approved_by_name ? [t.approved_by_name, t.decided_at ? complaintStamp(t.decided_at) : null].filter(Boolean).join(', ') : null],
@@ -60,9 +65,9 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
     ['Vehicle number', assigns ? null : t.vehicle_no],
     // (054) Accounts sees that the return reached the warehouse, and afterwards the number it recorded
     ['Received at warehouse', t.received_at ? complaintStamp(t.received_at) : null],
-    ['Credit note no.', t.kind === 'ACCOUNTS' ? (t.credit_note_ref ?? null) : null],
+    ['Credit note no.', accounts ? (t.credit_note_ref ?? null) : null],
   ];
-  const creditDone = t.kind === 'ACCOUNTS' && t.status === 'DONE';
+  const creditDone = accounts && t.status === 'DONE';
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 lg:pb-10">
@@ -81,10 +86,14 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
             <>
               Now with: <span className="font-semibold text-ink">{now.text}</span>.{' '}
             </>
-          ) : (
+          ) : dispatches ? (
             'The repair is handled by Service. '
-          )}
-          {!now || now.duties.includes('ops_service') ? 'Arrange a vehicle only if Service asks for one.' : 'There is no vehicle to plan.'}
+          ) : null}
+          {!dispatches
+            ? 'For your information. After pickup, Receiving checks the item in, then you confirm it.'
+            : !now || now.duties.includes('ops_service')
+              ? 'Arrange a vehicle only if Service asks for one.'
+              : 'There is no vehicle to plan.'}
         </p>
       ) : null}
       {!open ? (
@@ -107,7 +116,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
           {t.firm}
         </h2>
         {place ? <p className="mt-1 text-sm break-words text-ink-2">{place}</p> : null}
-        {dispatches && !t.address ? <p className="mt-1 text-sm text-gold-ink">No address on file. Call the dealer for directions.</p> : null}
+        {goes && !t.address ? <p className="mt-1 text-sm text-gold-ink">No address on file. Call the dealer for directions.</p> : null}
         {t.contact_name ? (
           <p className="mt-2 text-sm text-ink-2">
             Dealer contact: <span className="font-medium text-ink">{t.contact_name}</span>
@@ -151,17 +160,22 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
         ) : null}
       </section>
 
-      {service && (service.length || office) ? (
-        <section aria-labelledby="task-service" className={card}>
-          <h2 id="task-service" className="text-lg font-semibold">
-            Service
+      {service?.length || (accounts && open && t.approver_phone) || office ? (
+        <section aria-labelledby="task-ask" className={card}>
+          <h2 id="task-ask" className="text-lg font-semibold">
+            {accounts ? 'Questions about the amount' : 'Service'}
           </h2>
           <div className="mt-3 flex flex-wrap gap-2">
-            {service.map((s) => (
+            {service?.map((s) => (
               <a key={s.phone} href={telHref(s.phone)} className={buttonVariants({ variant: 'outline' })}>
                 <Phone aria-hidden /> Call {s.name}
               </a>
             ))}
+            {accounts && t.approver_phone ? (
+              <a href={telHref(t.approver_phone)} className={buttonVariants({ variant: 'outline' })}>
+                <Phone aria-hidden /> Call {t.approved_by_name ?? 'the approver'}
+              </a>
+            ) : null}
             {office ? (
               <a href={telHref(office)} className={buttonVariants({ variant: 'outline' })}>
                 <Phone aria-hidden /> Call the office
@@ -171,21 +185,15 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
         </section>
       ) : null}
 
-      {assigns ? <AssignForm complaintId={t.complaint_id} drivers={drivers} driverName={t.driver_name} vehicleNo={t.vehicle_no} /> : null}
-
-      {owns && t.kind === 'PICKUP' ? (
-        <div className={`${card} flex flex-col gap-3`}>
-          <p className="text-sm text-ink-2">Completes automatically when the pickup QR is scanned.</p>
-          <div>
-            <Link href="/pickup?scan=1" className={buttonVariants({ size: 'lg' })}>
-              <QrCode aria-hidden /> Scan pickup QR
-            </Link>
-          </div>
-        </div>
-      ) : owns && t.kind === 'ACCOUNTS' ? (
+      {owns && accounts ? (
         <CreditNoteForm complaintId={t.complaint_id} stillOpen={stillOpen} />
       ) : owns ? (
-        <CompleteForm id={t.id} />
+        <JobForms
+          id={t.id}
+          complaintId={t.complaint_id}
+          assign={assigns ? { drivers, driverName: t.driver_name, vehicleNo: t.vehicle_no } : null}
+          finish={t.kind === 'PICKUP' ? 'scan' : 'mark'}
+        />
       ) : null}
 
       {voucher ? <VoucherButton complaintId={t.complaint_id} tokenNo={t.token_no} /> : null}

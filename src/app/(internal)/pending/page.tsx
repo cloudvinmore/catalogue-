@@ -2,15 +2,15 @@ import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { CheckCheck, Clock3, IdCard, ImagePlus, IndianRupee, ListChecks, MessageSquareWarning, PackageCheck, Plus, Send, Store, UserCheck, type LucideIcon } from 'lucide-react';
+import { Boxes, Camera, CheckCheck, Clock3, IdCard, ImagePlus, IndianRupee, ListChecks, MessageSquareWarning, Package, PackageCheck, Plus, Send, Store, UserCheck, type LucideIcon } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
-import { queueTickets } from '@/lib/complaints/internal';
+import { complaintTodo, queueTickets } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
 import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
 import { dealerRequests, ownPendingDealers } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
 import { CountPills } from '@/components/list-tools';
-import { countNeeds } from '@/lib/missing-needs';
+import { countNeeds, type Need } from '@/lib/missing-needs';
 import { PageBackLink } from '@/components/page-back-link';
 import { SettingsRow } from '@/components/ui/settings-list';
 import { buttonVariants } from '@/components/ui/button';
@@ -52,16 +52,17 @@ const TAB: Record<PendingTab, Meta> = {
   mine: { label: 'Sent for approval', note: 'What you sent, and where it stands', group: 'follow', icon: Send, count: (c) => c.mySubmissions },
   waiting: { label: 'With the photo team', note: 'Photos you are waiting for', group: 'follow', icon: Clock3, count: (c) => c.waitingOnGraphics },
   'staff-photo': { label: 'Staff photos needed', note: 'People without a photo on their ID card', group: 'tidy', icon: IdCard, count: (c) => c.staffNeedPhoto },
-  photos: { label: 'Dealer logos', note: 'Dealers without a logo', group: 'tidy', icon: ImagePlus, count: (c) => c.productsNeedMedia + c.dealerLogos },
+  photos: { label: 'Product photos and dealer logos', note: 'New products without a photo, and dealers without a logo', group: 'tidy', icon: ImagePlus, count: (c) => c.productsNeedMedia + c.dealerLogos },
   details: { label: 'Products to complete', note: 'Live products missing a photo, minimum order or packing', group: 'tidy', icon: ListChecks, count: (c) => c.productsNeedDetails },
 };
+const NEED_ICON: Record<Need['key'], React.ReactNode> = { photo: <Camera />, moq: <Boxes />, packing: <Package />, availability: <ListChecks /> };
 const ORDER = Object.keys(TAB) as PendingTab[];
 const GROUP_TITLE: Record<Group, string> = { decide: 'Needs your decision', follow: 'Waiting for others', tidy: 'Catalogue tidy-up' };
 
 /** Logos and new products share a list; its name follows what is in it. */
-const labelOf = (t: PendingTab, c: PendingCounts) => (t === 'photos' && c.productsNeedMedia ? (c.dealerLogos ? 'Product photos and dealer logos' : 'Product photos') : TAB[t].label);
+const labelOf = (t: PendingTab, c: PendingCounts) => (t !== 'photos' || !c.productsNeedMedia === !c.dealerLogos ? TAB[t].label : c.dealerLogos ? 'Dealer logos' : 'Product photos');
 /** Never claims products are waiting when only logos are. */
-const noteOf = (t: PendingTab, c: PendingCounts) => (t === 'photos' && c.productsNeedMedia ? (c.dealerLogos ? 'New products without a photo, and dealers without a logo' : 'New products without a photo') : TAB[t].note);
+const noteOf = (t: PendingTab, c: PendingCounts) => (t !== 'photos' || !c.productsNeedMedia === !c.dealerLogos ? TAB[t].note : c.dealerLogos ? 'Dealers without a logo' : 'New products without a photo');
 
 /**
  * Everything waiting for this person. The first screen lists the queues in two groups, so a dealer waiting for an answer is never
@@ -129,13 +130,11 @@ function Overview({ tabs, counts, graphics, needs }: { tabs: PendingTab[]; count
   return (
       <div className="grid items-start gap-6 md:grid-cols-2">
         {groups.map(({ g, items }) => {
-          const total = items.reduce((n, t) => n + TAB[t].count(counts), 0);
           const red = g === 'decide' || (g === 'tidy' && graphics);
           return (
             <section key={g} aria-labelledby={`pending-${g}`} className="flex min-w-0 flex-col gap-2.5">
               <h2 id={`pending-${g}`} className="flex items-baseline justify-between gap-3 px-1 text-lg font-semibold text-ink">
                 {title(g)}
-                {total ? null : <span className="text-sm font-normal text-muted">Nothing waiting</span>}
               </h2>
               <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-contact">
                 {items.map((t) => {
@@ -144,7 +143,7 @@ function Overview({ tabs, counts, graphics, needs }: { tabs: PendingTab[]; count
                   const split = t === 'details' ? needs.filter((x) => x.count) : [];
                   if (split.length) {
                     return split.map((x) => (
-                      <SettingsRow key={x.key} href={`/pending?tab=details&need=${x.key}`} icon={<Icon />} label={x.label} value={x.note} badge={<span className="text-[15px] font-medium text-ink-2 tabular-nums">{x.count}</span>} className="min-h-16" />
+                      <SettingsRow key={x.key} href={`/pending?tab=details&need=${x.key}`} icon={NEED_ICON[x.key]} label={x.label} value={x.note} badge={<span className="text-[15px] font-medium text-ink-2 tabular-nums">{x.count}</span>} className="min-h-16" />
                     ));
                   }
                   return (
@@ -154,7 +153,7 @@ function Overview({ tabs, counts, graphics, needs }: { tabs: PendingTab[]; count
                       icon={<Icon />}
                       label={labelOf(t, counts)}
                       value={noteOf(t, counts)}
-                      badge={n ? red && !(graphics && t === 'details') ? <CountBadge n={n} /> : <span className="text-[15px] font-medium text-ink-2 tabular-nums">{n}</span> : undefined}
+                      badge={n ? red && !(graphics && t === 'details') ? <CountBadge n={n} /> : <span className="text-[15px] font-medium text-ink-2 tabular-nums">{n}</span> : <span className="shrink-0 text-sm text-muted">None waiting</span>}
                       className="min-h-16"
                     />
                   );
@@ -191,7 +190,7 @@ async function Queue({ tab, profile, need }: { tab: PendingTab; profile: Session
   if (tab === 'photos') {
     const [{ products, urls }, firms] = await Promise.all([productList(awaitsPhotos), listDealerBranding()]);
     const logos = await withLogoUrls((firms ?? []).filter(needsLogo));
-    if (!products.length && !logos.length) return <Done title="Every dealer has a logo" />;
+    if (!products.length && !logos.length) return <Done title="No photo or logo is missing" />;
     return (
       <div className="flex flex-col gap-5">
         {logos.length ? (
@@ -236,8 +235,8 @@ async function Queue({ tab, profile, need }: { tab: PendingTab; profile: Session
     // Without this a failed read would say there is no complaint.
     if (!rows) throw new Error('The complaints could not be loaded.');
     // Only what waits for this person: a decision, or a new ticket that is theirs or nobody's. The rest is on /complaints.
-    const yours = rows.filter((r) => r.status === 'INSPECTED' || ((r.status === 'REGISTERED' || r.status === 'AWAITING_INSPECTION') && (r.mine || r.unassigned)));
-    const tickets = await queueTickets(yours, profile.full_name);
+    const approver = canApproveDealers(profile);
+    const tickets = await queueTickets(rows.filter((r) => complaintTodo(r, approver)), profile.full_name, approver);
     return (
       <div className="flex flex-col gap-4">
         <ComplaintList tickets={tickets} emptyTitle="No complaint needs your answer" emptyText="Tickets other people are working on are under Complaints." />

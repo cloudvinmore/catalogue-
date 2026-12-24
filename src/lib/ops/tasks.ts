@@ -1,6 +1,6 @@
 import 'server-only';
 import type { OpsDuty } from '@/lib/auth/permissions';
-import type { ChargeMode, ComplaintDecision, ComplaintStatus, Priority, ServiceMode } from '@/lib/complaints/shared';
+import type { ChargeMode, ComplaintDecision, ComplaintStatus, Priority, Recommendation, ServiceMode } from '@/lib/complaints/shared';
 import { orderDriverOptions } from '@/lib/ops/driver-order';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
@@ -45,6 +45,9 @@ export type OpsTask = {
   open_with?: { duty: OpsDuty; kind: string }[] | null;
   /** Dispatch only: Service people who publish a phone number on their own ID card. */
   service_contacts?: { name: string; phone: string }[] | null;
+  /** Accounts only (065): what the check recommended, and the approver's number when they publish it on their own ID card. */
+  recommendation?: Recommendation | null;
+  approver_phone?: string | null;
 };
 
 /** Open tasks of the duties this person holds, high priority first. Row visibility is decided in Postgres. */

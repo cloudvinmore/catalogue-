@@ -53,7 +53,7 @@ function ClosedRow({ ticket: t }: { ticket: ComplaintTicket }) {
 }
 
 function StaffCard({ ticket: t, contact }: { ticket: ComplaintTicket; contact: NonNullable<ComplaintTicket['contact']> }) {
-  const toInspect = t.status === 'REGISTERED' || t.status === 'AWAITING_INSPECTION';
+  const action = t.todo === 'decide' ? 'Decide' : t.todo === 'check' ? 'Check' : 'Open';
   return (
     <div className="flex flex-col rounded-card border border-line bg-surface shadow-contact">
       <Link href={t.href} className="press flex flex-col gap-3 rounded-card p-4 pb-3">
@@ -68,8 +68,8 @@ function StaffCard({ ticket: t, contact }: { ticket: ComplaintTicket; contact: N
         ) : null}
         <div className="flex gap-2">
           <ContactButtons contact={contact} tokenNo={t.tokenNo} />
-          <Link href={t.href} aria-label={`${toInspect ? 'Check' : 'Open'} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants({ variant: toInspect ? 'default' : 'outline' }), 'min-w-0 flex-1 px-2')}>
-            {toInspect ? 'Check' : 'Open'}
+          <Link href={t.href} aria-label={`${action} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants({ variant: t.todo ? 'default' : 'outline' }), 'min-w-0 flex-1 px-2')}>
+            {action}
           </Link>
         </div>
       </div>

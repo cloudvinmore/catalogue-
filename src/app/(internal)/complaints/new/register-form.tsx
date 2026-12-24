@@ -134,7 +134,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <section className={card}>
-        <Field label="Dealer">
+        <Field label="Dealer" hint="Who the complaint is from.">
           <Select value={orgId} onChange={(e) => setOrgId(e.target.value)} disabled={pending} name="dealer" required>
             <option value="">Select a dealer</option>
             {firms.map((f) => (
@@ -199,7 +199,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
                 <span className="truncate">Use “{typed}” as typed</span>
               </Button>
             ) : null}
-            <p className="text-xs text-muted">Can’t find it? Type its name.</p>
+            <p className="text-xs text-muted">If it is not listed, type the full name and choose it as typed.</p>
           </div>
         )}
       </section>
@@ -208,14 +208,17 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
         <h2 id="reg-issue" className={heading}>
           The issue
         </h2>
-        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="reg-issue" aria-invalid={issueError ? true : undefined} aria-describedby={issueError || issueOk ? 'reg-issue-check' : undefined} onBlur={() => setLeft(true)} name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
+        <p id="reg-issue-hint" className="-mt-1 text-[13px] text-muted">
+          Write it, or record a voice note. Say what is wrong, where, and how many pieces.
+        </p>
+        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="reg-issue" aria-invalid={issueError ? true : undefined} aria-describedby={issueError || issueOk ? 'reg-issue-hint reg-issue-check' : 'reg-issue-hint'} placeholder="For example: the left armrest is cracked on 2 chairs." onBlur={() => setLeft(true)} name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
         <VoiceRecorder value={voice} onChange={setVoice} disabled={pending} />
         <FieldCheck id="reg-issue-check" error={issueError} ok={issueOk} />
       </section>
 
       <section aria-labelledby="reg-photos" className={card}>
         <h2 id="reg-photos" className={heading}>
-          Photos
+          Photos <span className="text-sm font-normal tracking-normal text-muted">Optional</span>
         </h2>
         <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} onBusyChange={setCompressing} />
       </section>
@@ -235,11 +238,12 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
           ) : null
         }
       >
-        <Button type="submit" size="lg" disabled={pending || compressing} className="flex-1">
+        <Button type="submit" size="lg" disabled={pending || compressing} className="max-sm:w-full">
           {pending || compressing ? <Loader2 className="animate-spin" aria-hidden /> : null}
           {compressing ? 'Preparing photos…' : pending ? 'Registering…' : 'Register complaint'}
         </Button>
-        <Link href="/complaints" className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
+        {/* On a phone the button takes the whole bar; the way back is the link above the title. */}
+        <Link href="/complaints" className={buttonVariants({ variant: 'ghost', size: 'lg', className: 'max-sm:hidden' })}>
           Cancel
         </Link>
       </TaskBar>

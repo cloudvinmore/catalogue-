@@ -16,7 +16,7 @@ import { istDay, istDayStart } from '@/lib/ist-date';
 import { queuesFor, type Queue } from '@/lib/ops/queues';
 import { taskTitle } from '@/lib/ops/task-text';
 import { listDoneOpsTasks, listOpsTasks, type OpsTask } from '@/lib/ops/tasks';
-import { BUCKET_LABEL, type PendingReturn, type TriagedReturn } from '@/lib/ops/triage';
+import { BUCKET_LABEL, type IncomingReturn, type PendingReturn, type TriagedReturn } from '@/lib/ops/triage';
 import { loadOpsWork, toCheckIn, toConfirm, type OpsWork } from '@/lib/ops/work';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +36,7 @@ const waiting = (iso: string, now: number) => {
 };
 const named = (firm: string, item: string | null) => [firm, item ?? 'no product chosen'].join(', ');
 
-type Row = { key: string; href: string; title: string; who?: string; meta: React.ReactNode; flags?: React.ReactNode; at: string | null };
+type Row = { key: string; /** Without one the row only informs. */ href?: string; title: string; who?: string; /** Town and the reported problem. */ about?: string; meta: React.ReactNode; flags?: React.ReactNode; at: string | null };
 type Section = { title: string; note?: string; rows: Row[] };
 
 /** The dealer and the product lead, because the heading above already says what is to be done. `action` where a list mixes two. */
@@ -46,10 +46,12 @@ function taskRow(t: OpsTask, now: number, opts: { action?: boolean; who?: string
     href: `/ops/jobs/${t.id}`,
     title: named(t.firm, t.item),
     who: opts.who ?? (opts.action ? taskTitle(t.kind, t.duty) : undefined),
+    about: [t.city?.trim(), t.description?.trim().split('\n')[0]].filter(Boolean).join(': '),
     meta: (
       <>
         <TicketNo no={t.token_no} />, {waiting(t.created_at, now).toLowerCase()}
         {t.kind === 'PICKUP' && !t.vehicle_no ? ', no vehicle yet' : ''}
+        {t.duty === 'ops_dispatch' && t.driver_name ? `, driver ${t.driver_name}` : ''}
         {t.duty === 'ops_dispatch' && t.vehicle_no ? `, vehicle ${t.vehicle_no}` : ''}
       </>
     ),
@@ -90,6 +92,22 @@ function pendingRow(r: PendingReturn, now: number): Row {
   };
 }
 
+/** Approved, not collected yet: what to expect, never when. */
+function incomingRow(r: IncomingReturn): Row {
+  return {
+    key: r.complaint_id,
+    title: named(r.firm, r.item),
+    meta: (
+      <>
+        <TicketNo no={r.token_no} />
+        {r.driver_name ? `, driver ${r.driver_name}` : ', no driver yet'}
+        {r.vehicle_no ? `, vehicle ${r.vehicle_no}` : ''}
+      </>
+    ),
+    at: null,
+  };
+}
+
 function historyRow(r: TriagedReturn): Row {
   return {
     key: r.complaint_id,
@@ -116,14 +134,15 @@ async function openSections(duty: OpsDuty, work: OpsWork, now: number): Promise<
       return [
         { title: 'To check in', rows: w.returns.map((r) => pendingRow(r, now)) },
         { title: 'With the warehouse manager', note: 'Checked in. Nothing more for you to do.', rows: work.returns.filter((r) => !toCheckIn(r)).map((r) => pendingRow(r, now)) },
+        { title: 'To be collected', note: 'Approved returns, not picked up yet.', rows: work.incoming.map(incomingRow) },
       ];
     case 'ops_warehouse': {
-      const onTheWay = (await listOpsTasks('ops_warehouse')).filter((t) => t.kind === 'COORDINATE' && t.complaint_status === 'APPROVED');
+      const toCollect = (await listOpsTasks('ops_warehouse')).filter((t) => t.kind === 'COORDINATE' && t.complaint_status === 'APPROVED');
       return [
         { title: 'To confirm', rows: w.returns.filter((r) => r.recommended_bucket).map((r) => pendingRow(r, now)) },
         { title: 'Late, not checked in yet', rows: w.returns.filter(toCheckIn).map((r) => pendingRow(r, now)) },
         { title: 'With Receiving', note: 'Picked up. Receiving checks these in first.', rows: work.returns.filter((r) => !toConfirm(r, now)).map((r) => pendingRow(r, now)) },
-        { title: 'On their way', note: 'Approved returns, not picked up yet.', rows: onTheWay.map((t) => taskRow(t, now)) },
+        { title: 'To be collected', note: 'Approved returns, not picked up yet.', rows: toCollect.map((t) => taskRow(t, now)) },
       ];
     }
     case 'ops_dispatch':
@@ -244,19 +263,29 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
               {s.note ? <p className="text-sm text-muted">{s.note}</p> : null}
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-contact">
-              {s.rows.map((r) => (
-                <li key={r.key}>
-                  <Link href={r.href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2 sm:px-5">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-medium break-words text-ink">{r.title}</span>
-                      {r.who ? <span className="block text-sm break-words text-ink-2">{r.who}</span> : null}
-                      <span className="block text-[13px] break-words text-muted tabular-nums">{r.meta}</span>
-                      {r.flags}
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-                  </Link>
-                </li>
-              ))}
+              {s.rows.map((r) => {
+                const body = (
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-medium break-words text-ink">{r.title}</span>
+                    {r.who ? <span className="block text-sm break-words text-ink-2">{r.who}</span> : null}
+                    {r.about ? <span className="line-clamp-1 text-sm break-words text-ink-2">{r.about}</span> : null}
+                    <span className="block text-[13px] break-words text-muted tabular-nums">{r.meta}</span>
+                    {r.flags}
+                  </span>
+                );
+                return (
+                  <li key={r.key}>
+                    {r.href ? (
+                      <Link href={r.href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2 sm:px-5">
+                        {body}
+                        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+                      </Link>
+                    ) : (
+                      <div className="flex min-h-16 items-center px-4 py-3 sm:px-5">{body}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))

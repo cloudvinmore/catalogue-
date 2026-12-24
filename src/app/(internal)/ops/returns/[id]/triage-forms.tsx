@@ -5,15 +5,16 @@ import { useState, useTransition } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, Textarea } from '@/components/ui/form';
+import { TaskBar } from '@/components/ui/task-bar';
 import { BUCKET_LABEL, TRIAGE_BUCKETS, type TriageBucket } from '@/lib/ops/triage';
 import { confirmTriage, recommendTriage } from '../../actions';
 import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
  * Receiving recommends one of the four buckets; the warehouse manager confirms one, the recommended one already picked.
- * Same form for both: only the wording and the action differ.
+ * Same form for both: only the wording and the action differ. `bar`: it is the only form on the page, so its button is the page's bar.
  */
-export function TriageForm({ complaintId, mode, initial, initialNote }: { complaintId: string; mode: 'recommend' | 'confirm'; initial: TriageBucket | null; initialNote: string | null }) {
+export function TriageForm({ complaintId, mode, initial, initialNote, bar }: { bar: boolean; complaintId: string; mode: 'recommend' | 'confirm'; initial: TriageBucket | null; initialNote: string | null }) {
   const router = useRouter();
   const [bucket, setBucket] = useState<TriageBucket | null>(initial);
   const [note, setNote] = useState(initialNote ?? '');
@@ -44,6 +45,19 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
     });
   }
 
+  const status = error ? (
+    <p role="alert" className="text-danger">
+      {error}
+    </p>
+  ) : saved && !pending ? (
+    <p className="text-muted">Saved.</p>
+  ) : null;
+  const button = (
+    <Button type="submit" size="lg" disabled={pending} className={bar ? 'max-sm:flex-1' : undefined}>
+      {pending ? 'Saving…' : confirm ? 'Confirm' : 'Send to warehouse manager'}
+    </Button>
+  );
+
   return (
     <form onSubmit={submit} noValidate aria-labelledby={`triage-${mode}`} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div>
@@ -72,19 +86,18 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
       <Field label="Note (optional)" hint={confirm ? 'Why, if you changed the recommendation.' : 'Condition of the item, missing parts.'}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} disabled={pending} name={`note-${mode}`} className="rounded-field py-3" />
       </Field>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={pending}>
-          {pending ? 'Saving…' : confirm ? 'Confirm' : 'Send to warehouse manager'}
-        </Button>
-        <p role="status" className="text-sm text-muted">
-          {saved && !pending ? 'Saved.' : ''}
-        </p>
-      </div>
+      {bar ? (
+        <TaskBar width="max-w-2xl" status={status}>
+          {button}
+        </TaskBar>
+      ) : (
+        <div className="flex flex-col items-start gap-3">
+          <div aria-live="polite" className="text-sm empty:hidden">
+            {status}
+          </div>
+          {button}
+        </div>
+      )}
       {confirm ? (
         <ConfirmDialog open={asking} onClose={() => setAsking(false)} onConfirm={save} title="Confirm this outcome?" confirmLabel="Confirm">
           <p className="font-semibold text-ink">{bucket ? BUCKET_LABEL[bucket].label : ''}</p>

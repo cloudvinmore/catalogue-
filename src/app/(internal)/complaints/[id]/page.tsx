@@ -36,7 +36,9 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
   const toClose = approver && c.closable;
   const file = (path: string | null): StoredFile | null => (path && c.urls[path] ? { path, url: c.urls[path] } : null);
   const files = (paths: string[]) => paths.map(file).filter((f): f is StoredFile => f !== null);
-  const now = nowWith({ status: c.status, inspectorName: c.inspection?.inspector_name, tasks: c.tasks });
+  // Before a check it is the firm's salesperson's move, or a manager's when the firm has none.
+  const holder = toInspect ? (queue?.[0]?.mine ? 'you' : queue?.[0]?.unassigned ? 'a manager' : null) : null;
+  const now = holder ?? nowWith({ status: c.status, inspectorName: c.inspection?.inspector_name, tasks: c.tasks });
   const waiting = openOwnerTasks(c.tasks);
   const showWaiting = approver && !c.closable && c.status !== 'CLOSED' && c.status !== 'REJECTED' && c.status !== 'INSPECTED' && !toInspect;
   const handover = c.tasks.some((t) => (t.kind === 'PICKUP' || t.kind === 'REPLACEMENT_DELIVERY' || t.kind === 'SPARE_DELIVERY') && t.status !== 'CANCELLED');
@@ -128,7 +130,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
       />
 
       {toInspect ? (
-        <InternalCard title="Check the product">
+        <InternalCard title="Check the product" pill={c.status !== 'REGISTERED'}>
           <AssessmentPanel id={c.id} status={c.status as 'REGISTERED' | 'AWAITING_INSPECTION'} defaultOpen={assess === '1'} />
         </InternalCard>
       ) : c.inspection ? (

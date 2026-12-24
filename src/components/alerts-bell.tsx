@@ -126,7 +126,7 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
           {today.length ? <AlertList title="Today" alerts={today} onRead={read} /> : null}
           {earlier.length ? <AlertList title="Earlier" alerts={earlier} onRead={read} /> : null}
 
-          {inbox && !inbox.alerts.length ? (
+          {inbox && !inbox.alerts.length && !inbox.queues.length ? (
             <EmptyState compact icon={<Bell />} title="No notifications yet">
               New alerts will show here.
             </EmptyState>

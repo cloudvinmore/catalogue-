@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
+import { TaskBar } from '@/components/ui/task-bar';
 import { creditNoteRefProblem } from '@/lib/ops/credit-note';
 import { recordCreditNote } from '../../actions';
 import { OFFLINE_ERROR } from '@/lib/net-action';
@@ -40,21 +41,25 @@ export function CreditNoteForm({ complaintId, stillOpen }: { complaintId: string
         <h2 id="credit-note" className="text-lg font-semibold">
           Credit note
         </h2>
-        <p className="mt-1 text-sm text-pretty text-muted">Ask your manager for the amount. It is not shown here.</p>
+        <p className="mt-1 text-sm text-pretty text-muted">Ask the person who approved it for the amount. It is not shown here.</p>
       </div>
       <Field label="Credit note number" hint="For example CN/2026-27/0142. The number only, no amount. The dealer sees it on their complaint.">
         <Input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} name="credit-note-ref" disabled={pending} />
       </Field>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-      <div>
-        <Button type="submit" size="lg" disabled={pending}>
+      <TaskBar
+        width="max-w-2xl"
+        status={
+          error ? (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          ) : null
+        }
+      >
+        <Button type="submit" size="lg" disabled={pending} className="max-sm:flex-1">
           {pending ? 'Saving…' : 'Record credit note'}
         </Button>
-      </div>
+      </TaskBar>
       <ConfirmDialog open={asking} onClose={() => setAsking(false)} onConfirm={save} title="Record this credit note?" confirmLabel="Record credit note">
         <p>
           <span className="font-semibold break-all text-ink" translate="no">{ref.trim()}</span>

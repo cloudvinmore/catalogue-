@@ -78,9 +78,16 @@ async function openTasksOf(ids: string[]): Promise<Map<string, TaskLine[]>> {
   return out;
 }
 
-/** Staff list cards from queue rows: the words and marks come with the row, plus one product photo. */
-export async function queueTickets(rows: QueueRow[], staffName: string): Promise<ComplaintTicket[]> {
-  const shown = rows.slice(0, 150);
+/** What this person is asked for: a decision (approvers), or a check of a ticket that is theirs or that nobody else can take. */
+export function complaintTodo(r: Pick<QueueRow, 'status' | 'mine' | 'unassigned'>, approver: boolean): 'check' | 'decide' | null {
+  if (r.status === 'INSPECTED') return approver ? 'decide' : null;
+  return (r.status === 'REGISTERED' || r.status === 'AWAITING_INSPECTION') && (r.mine || (approver && r.unassigned)) ? 'check' : null;
+}
+
+/** Staff list cards from queue rows: the words and marks come with the row, plus one product photo. Decisions lead an approver's list. */
+export async function queueTickets(rows: QueueRow[], staffName: string, approver: boolean): Promise<ComplaintTicket[]> {
+  const first = (r: QueueRow) => Number(complaintTodo(r, approver) === 'decide');
+  const shown = [...rows].sort((a, b) => first(b) - first(a)).slice(0, 150);
   const [thumbs, flags, tasks] = await Promise.all([
     complaintProductThumbs(shown.flatMap((r) => (r.product_id ? [r.product_id] : []))),
     // Only an assessed complaint can have a priority.
@@ -101,7 +108,8 @@ export async function queueTickets(rows: QueueRow[], staffName: string): Promise
     hasVoice: r.has_voice,
     photoCount: r.photo_count,
     thumbUrl: r.product_id ? (thumbs[r.product_id] ?? null) : null,
-    waitingOn: r.unassigned && r.status === 'REGISTERED' ? 'a manager to assign' : (nowWith({ status: r.status, tasks: tasks.get(r.id) ?? [] }) ?? (r.status === 'APPROVED' || r.status === 'PICKED_UP' ? 'Operations' : null)),
+    todo: complaintTodo(r, approver),
+    waitingOn: complaintTodo(r, approver) === 'check' && r.mine ? 'you' : r.unassigned && r.status === 'REGISTERED' ? 'a manager to assign' : (nowWith({ status: r.status, tasks: tasks.get(r.id) ?? [] }) ?? (r.status === 'APPROVED' || r.status === 'PICKED_UP' ? 'Operations' : null)),
     contact: { name: r.contact_name, mobile: r.contact_mobile, staffName, ...flags.get(r.id) },
   }));
 }

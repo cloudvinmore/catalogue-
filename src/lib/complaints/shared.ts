@@ -158,6 +158,8 @@ export type ComplaintTicket = {
   thumbUrl: string | null;
   /** Staff lists only (040): who to ring about it, and who is ringing. Never set on a dealer screen. */
   contact?: { name: string | null; mobile: string | null; staffName: string; priority?: Priority | null };
+  /** Staff lists only: what this person is asked to do with it. Without one the card just opens the ticket. */
+  todo?: 'check' | 'decide' | null;
   /** Staff lists only: whose move it is ("With Dispatch"), null once it is over. */
   waitingOn?: string | null;
 };

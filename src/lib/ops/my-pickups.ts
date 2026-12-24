@@ -1,5 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
+import type { ComplaintDecision } from '@/lib/complaints/shared';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
 
@@ -15,6 +16,9 @@ export type AssignedPickup = {
   item_label: string | null;
   vehicle_no: string | null;
   assigned_at: string | null;
+  /** Both arrive with 065; before it they are missing and the card does without. */
+  decision?: ComplaintDecision | null;
+  contact_name?: string | null;
 };
 
 /**

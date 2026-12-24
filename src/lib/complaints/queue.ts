@@ -68,9 +68,13 @@ export const countOpenComplaints = cache(async (): Promise<number | null> => {
   return error ? null : (count ?? 0);
 });
 
-/** The numbers behind the Pending tab and the Complaints badges. Read once per request. */
-export const getComplaintCounts = cache(async (): Promise<{ to_inspect: number; to_decide: number; to_close: number }> => {
+/**
+ * The numbers behind the Pending tab and the Complaints badges. Read once per request. `to_answer` = what waits for THIS person, the rule
+ * of the Pending list (065); before 065 it falls back to everything waiting to be checked or decided.
+ */
+export const getComplaintCounts = cache(async (): Promise<{ to_inspect: number; to_decide: number; to_close: number; to_answer: number }> => {
   const { data, error } = await (await createClient()).rpc('get_complaint_counts');
   if (error) console.error('[complaints] counts', error.message);
-  return { to_inspect: 0, to_decide: 0, to_close: 0, ...((data ?? {}) as object) };
+  const c = { to_inspect: 0, to_decide: 0, to_close: 0, ...((data ?? {}) as { to_answer?: number }) };
+  return { ...c, to_answer: c.to_answer ?? c.to_inspect + c.to_decide };
 });

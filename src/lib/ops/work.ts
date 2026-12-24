@@ -4,7 +4,7 @@ import { OPS_DUTIES, type OpsDuty } from '@/lib/auth/permissions';
 import { nowWithTeams, type NowWith } from '@/lib/ops/now-with';
 import { listReturns } from '@/lib/ops/returns';
 import { listOpsTasks, type OpsTask } from '@/lib/ops/tasks';
-import { isOverdue, type PendingReturn, type TriagedReturn } from '@/lib/ops/triage';
+import { isOverdue, type IncomingReturn, type PendingReturn, type TriagedReturn } from '@/lib/ops/triage';
 import type { SessionProfile } from '@/lib/types';
 
 /** One duty's work. `todo` is what this person must finish; the rest is shown beside it and never counted as theirs. */
@@ -13,6 +13,8 @@ export type OpsWork = {
   duties: Partial<Record<OpsDuty, DutyWork>>;
   returns: PendingReturn[];
   history: TriagedReturn[];
+  /** Receiving: approved, not collected yet. For information: never in `todo` or a red number. */
+  incoming: IncomingReturn[];
   nowWith: Map<string, NowWith>;
   /** Everything to do, each ticket once however many duties the person holds. */
   todo: number;
@@ -30,9 +32,9 @@ export const toConfirm = (r: PendingReturn, now: number) => Boolean(r.recommende
 export const loadOpsWork = cache(async (profile: SessionProfile): Promise<OpsWork> => {
   const held = OPS_DUTIES.filter((d) => profile.permissions[d]);
   const now = Date.now();
-  if (!held.length) return { duties: {}, returns: [], history: [], nowWith: new Map(), todo: 0, urgent: 0 };
+  if (!held.length) return { duties: {}, returns: [], history: [], incoming: [], nowWith: new Map(), todo: 0, urgent: 0 };
   const triages = held.includes('ops_receiving') || held.includes('ops_warehouse');
-  const [tasks, { pending, history }] = await Promise.all([listOpsTasks(), triages ? listReturns() : { pending: [] as PendingReturn[], history: [] as TriagedReturn[] }]);
+  const [tasks, { pending, history, incoming }] = await Promise.all([listOpsTasks(), triages ? listReturns() : { pending: [] as PendingReturn[], history: [] as TriagedReturn[], incoming: [] as IncomingReturn[] }]);
   const watched = tasks.filter((t) => t.duty === 'ops_dispatch' && t.role === 'VIEW');
   const nowWith = watched.length && held.includes('ops_dispatch') ? await nowWithTeams(watched) : new Map<string, NowWith>();
 
@@ -57,5 +59,5 @@ export const loadOpsWork = cache(async (profile: SessionProfile): Promise<OpsWor
       urgent: late.length + high.length,
     };
   }
-  return { duties, returns: pending, history, nowWith, todo: todoIds.size, urgent: urgentIds.size };
+  return { duties, returns: pending, history, incoming: held.includes('ops_receiving') ? incoming : [], nowWith, todo: todoIds.size, urgent: urgentIds.size };
 });

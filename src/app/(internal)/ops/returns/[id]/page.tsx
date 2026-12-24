@@ -90,8 +90,8 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
         </section>
       ) : null}
 
-      {open && receives ? <TriageForm key={`recommend-${open.recommended_at}`} complaintId={id} mode="recommend" initial={open.recommended_bucket} initialNote={open.recommended_note} /> : null}
-      {open && confirms ? <TriageForm key={`confirm-${open.recommended_at}`} complaintId={id} mode="confirm" initial={open.recommended_bucket} initialNote={null} /> : null}
+      {open && receives ? <TriageForm bar={!confirms} key={`recommend-${open.recommended_at}`} complaintId={id} mode="recommend" initial={open.recommended_bucket} initialNote={open.recommended_note} /> : null}
+      {open && confirms ? <TriageForm bar={!receives} key={`confirm-${open.recommended_at}`} complaintId={id} mode="confirm" initial={open.recommended_bucket} initialNote={null} /> : null}
     </div>
   );
 }

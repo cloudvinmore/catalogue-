@@ -52,6 +52,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
   const work = await loadOpsWork(profile);
   const urgent = urgentTasks(work.duties);
   const finds = can(profile, 'catalogue');
+  const team = opsFunctions(profile.role, profile.department, profile.permissions)[0] ?? 'your team';
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
@@ -115,6 +116,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
                       <span className="block text-[15px] font-medium text-ink">{queue.title}</span>
                       <span className={w?.todo ? 'block text-sm font-medium text-ink tabular-nums' : 'block text-sm text-muted'}>{w?.todo ? `${w.todo} ${SUMMARY[queue.key]}` : queue.emptyTitle}</span>
                       {planning ? <span className="block text-sm text-muted tabular-nums">For vehicle planning ({planning})</span> : null}
+                      {queue.key === 'ops_receiving' && work.incoming.length ? <span className="block text-sm text-muted tabular-nums">To be collected ({work.incoming.length})</span> : null}
                     </span>
                     <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                   </Link>
@@ -144,8 +146,8 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
 
       {/* Production and Support have no queue of their own: say so rather than leave the page looking unfinished. */}
       {!duties.length && !pickup ? (
-        <EmptyState as="section" icon={<ClipboardCheck />} title="No tasks for you today">
-          Work assigned to you appears here.
+        <EmptyState as="section" icon={<ClipboardCheck />} title={`No task list for ${team}`}>
+          Complaint tasks go to Dispatch, Receiving, Warehouse, Service and Accounts.{finds ? ' You can look up any product below.' : ''}
         </EmptyState>
       ) : null}
 

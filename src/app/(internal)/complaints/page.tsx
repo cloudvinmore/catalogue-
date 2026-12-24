@@ -5,6 +5,7 @@ import { ComplaintList } from '@/components/complaints/complaint-list';
 import { CountPills } from '@/components/list-tools';
 import { EmptyState } from '@/components/ui/empty-state';
 import { buttonVariants } from '@/components/ui/button';
+import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { queueTickets } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
@@ -29,7 +30,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
   const everything = asked === 'all';
   const openRows = rows.filter((r) => isOpen(r.status));
   const shown = filter ? rows.filter((r) => matchesFilter(filter, r.status)) : everything ? rows : openRows;
-  const [tickets, firms] = await Promise.all([queueTickets(shown, profile.full_name), rows.length ? null : hasFirms()]);
+  const [tickets, firms] = await Promise.all([queueTickets(shown, profile.full_name, canApproveDealers(profile)), rows.length ? null : hasFirms()]);
   const noDealers = firms === false;
   const oldest = openRows.length ? Math.max(...openRows.map((r) => complaintAge(r.created_at))) : 0;
 
