@@ -851,3 +851,21 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
   });
   return { slides, delayMs: normalized.delayMs };
 }
+
+export type BrandArt = { url: string; fx: number; fy: number };
+
+/**
+ * One picture per brand for the catalogue's brand strip: its first Home banner (a video's poster), through the same cached
+ * links as Home. Nothing while a visit or Present mode locks the catalogue, so another brand's picture is never even signed.
+ */
+export async function getBrandStripArt(viewer: Viewer): Promise<Partial<Record<Brand, BrandArt>>> {
+  if (lockedBrandView(viewer)) return {};
+  const banners = normalizeHeroBanners(await readHeroSetting());
+  const picks = brandsForView('BOTH').flatMap((brand) => {
+    const slide = banners[brand].find((s) => s.kind !== 'video' || s.posterPath);
+    if (!slide) return [];
+    return [{ brand, path: slide.kind === 'video' ? (slide.posterPath as string) : slide.path, fx: slide.fx, fy: slide.fy }];
+  });
+  const urls = await signImagePaths(picks.map((p) => p.path));
+  return Object.fromEntries(picks.flatMap((p) => (urls[p.path] ? [[p.brand, { url: urls[p.path], fx: p.fx, fy: p.fy }]] : [])));
+}

@@ -3,7 +3,7 @@ import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { PackageOpen, ScanLine, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess } from '@/lib/catalogue';
+import { getBrandStripArt, getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { canOpen } from '@/lib/nav';
@@ -12,6 +12,7 @@ import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
+import { CatalogueBrandStrip } from '@/components/catalogue-brand-strip';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
@@ -54,13 +55,17 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   });
   const presenting = viewer.present !== null;
   const split = !locked;
-  const [{ cards, hasMore, total }, categories, availableLetters, colours] = await Promise.all([
+  // The brand pictures: only on the unfiltered All brands page, never while a visit or Present mode locks the catalogue. It is
+  // the brand control while it is on screen, so the rail and the phone brand menu step aside.
+  const showBrandStrip = !locked && !presenting && !sp.brand && !q && !cat && !letter && !colour && !inStock;
+  const [{ cards, hasMore, total }, categories, availableLetters, colours, brandArt] = await Promise.all([
     // `?show=` is what an earlier "Show more" reached: a reload (or a Back the router could not serve itself) draws that far.
     listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, letter, colour, inStock, withTotal: true }),
     getCategoryChips(listView),
     sort === 'name' ? getCatalogueLetters(viewer, { view: listView, q, category: cat, colour, inStock }) : ([] as CatalogueLetter[]),
     // Colour names and swatches only (price-free views), for the Colour filter of this pool and category.
     getCatalogueColours(viewer, { view: listView, category: cat }),
+    showBrandStrip ? getBrandStripArt(viewer) : {},
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   // "All brands" is what the brand picker says; the page itself is the catalogue.
@@ -69,12 +74,15 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const customerName = viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null;
 
   // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
-  const current = { brand: locked ? undefined : (listView as string), q, cat, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined };
+  // `brand` is carried only when the address already names one, so clearing a filter brings the brand pictures back.
+  const current = { brand: locked || !sp.brand ? undefined : (listView as string), q, cat, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined };
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...current, ...patch })) if (v) next.set(k, String(v));
-    return `/catalogue?${next.toString()}`;
+    const query = next.toString();
+    return query ? `/catalogue?${query}` : '/catalogue';
   };
+  const brandHref = (brand: string) => href({ brand, letter: undefined, colour: undefined, show: undefined });
   const letterSet = new Set(availableLetters);
   const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
@@ -110,9 +118,11 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
 
       {locked ? (
         customerName && !presenting ? <BrandLockBadge brand={locked} /> : null
+      ) : showBrandStrip ? (
+        <CatalogueBrandStrip art={brandArt} hrefs={{ WESTLA: brandHref('WESTLA'), WONDERWOOD: brandHref('WONDERWOOD'), GENERAL: brandHref('GENERAL') }} />
       ) : (
         <div className="hidden md:block">
-          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, colour: undefined, show: undefined }), dot: v.dot }))} />
+          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: brandHref(v.view), dot: v.dot }))} />
         </div>
       )}
 
@@ -133,7 +143,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           colours={colours}
           colour={colour}
           inStock={inStock}
-          brands={locked ? null : BRAND_SWITCH_ITEMS.map((v) => ({ value: v.view, view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
+          brands={locked || showBrandStrip ? null : BRAND_SWITCH_ITEMS.map((v) => ({ value: v.view, view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
           brandValue={listView}
           showSearch
           stockFirst={codes}

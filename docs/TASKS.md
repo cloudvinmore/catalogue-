@@ -1537,3 +1537,9 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [ ] Check on a phone: dealer cart bar, scanner Retry, Demand buttons, Scoreboard pills, follow-up reason.
 - [ ] Not done: a salesperson without dealer approval rights has no Call button on Demand (they cannot read a firm's phone without new SQL).
 - [ ] Expo leads counts only visits saved as Expo: a walk-up entered on the full customer form saves as Showroom unless the channel is Expo.
+
+### Catalogue brand strip and US test data (2026-12-24, no SQL)
+- [x] `/catalogue` with no brand picked: VESLA / Wonderwud / General picture strip (hidden under a filter, visit or Present mode).
+- [x] `scripts/seed-us-test-data.ts`: old QA-* rows removed from Cloud, US-style test set added.
+- [ ] Check on a phone and tablet: brand strip crop and first product row.
+- [ ] Before go-live: `npx tsx scripts/seed-us-test-data.ts --remove --yes`.
