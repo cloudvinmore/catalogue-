@@ -8,6 +8,7 @@ import { CheckCheck } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { RequestFacts } from '@/components/dealer/request-facts';
 import type { DealerRequests } from '@/lib/dealer/requests';
 import type { DealerRecord } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
@@ -66,7 +67,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
         <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
           {approvals.map((d) => (
             <li key={`new-${d.id}`} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <Firm dealer={d} salesperson={nameOf(d.salesperson_id)}>
+              <Firm dealer={d} salesperson={nameOf(d.salesperson_id)} facts>
                 Registered {formatHumanDay(istDay(new Date(d.created_at))).replace(/^[TY]/, (c) => c.toLowerCase())}
               </Firm>
               <div className="flex shrink-0 gap-2 max-sm:[&>button]:flex-1">
@@ -124,7 +125,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
   );
 }
 
-function Firm({ dealer: d, salesperson, children }: { dealer: DealerRecord; salesperson?: string; children: React.ReactNode }) {
+function Firm({ dealer: d, salesperson, facts = false, children }: { dealer: DealerRecord; salesperson?: string; /** A new registration: show what there is to check. */ facts?: boolean; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
       <p className="text-[15px] font-semibold break-words">{d.firm}</p>
@@ -140,6 +141,7 @@ function Firm({ dealer: d, salesperson, children }: { dealer: DealerRecord; sale
         {children}
         {salesperson ? `, with ${salesperson}` : ', no salesperson yet'}
       </p>
+      {facts ? <RequestFacts city={d.city} gstin={d.gstin} address={d.address} brands={d.allowed_brands} /> : null}
     </div>
   );
 }

@@ -40,14 +40,17 @@ export function EditCustomer({
   initial,
   takesGstin,
   executives,
+  openOnLoad = false,
 }: {
   customerId: string;
   initial: EditableCustomer;
   takesGstin: boolean;
   executives: { id: string; full_name: string }[];
+  /** Arrived from an "add the GST number" link (`?edit=1`). */
+  openOnLoad?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openOnLoad);
   const [form, setForm] = useState(() => formOf(initial));
   const [error, setError] = useState<{ text: string; existingId?: string } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});

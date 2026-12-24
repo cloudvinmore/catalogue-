@@ -135,6 +135,8 @@ export function QrScanner({
   const [phase, setPhase] = useState<Phase>('starting');
   const [errorKind, setErrorKind] = useState<ErrorKind>('unknown');
   const [needsTap, setNeedsTap] = useState(false);
+  /** The camera has not answered for a while (a permission prompt left open, a stuck driver). */
+  const [slow, setSlow] = useState(false);
   const [cameras, setCameras] = useState<string[]>([]);
   const [controls, setControls] = useState<Controls>(NO_CONTROLS);
   const [torchOn, setTorchOn] = useState(false);
@@ -150,6 +152,13 @@ export function QrScanner({
   }, [phase, errorKind]);
 
   const restart = useCallback((deviceId: string | null = null) => setRequest((r) => ({ deviceId, n: r.n + 1 })), []);
+
+  useEffect(() => {
+    setSlow(false);
+    if (phase !== 'starting') return;
+    const t = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(t);
+  }, [phase, request]);
 
   const handleDecode = useCallback(
     (text: string) => {
@@ -409,10 +418,15 @@ export function QrScanner({
           </span>
         ) : null}
         {phase === 'starting' ? (
-          <div className="absolute inset-0 grid place-items-center text-sm text-on-scrim/85" role="status">
-            <span className="flex items-center gap-2">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-sm text-on-scrim/85">
+            <span className="flex items-center gap-2" role="status">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Starting camera…
             </span>
+            {slow ? (
+              <button type="button" className={overlayButton} onClick={() => restart()}>
+                <RefreshCw className="size-4" aria-hidden /> Retry camera
+              </button>
+            ) : null}
           </div>
         ) : null}
         {needsTap ? (

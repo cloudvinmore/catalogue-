@@ -269,8 +269,9 @@ function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilter
     if (opts.since) query = query.gte('last_visited_at', opts.since);
     if (opts.until) query = query.lt('last_visited_at', opts.until);
   }
-  if (opts.incomplete) query = query.eq('profile_complete', false);
-  else if (opts.complete) query = query.eq('profile_complete', true);
+  // One rule for "details to add", shared with the card's badge: an unfinished quick entry, or a GST-registered dealer without a GSTIN.
+  if (opts.incomplete) query = query.or('profile_complete.eq.false,and(segment.eq.B2B_REGISTERED,gstin.is.null)');
+  else if (opts.complete) query = query.eq('profile_complete', true).or('segment.neq.B2B_REGISTERED,gstin.not.is.null');
   if (opts.addedSince) query = query.gte('created_at', opts.addedSince);
   if (opts.gst === 'added') query = query.not('gstin', 'is', null);
   // a retail buyer has none to give, so nothing of theirs is missing
@@ -358,8 +359,9 @@ export async function countCustomerPills(weekFrom: string): Promise<{ total: num
   const supabase = await createClient();
   const rpcRes = await supabase.rpc('customer_pill_counts', { p_week_from: weekFrom });
   if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
-    const r = rpcRes.data as { total?: number | string; newThisWeek?: number | string; incomplete?: number | string };
-    return { total: Number(r.total ?? 0), newThisWeek: Number(r.newThisWeek ?? 0), incomplete: Number(r.incomplete ?? 0) };
+    // The function counts unfinished quick entries only, so "details to add" is counted by the list's own rule.
+    const r = rpcRes.data as { total?: number | string; newThisWeek?: number | string };
+    return { total: Number(r.total ?? 0), newThisWeek: Number(r.newThisWeek ?? 0), incomplete: await countCustomers({ incomplete: true }) };
   }
   const [total, newThisWeek, incomplete] = await Promise.all([
     countCustomers({}),

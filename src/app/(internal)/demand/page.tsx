@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Heart, ImageOff, SearchX } from 'lucide-react';
+import { Heart, ImageOff, MessageCircle, Phone, SearchX } from 'lucide-react';
 import Link from '@/components/app-link';
 import { CatalogueSearch } from '@/components/catalogue-search';
 import { Badge, BrandMark } from '@/components/ui/badge';
@@ -8,8 +8,9 @@ import { ScrollRail } from '@/components/ui/scroll-rail';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OutOfStockTag } from '@/components/ui/out-of-stock-tag';
 import { requirePermission } from '@/lib/auth/session';
-import { DEMAND_MAX, DEMAND_PAGE, loadDemand, type DemandProduct } from '@/lib/demand';
+import { DEMAND_MAX, DEMAND_PAGE, loadDemand, loadFirmPhones, type DemandProduct } from '@/lib/demand';
 import { firstBatchSize } from '@/lib/load-more';
+import { whatsappLink } from '@/lib/money';
 import { FirmFilter } from './firm-filter';
 
 export const metadata: Metadata = { title: 'Saved by dealers' };
@@ -18,14 +19,14 @@ export const dynamic = 'force-dynamic';
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const saved = (n: number) => `${n} ${n === 1 ? 'dealer' : 'dealers'} saved`;
 
-/** What dealers are saving. No price is read or shown. Owner, managers and salespeople with customer access. */
+/** What dealers are saving. No price is read or shown. Owner, managers and salespeople with customer access; the owner and dealer approvers can also call the firm. */
 export default async function DemandPage({ searchParams }: { searchParams: Promise<{ firm?: string; q?: string; n?: string }> }) {
-  await requirePermission('manage_customers');
+  const profile = await requirePermission('manage_customers');
   const params = await searchParams;
   const firmId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.firm ?? '') ? params.firm! : null;
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const limit = firstBatchSize(params.n, DEMAND_PAGE, DEMAND_MAX);
-  const demand = await loadDemand({ firmId, search: q, limit });
+  const [demand, phones] = await Promise.all([loadDemand({ firmId, search: q, limit }), loadFirmPhones(profile)]);
 
   // With one dealer, or nothing saved twice, "most saved" is only the recent list again.
   const top = demand && demand.firms.length > 1 && demand.top.some((p) => p.dealers > 1) ? demand.top : [];
@@ -88,8 +89,8 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
               <>
                 <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-contact">
                   {demand.rows.map((r) => (
-                    <li key={`${r.firmId}:${r.productId}`}>
-                      <Link href={`/products/${r.productId}`} className="flex items-center gap-3 p-3 hover:bg-tint/60 focus-visible:-outline-offset-2">
+                    <li key={`${r.firmId}:${r.productId}`} className="flex flex-col sm:flex-row sm:items-center">
+                      <Link href={`/products/${r.productId}`} className="flex min-w-0 flex-1 items-center gap-3 p-3 hover:bg-tint/60 focus-visible:-outline-offset-2">
                         <Thumb src={r.thumbUrl} className="size-16 shrink-0 rounded-field" />
                         <span className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-4">
                           <span className="flex min-w-0 flex-col gap-0.5">
@@ -109,6 +110,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
                           </span>
                         </span>
                       </Link>
+                      {phones[r.firmId] ? <FirmContact phone={phones[r.firmId]} firm={r.firm} product={r.name} /> : null}
                     </li>
                   ))}
                 </ul>
@@ -143,6 +145,20 @@ function Thumb({ src, className }: { src: string | null; className: string }) {
   return (
     <span className={`grid place-items-center overflow-hidden bg-tint text-muted ${className}`}>
       {src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-5" aria-hidden />}
+    </span>
+  );
+}
+
+function FirmContact({ phone, firm, product }: { phone: string; firm: string; product: string }) {
+  const cls = buttonVariants({ variant: 'outline' });
+  return (
+    <span className="flex gap-2 px-3 pb-3 sm:shrink-0 sm:py-3 sm:pl-0">
+      <a href={`tel:${phone}`} aria-label={`Call ${firm}`} className={`${cls} flex-1 sm:flex-none`}>
+        <Phone aria-hidden /> Call
+      </a>
+      <a href={whatsappLink(phone, `Hello, this is INDFURN. You saved ${product} in the Partner portal. Can we help with it?`)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${firm}`} className={`${cls} flex-1 sm:flex-none`}>
+        <MessageCircle aria-hidden /> WhatsApp
+      </a>
     </span>
   );
 }

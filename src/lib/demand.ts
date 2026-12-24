@@ -1,4 +1,5 @@
 import 'server-only';
+import { canApproveDealers } from '@/lib/auth/permissions';
 import { parseBrand } from '@/lib/catalogue-shared';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signThumbPaths } from '@/lib/products';
@@ -38,6 +39,21 @@ export type Demand = {
 type RawProduct = { product_id: string; name: string; sku_code: string; brand: string; hidden: boolean; availability: string | null; out_ids: unknown; variant_ids: string[]; hero_path: string | null; dealers: number };
 type RawRow = RawProduct & { org_id: string; firm: string; firm_code: string; saved_at: string };
 type Raw = { entries: number; matching: number; firms: Demand['firms']; top: RawProduct[]; rows: RawRow[] };
+
+/**
+ * Each firm's phone, for the Call and WhatsApp buttons, through `admin_list_dealers` with the person's own session: it
+ * answers only the owner and dealer approvers (anyone else gets no buttons). Only the number leaves this function.
+ */
+export async function loadFirmPhones(profile: Parameters<typeof canApproveDealers>[0]): Promise<Record<string, string>> {
+  if (!canApproveDealers(profile)) return {};
+  const { data, error } = await (await createClient()).rpc('admin_list_dealers');
+  if (error) {
+    console.error('[demand] firm phones', error.code, error.message);
+    return {};
+  }
+  const dealers = (data as { dealers?: { id: string; mobile: string | null }[] } | null)?.dealers ?? [];
+  return Object.fromEntries(dealers.flatMap((d) => (d.mobile ? [[d.id, d.mobile]] : [])));
+}
 
 /** Null while migration 059 is not there. */
 export async function loadDemand(opts: { firmId: string | null; search: string; limit: number }): Promise<Demand | null> {

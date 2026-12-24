@@ -9,25 +9,26 @@ import { cn } from '@/lib/utils';
 
 const pill = 'press-sm inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors';
 
-/** Today, Yesterday or any earlier day (India time). The control that is on is the only place the day is written. */
-export function DateControls({ date, today, yesterday }: { date: string; today: string; yesterday: string }) {
+/** Today, Yesterday, This week (from Monday) or any earlier day (India time). The control that is on is the only place the day is written. */
+export function DateControls({ date, today, yesterday, week }: { date: string; today: string; yesterday: string; week: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const other = date !== today && date !== yesterday;
+  const other = !week && date !== today && date !== yesterday;
 
   return (
-    <div className="flex items-center gap-2" aria-busy={pending || undefined}>
+    <div className="flex flex-wrap items-center gap-2" aria-busy={pending || undefined}>
       {(
         [
-          [today, 'Today', '/admin/scoreboard'],
-          [yesterday, 'Yesterday', `/admin/scoreboard?date=${yesterday}`],
+          [!week && date === today, 'Today', '/admin/scoreboard'],
+          [!week && date === yesterday, 'Yesterday', `/admin/scoreboard?date=${yesterday}`],
+          [week, 'This week', '/admin/scoreboard?range=week'],
         ] as const
-      ).map(([day, label, href]) => (
-        <Link key={day} href={href} replace scroll={false} aria-current={date === day ? 'page' : undefined} className={cn(pill, date === day ? FILTER_ON : 'border-line-strong bg-surface text-ink hover:bg-tint')}>
+      ).map(([on, label, href]) => (
+        <Link key={label} href={href} replace scroll={false} aria-current={on ? 'page' : undefined} className={cn(pill, on ? FILTER_ON : 'border-line-strong bg-surface text-ink hover:bg-tint')}>
           {label}
         </Link>
       ))}
-      <div className="min-w-0 flex-1 sm:max-w-48">
+      <div className="min-w-36 flex-1 sm:max-w-48">
         <DateInput
           key={date}
           name="date"

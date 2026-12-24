@@ -586,7 +586,8 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
     .select(
       `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, created_at, updated_at, locked_at, revision_of_id,
        subtotal, item_discount_total, gst_amount, grand_total, advance_paid, advance_discount_rate, advance_discount_amount, balance_payable,
-       customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, gstin, billing_address, shipping_address, segment)`,
+       customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, gstin, billing_address, shipping_address, segment),
+       maker:profiles!created_by(full_name)`,
     )
     .eq('id', id);
   // Someone else's order is the same answer as one that does not exist: the page and the PDF both say not found.
@@ -738,6 +739,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
     lockedAt: order.locked_at ?? null,
     revisionOfId: order.revision_of_id ?? null,
     revisionOfNumber: (revision.data as Row | null)?.doc_number ?? null,
+    madeBy: (order.maker as { full_name?: string | null } | null)?.full_name ?? null,
     customer: {
       id: c.id,
       name: c.full_name,

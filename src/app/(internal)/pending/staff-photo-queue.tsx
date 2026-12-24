@@ -93,8 +93,9 @@ function PeopleList({ people, onAdd }: { people: MediaStaff[]; onAdd: (id: strin
             </span>
             {p.manager_name ? <span className="block text-[13px] break-words text-muted">Reports to {p.manager_name}</span> : null}
           </span>
-          <Button variant="outline" className="shrink-0 px-3.5" aria-haspopup="dialog" aria-label={`Add photo for ${p.full_name}`} onClick={() => onAdd(p.id)}>
-            <Camera aria-hidden /> Add photo
+          {/* The camera alone on a phone, so the name keeps the row. */}
+          <Button variant="outline" className="shrink-0 px-3.5 max-sm:size-11 max-sm:px-0" aria-haspopup="dialog" aria-label={`Add photo for ${p.full_name}`} onClick={() => onAdd(p.id)}>
+            <Camera aria-hidden /> <span className="max-sm:sr-only">Add photo</span>
           </Button>
         </li>
       ))}

@@ -64,7 +64,8 @@ export type CountPill = { key: string; label: string; count?: number | null; hre
 export function CountPills({ label, items, end }: { label: string; items: CountPill[]; /** Sort, at the end of the row. */ end?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-1">
-      <div className="-mx-4 min-w-0 flex-1 md:mx-0">
+      {/* Bleeds to the screen edge on a phone, but never under the sort button. */}
+      <div className={cn('-ml-4 min-w-0 flex-1 md:ml-0', end ? 'mr-0' : '-mr-4 md:mr-0')}>
         <ScrollRail as="div" label={label} className="flex gap-2 px-4 md:px-0">
           {items.map((i) => (
             <Link

@@ -44,6 +44,7 @@ export function EndVisitSheet({ open, onClose, customerName }: { open: boolean; 
 
   function finish(withFollowup: boolean) {
     setError(null);
+    if (withFollowup && !draft.note.trim()) return setError('Add a reason for the follow-up, or finish without one.');
     start(async () => {
       const res = await runSafeAction(() => endCustomerSessionWithFollowup(withFollowup ? followupPayload(draft) : undefined, productIds, outcome ?? undefined));
       if (!res.ok) return setError(res.error);

@@ -4,6 +4,7 @@ import { requireDealer } from '@/lib/auth/session';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { legalPath } from '@/lib/dealer/legal-documents';
 import { getDealerViewer } from '@/lib/dealer/viewer';
+import { formatMobile } from '@/lib/customer-shared';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { InstallRow } from '@/components/account/install-row';
@@ -57,7 +58,7 @@ export default async function DealerAccountPage() {
         {where ? <SettingsInfoRow label="Address" value={where} /> : null}
         {staff ? <SettingsInfoRow label="Your login" value={me.code} /> : null}
         <SettingsInfoRow label="Name" value={me.full_name} />
-        <SettingsInfoRow label="Mobile" value={me.mobile ?? 'Not recorded'} />
+        <SettingsInfoRow label="Mobile" value={me.mobile ? formatMobile(me.mobile) : 'Not recorded'} />
       </SettingsGroup>
       <p className="-mt-3 px-1 text-xs text-pretty text-muted">
         Firm logo and details are managed by INDFURN. To register a new phone, contact {staff ? 'your firm owner' : 'your INDFURN salesperson'}.

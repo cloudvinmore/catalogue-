@@ -1,6 +1,10 @@
-import { DoorCard, SignInDoor } from '@/components/sign-in-door';
+import { DoorCard as BaseCard, SignInDoor } from '@/components/sign-in-door';
 
-export { DoorCard };
+export const DoorCard = ({ children, className }: { children: React.ReactNode; className?: string }) => (
+  <BaseCard soft className={className}>
+    {children}
+  </BaseCard>
+);
 
 /** The partner's door and the screens behind it (invitation, activation): the house's one door under the partner's name. */
 export function DealerDoor({

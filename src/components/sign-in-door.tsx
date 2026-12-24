@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils';
 export const DOOR_LINK = 'inline-flex min-h-11 items-center text-center text-sm font-medium text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-current';
 
 /** The door's one card. */
-export function DoorCard({ children, className }: { children: React.ReactNode; className?: string }) {
+export function DoorCard({ children, className, soft = false }: { children: React.ReactNode; className?: string; /** The partner's doors: a lighter lift. */ soft?: boolean }) {
   return (
-    <div className={cn('door-in w-full rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7', className)} style={{ '--d': '160ms' } as React.CSSProperties}>
+    <div className={cn('door-in w-full rounded-gallery border border-line/70 bg-surface p-6 sm:p-7', soft ? 'shadow-contact' : 'shadow-float', className)} style={{ '--d': '160ms' } as React.CSSProperties}>
       {children}
     </div>
   );

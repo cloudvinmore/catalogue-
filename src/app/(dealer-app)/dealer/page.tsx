@@ -103,12 +103,15 @@ export default async function DealerHomePage() {
           ) : null}
 
           {categories.length ? (
-            <nav aria-label="Categories" className="-mx-4 flex scroll-px-4 gap-2 overflow-x-auto px-4 py-1 no-scrollbar md:-mx-8 md:scroll-px-8 md:px-8">
-              {[{ label: 'All', href: '/dealer/catalogue' }, ...categories.map((c) => ({ label: c, href: `/dealer/catalogue?cat=${encodeURIComponent(c)}` }))].map((c) => (
-                <Link key={c.href} href={c.href} className="press-sm inline-flex min-h-11 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-sm font-medium whitespace-nowrap hover:border-line-strong">
-                  {c.label}
-                </Link>
-              ))}
+            <nav aria-label="Categories">
+              {/* The fading edge (and the arrows for a mouse) say there is more to scroll to. */}
+              <ScrollRail as="div" className="-mx-4 flex scroll-px-4 gap-2 px-4 py-1 md:-mx-8 md:scroll-px-8 md:px-8">
+                {[{ label: 'All', href: '/dealer/catalogue' }, ...categories.map((c) => ({ label: c, href: `/dealer/catalogue?cat=${encodeURIComponent(c)}` }))].map((c) => (
+                  <Link key={c.href} href={c.href} className="press-sm inline-flex min-h-11 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-sm font-medium whitespace-nowrap hover:border-line-strong">
+                    {c.label}
+                  </Link>
+                ))}
+              </ScrollRail>
             </nav>
           ) : null}
         </div>

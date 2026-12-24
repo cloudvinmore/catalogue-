@@ -59,15 +59,21 @@ export function OrderCard({ row, followup, showMaker }: { row: OrderListRow; /**
           <p className="mt-1 text-sm break-words text-ink-2">
             <DotList parts={contact} />
           </p>
-          {showMaker && row.madeBy ? <p className="mt-0.5 text-sm text-muted">with {row.madeBy}</p> : null}
+          {showMaker && row.madeBy ? (
+            <p className="mt-0.5 text-sm text-muted">
+              {draft ? 'Prepared by' : 'Quoted by'} {row.madeBy}
+            </p>
+          ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', state.className)}>{state.label}</span>
             {row.blocked ? (
-              <span className="inline-flex items-center rounded-full bg-danger/[0.08] px-2.5 py-0.5 text-xs font-medium text-danger tabular-nums">
+              <Link href={`/orders/${row.id}`} className="hit-44 relative z-10 inline-flex items-center rounded-full bg-danger/[0.08] px-2.5 py-0.5 text-xs font-medium text-danger tabular-nums underline underline-offset-2">
                 Needs attention · {row.blocked} {row.blocked === 1 ? 'product' : 'products'} unavailable
-              </span>
+              </Link>
             ) : row.outdatedPrices ? (
-              <span className="inline-flex items-center rounded-full bg-accent/[0.09] px-2.5 py-0.5 text-xs font-medium text-accent-strong">Prices have changed</span>
+              <Link href={`/orders/${row.id}#prices`} className="hit-44 relative z-10 inline-flex items-center rounded-full bg-accent/[0.09] px-2.5 py-0.5 text-xs font-medium text-accent-strong underline underline-offset-2">
+                Prices have changed, review
+              </Link>
             ) : null}
           </div>
         </div>

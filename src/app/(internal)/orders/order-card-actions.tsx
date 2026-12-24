@@ -89,8 +89,8 @@ export function OrderCardActions(p: OrderCardActionsProps) {
             Continue draft
           </Link>
           {ready ? (
-            <Button type="button" className={cn(side, 'min-w-0 flex-1')} onClick={() => setDialog('create')} aria-haspopup="dialog" aria-label={`Create quotation ${forWhom}`}>
-              Create quotation
+            <Button type="button" className={cn(side, 'min-w-0 flex-1')} onClick={() => setDialog('create')} aria-haspopup="dialog" aria-label={`Finalise draft ${forWhom}`}>
+              Finalise draft
             </Button>
           ) : null}
         </>
@@ -108,7 +108,7 @@ export function OrderCardActions(p: OrderCardActionsProps) {
         <ActionMenu label={`More actions for ${title} ${forWhom}`} items={items} />
       </div>
 
-      {p.kind === 'draft' ? <QuotationPreview orderId={p.orderId} open={dialog === 'preview' || dialog === 'create'} title={dialog === 'create' ? 'Create quotation' : undefined} onClose={() => setDialog(null)} /> : <Share {...p} open={dialog === 'share'} onClose={() => setDialog(null)} />}
+      {p.kind === 'draft' ? <QuotationPreview orderId={p.orderId} open={dialog === 'preview' || dialog === 'create'} title={dialog === 'create' ? 'Finalise draft' : undefined} onClose={() => setDialog(null)} /> : <Share {...p} open={dialog === 'share'} onClose={() => setDialog(null)} />}
       <FloatingDialog
         open={dialog === 'cancel'}
         onClose={() => {

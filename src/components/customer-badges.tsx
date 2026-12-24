@@ -1,3 +1,4 @@
+import Link from '@/components/app-link';
 import { CUSTOMER_TYPE_LABEL, SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
 import { cn } from '@/lib/utils';
@@ -28,8 +29,16 @@ export function SegmentBadge({ segment, short = false, label, className }: { seg
   );
 }
 
-/** What is still to be asked for: the GST number of a dealer registered for GST, else the rest of a quick entry. */
-export function MissingBadge({ gstMissing, complete, className }: { gstMissing: boolean; complete: boolean; className?: string }) {
+/** What is still to be asked for. One label everywhere, the same rule as the "Details to add" count; `href` makes it the way there. */
+export function MissingBadge({ gstMissing, complete, href, className }: { gstMissing: boolean; complete: boolean; href?: string; className?: string }) {
   if (!gstMissing && complete) return null;
-  return <span className={cn('inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-gold-ink', className)}>{gstMissing ? 'GST number missing' : 'Details to add'}</span>;
+  const text = gstMissing && complete ? 'Details to add: GST number' : 'Details to add';
+  const style = cn('inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-gold-ink', className);
+  return href ? (
+    <Link href={href} className={cn(style, 'hit-44 relative z-10 underline underline-offset-2')}>
+      {text}
+    </Link>
+  ) : (
+    <span className={style}>{text}</span>
+  );
 }

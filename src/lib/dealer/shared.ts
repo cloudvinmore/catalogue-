@@ -137,6 +137,10 @@ export type OwnPendingDealer = {
   contact_name: string | null;
   mobile: string | null;
   allowed_brands: Brand[];
+  /** From the invite's customer record where the firm has none of its own (063). */
+  gstin?: string | null;
+  city?: string | null;
+  address?: string | null;
   /** The firm's own login, told once it is approved. */
   owner_id: string | null;
 };
@@ -150,6 +154,9 @@ export type DealerRecord = {
   contact_name: string | null;
   mobile: string | null;
   allowed_brands: Brand[];
+  gstin?: string | null;
+  city?: string | null;
+  address?: string | null;
   salesperson_id: string | null;
   max_sub_users: number;
   seats_requested: number | null;

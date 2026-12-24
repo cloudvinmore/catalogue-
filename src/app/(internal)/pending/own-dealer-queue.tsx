@@ -6,8 +6,9 @@ import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/form';
-import { DEALER_BRANDS, PRICE_POLICY_LABEL, brandNames, type OwnPendingDealer } from '@/lib/dealer/shared';
+import { DEALER_BRANDS, PRICE_POLICY_LABEL, type OwnPendingDealer } from '@/lib/dealer/shared';
 import type { Brand } from '@/lib/types';
+import { RequestFacts } from '@/components/dealer/request-facts';
 import { approveOwnDealer } from '../admin/dealers/actions';
 import { DealerNotice, firmApproved, type DealerMessage } from '../admin/dealers/staff-approval';
 import { OFFLINE_ERROR } from '@/lib/net-action';
@@ -45,8 +46,8 @@ export function OwnDealerQueue({ dealers }: { dealers: OwnPendingDealer[] }) {
                   <span className="tabular-nums" translate="no">
                     {d.dealer_code}
                   </span>
-                  {d.allowed_brands.length ? `, invited for ${brandNames(d.allowed_brands)}` : ''}
                 </p>
+                <RequestFacts city={d.city} gstin={d.gstin} address={d.address} brands={d.allowed_brands} />
               </div>
               <Button size="sm" className="hit-44" onClick={() => setApproving((prev) => ({ dealer: d, open: true, n: (prev?.n ?? 0) + 1 }))}>
                 Approve

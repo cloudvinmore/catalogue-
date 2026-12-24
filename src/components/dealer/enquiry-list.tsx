@@ -3,11 +3,12 @@
 import { swatchBackground } from '@/lib/color-presets';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { ChevronDown, FileText, ImageOff, MessageCircle, Share2, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Armchair, ChevronDown, FileText, ImageOff, MessageCircle, Share2, ShoppingBag, Trash2, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input } from '@/components/ui/form';
+import { PINNED_ON_PHONE } from '@/components/ui/task-bar';
 import { SkeletonListPanel } from '@/components/ui/skeleton';
 import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enquiry-send';
 import { QtyStepper } from '@/components/dealer/qty-stepper';
@@ -166,7 +167,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
   const blockedStatus = 'Remove unavailable products to send your enquiry';
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 max-md:has-[[data-task-bar]]:pb-28">
       <header className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title">Cart</h1>
@@ -278,8 +279,11 @@ export function EnquiryList({ sender, isOwner }: Props) {
             ) : null}
           </div>
 
-          {/* Stays above the dock while the cart is on screen. Solid, because it carries status and error text. */}
-          <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-panel border border-line bg-surface p-2.5 shadow-float">
+          {/* On a phone this is the one bar on the bottom edge (the dock steps aside); from 768px it floats above the dock. */}
+          <div
+            data-task-bar="phone"
+            className={cn('flex flex-col gap-2 md:sticky md:bottom-[calc(5rem+env(safe-area-inset-bottom))] md:z-20 md:rounded-panel md:border md:border-line md:bg-surface md:p-2.5 md:shadow-float', PINNED_ON_PHONE)}
+          >
             {photo.error ? (
               <p role="alert" className="px-1 text-sm text-danger">
                 {photo.error}
@@ -295,13 +299,27 @@ export function EnquiryList({ sender, isOwner }: Props) {
                 Message not attached? Send as text
               </a>
             ) : null}
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button size="lg" onClick={send} disabled={pending || blocked} className="sm:flex-1">
+            <div className="flex gap-2">
+              {/* The way on while the dock is away. */}
+              <Link href="/dealer/catalogue" aria-label="Back to catalogue" className={cn(buttonVariants({ variant: 'ghost', size: 'lg' }), 'min-w-12 shrink-0 px-0 md:hidden')}>
+                <Armchair aria-hidden />
+              </Link>
+              <Button size="lg" onClick={send} disabled={pending || blocked} className="min-w-0 flex-1">
                 <MessageCircle aria-hidden /> {pending ? 'Sending…' : isOwner ? 'Send enquiry' : 'Send to firm owner'}
               </Button>
               {photo.supported ? (
-                <Button size="lg" variant="outline" onClick={() => (setError(null), void photo.share())} disabled={photo.busy || blocked} className="sm:flex-1">
-                  <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : photo.needsTap ? 'Share now' : 'Share with photos'}
+                <Button size="lg" variant="outline" aria-label={photo.busy || photo.needsTap ? undefined : 'Share with photos'} onClick={() => (setError(null), void photo.share())} disabled={photo.busy || blocked} className="shrink-0 px-4 sm:flex-1">
+                  <Share2 aria-hidden />
+                  {photo.busy ? (
+                    'Preparing…'
+                  ) : photo.needsTap ? (
+                    'Share now'
+                  ) : (
+                    <>
+                      <span className="sm:hidden" aria-hidden>Photos</span>
+                      <span className="max-sm:hidden">Share with photos</span>
+                    </>
+                  )}
                 </Button>
               ) : null}
             </div>

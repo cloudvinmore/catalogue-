@@ -97,6 +97,8 @@ export type OrderView = {
   customer: OrderCustomer;
   items: OrderLine[];
   totals: OrderTotals;
+  /** Who made it. Screen only: the PDF prints the salesperson to call instead. */
+  madeBy?: string | null;
   /** Only an earlier PI can carry these (028 retired advances); shown on its page and PDF as recorded. */
   advance: { rate: number; paid: number; discount: number; balance: number };
 };

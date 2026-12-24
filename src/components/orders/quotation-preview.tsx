@@ -16,7 +16,7 @@ import { patchOrder } from '@/lib/orders-client';
 import { B2B_QUOTE_REMINDER, QUOTE_VALIDITY_DAYS, type OrderPreview } from '@/lib/orders-shared';
 
 /**
- * A draft as the customer would receive it: products, totals and notes, then Create quotation. Read again each time it opens, so
+ * A draft as the customer would receive it: products, totals and notes, then Finalise draft. Read again each time it opens, so
  * it always holds the last saved change. Used by the draft itself and by its card in the list.
  */
 export function QuotationPreview({ orderId, open, onClose, title = 'Preview quotation' }: { orderId: string; open: boolean; onClose: () => void; title?: string }) {
@@ -66,14 +66,14 @@ export function QuotationPreview({ orderId, open, onClose, title = 'Preview quot
             Close
           </Button>
           <Button type="button" onClick={() => void create()} disabled={!ready || creating}>
-            {creating ? <Loader2 className="animate-spin" aria-hidden /> : null} Create quotation
+            {creating ? <Loader2 className="animate-spin" aria-hidden /> : null} Finalise draft
           </Button>
         </DialogActions>
       }
     >
       <div className="flex flex-col gap-4">
         {error ? (
-          <ErrorNotice title={doc ? 'Quotation was not created' : 'Preview not available'} {...(doc ? {} : { onRetry: () => void load() })}>
+          <ErrorNotice title={doc ? 'Draft was not finalised' : 'Preview not available'} {...(doc ? {} : { onRetry: () => void load() })}>
             {error}
           </ErrorNotice>
         ) : null}

@@ -77,7 +77,7 @@ export function PriceDriftBanner({ orderId, drift, status, canUpdate }: { orderI
   }
 
   return (
-    <section aria-labelledby="drift-h" className="flex flex-col gap-3 rounded-card border border-accent/30 bg-accent/[0.08] p-4 sm:p-5">
+    <section id="prices" aria-labelledby="drift-h" className="scroll-mt-24 flex flex-col gap-3 rounded-card border border-accent/30 bg-accent/[0.08] p-4 sm:p-5">
       <div className="flex items-start gap-3">
         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-accent-strong" aria-hidden />
         <h2 id="drift-h" className="font-semibold text-accent-strong tabular-nums">

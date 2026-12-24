@@ -9,6 +9,8 @@ import { listComplaintQueue } from '@/lib/complaints/queue';
 import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
 import { dealerRequests, ownPendingDealers } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
+import { CountPills } from '@/components/list-tools';
+import { countNeeds } from '@/lib/missing-needs';
 import { PageBackLink } from '@/components/page-back-link';
 import { SettingsRow } from '@/components/ui/settings-list';
 import { buttonVariants } from '@/components/ui/button';
@@ -50,7 +52,7 @@ const TAB: Record<PendingTab, Meta> = {
   mine: { label: 'Sent for approval', note: 'What you sent, and where it stands', group: 'follow', icon: Send, count: (c) => c.mySubmissions },
   waiting: { label: 'With the photo team', note: 'Photos you are waiting for', group: 'follow', icon: Clock3, count: (c) => c.waitingOnGraphics },
   'staff-photo': { label: 'Staff photos needed', note: 'People without a photo on their ID card', group: 'tidy', icon: IdCard, count: (c) => c.staffNeedPhoto },
-  photos: { label: 'Dealer logos', note: 'Dealers without a logo, and new products without a photo', group: 'tidy', icon: ImagePlus, count: (c) => c.productsNeedMedia + c.dealerLogos },
+  photos: { label: 'Dealer logos', note: 'Dealers without a logo', group: 'tidy', icon: ImagePlus, count: (c) => c.productsNeedMedia + c.dealerLogos },
   details: { label: 'Products to complete', note: 'Live products missing a photo, minimum order or packing', group: 'tidy', icon: ListChecks, count: (c) => c.productsNeedDetails },
 };
 const ORDER = Object.keys(TAB) as PendingTab[];
@@ -58,14 +60,16 @@ const GROUP_TITLE: Record<Group, string> = { decide: 'Needs your decision', foll
 
 /** Logos and new products share a list; its name follows what is in it. */
 const labelOf = (t: PendingTab, c: PendingCounts) => (t === 'photos' && c.productsNeedMedia ? (c.dealerLogos ? 'Product photos and dealer logos' : 'Product photos') : TAB[t].label);
+/** Never claims products are waiting when only logos are. */
+const noteOf = (t: PendingTab, c: PendingCounts) => (t === 'photos' && c.productsNeedMedia ? (c.dealerLogos ? 'New products without a photo, and dealers without a logo' : 'New products without a photo') : TAB[t].note);
 
 /**
  * Everything waiting for this person. The first screen lists the queues in two groups, so a dealer waiting for an answer is never
  * behind catalogue housekeeping; each queue has its own address (`?tab=`). The queues follow the person's rights (pendingTabs,
  * mirrored by the database functions each one reads through). Only the approvals queue (manage_products) selects a price.
  */
-export default async function PendingPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const [profile, { tab: asked }] = await Promise.all([requireSession(), searchParams]);
+export default async function PendingPage({ searchParams }: { searchParams: Promise<{ tab?: string; need?: string }> }) {
+  const [profile, { tab: asked, need }] = await Promise.all([requireSession(), searchParams]);
   const allowed = pendingTabs(profile);
   if (!allowed.length) redirect('/?denied=1');
   if (!asked && allowed.length > 1) {
@@ -87,7 +91,7 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
     return (
       <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 pb-24 lg:pb-10">
         <h1 className="page-title">Pending</h1>
-        <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} />
+        <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} needs={await needCounts(tabs)} />
       </div>
     );
   }
@@ -102,8 +106,8 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
         </h1>
       </div>
       {/* The heading paints first; the list under it follows. */}
-      <Suspense key={tab} fallback={<SkeletonListPanel rows={4} thumb />}>
-        <Queue tab={tab} profile={profile} />
+      <Suspense key={`${tab}-${need ?? ''}`} fallback={<SkeletonListPanel rows={4} thumb />}>
+        <Queue tab={tab} profile={profile} need={need} />
       </Suspense>
     </div>
   );
@@ -112,10 +116,13 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
 async function OverviewSection({ profile, allowed }: { profile: SessionProfile; allowed: PendingTab[] }) {
   const counts = await getPendingCounts(profile);
   const tabs = ORDER.filter((t) => allowed.includes(t) && (t !== 'pricing' || counts.productsNeedPricing > 0));
-  return <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} />;
+  return <Overview tabs={tabs} counts={counts} graphics={isGraphics(profile)} needs={await needCounts(tabs)} />;
 }
 
-function Overview({ tabs, counts, graphics }: { tabs: PendingTab[]; counts: PendingCounts; graphics: boolean }) {
+/** The "Products to complete" list split by what is missing; none for people without that queue. */
+const needCounts = async (tabs: PendingTab[]) => (tabs.includes('details') ? countNeeds(await listMissingDetails()) : []);
+
+function Overview({ tabs, counts, graphics, needs }: { tabs: PendingTab[]; counts: PendingCounts; graphics: boolean; needs: ReturnType<typeof countNeeds> }) {
   // For the media team the photos and details are the job itself, not tidying up.
   const title = (g: Group) => (g === 'tidy' && graphics ? 'To do' : GROUP_TITLE[g]);
   const groups = (graphics ? (['tidy', 'decide', 'follow'] as const) : (['decide', 'tidy', 'follow'] as const)).map((g) => ({ g, items: tabs.filter((t) => TAB[t].group === g) })).filter(({ items }) => items.length);
@@ -134,13 +141,19 @@ function Overview({ tabs, counts, graphics }: { tabs: PendingTab[]; counts: Pend
                 {items.map((t) => {
                   const Icon = TAB[t].icon;
                   const n = TAB[t].count(counts);
+                  const split = t === 'details' ? needs.filter((x) => x.count) : [];
+                  if (split.length) {
+                    return split.map((x) => (
+                      <SettingsRow key={x.key} href={`/pending?tab=details&need=${x.key}`} icon={<Icon />} label={x.label} value={x.note} badge={<span className="text-[15px] font-medium text-ink-2 tabular-nums">{x.count}</span>} className="min-h-16" />
+                    ));
+                  }
                   return (
                     <SettingsRow
                       key={t}
                       href={`/pending?tab=${t}`}
                       icon={<Icon />}
                       label={labelOf(t, counts)}
-                      value={TAB[t].note}
+                      value={noteOf(t, counts)}
                       badge={n ? red && !(graphics && t === 'details') ? <CountBadge n={n} /> : <span className="text-[15px] font-medium text-ink-2 tabular-nums">{n}</span> : undefined}
                       className="min-h-16"
                     />
@@ -169,7 +182,7 @@ async function productList(filter: (p: MediaListItem) => boolean, pendingOnly = 
 }
 
 // Each PendingInbox is keyed by tab: a search typed on one tab does not follow to the next.
-async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfile }) {
+async function Queue({ tab, profile, need }: { tab: PendingTab; profile: SessionProfile; need?: string }) {
   if (tab === 'approvals') {
     const { rows, urls } = await listApprovals();
     return rows.length ? <ApprovalQueue rows={rows} urls={urls} /> : <Done title="No products awaiting approval">Products and price changes sent for approval appear here.</Done>;
@@ -237,16 +250,29 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
 
   if (tab === 'details') {
     const missing = await listMissingDetails();
-    const { products, urls } = await productList((p) => missing.has(p.id), false);
-    return products.length ? (
+    const split = countNeeds(missing);
+    const only = split.find((x) => x.key === need);
+    const { products, urls } = await productList((p) => (only ? (missing.get(p.id)?.includes(only.gap) ?? false) : missing.has(p.id)), false);
+    return missing.size ? (
       <div className="flex flex-col gap-2">
+        <CountPills
+          label="What is missing"
+          items={[
+            { key: 'all', label: 'All', count: missing.size, href: '/pending?tab=details', on: !only },
+            ...split.map((x) => ({ key: x.key, label: x.label, count: x.count, href: `/pending?tab=details&need=${x.key}`, on: only?.key === x.key })),
+          ]}
+        />
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p className="text-sm text-muted">These are already in the catalogue.</p>
           <Link href="/admin/products/import" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">
             Fill many at once in Excel
           </Link>
         </div>
-        <PendingInbox key={tab} kind="products" products={products.map((p) => ({ ...p, missing: missing.get(p.id) }))} urls={urls} />
+        {products.length ? (
+          <PendingInbox key={`${tab}-${only?.key ?? ''}`} kind="products" products={products.map((p) => ({ ...p, missing: missing.get(p.id) }))} urls={urls} />
+        ) : (
+          <Done title={`Nothing is missing ${only?.label.toLowerCase() ?? 'details'}`} />
+        )}
       </div>
     ) : (
       <Done title="Every live product has its details" />

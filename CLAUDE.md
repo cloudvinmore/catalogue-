@@ -663,3 +663,12 @@ Newer than the sections above: where they differ (metric strips, Workspace, B2C 
 - **Colour dots** go through `swatchBackground(hex, name)` (`lib/color-presets.ts`): the recorded shade, else a preset found in the name, else a neutral "no finish" gradient. The old default brown `#8B5A2B` on a name that is not teak counts as unrecorded. New colours start with an empty shade. A new dot uses it.
 - **Product page without measurements**: the card offers Call office (staff, `components/call-office.tsx`; not in Present mode) or WhatsApp and Call salesperson (dealers).
 - **Words**: a hidden product is brought back with **Restore** (never "Show again").
+
+## Selling flow, Pending, doors and owner screens (Pre-launch Batch 3, 2026-12-24, no SQL)
+- **A follow-up needs a reason** (`followupInputSchema` refuses a note that holds only the method and time), also when finishing with a customer.
+- **Drafts** are finalised with **Finalise draft** (not "Create quotation"); the maker reads Prepared by on a draft and Quoted by afterwards.
+- **Incomplete customer** = quick entry not completed, or a GST-registered dealer without a GSTIN (`lib/customers.ts`; the count, filter and badge "Details to add" use the same rule).
+- **Missing product details** are four needs (`lib/missing-needs.ts`), filtered by `/pending?tab=details&need=`. Dealer approval cards show `RequestFacts`.
+- **Expo leads** = customers with an EXPO-channel visit; visit counts, dates and event tags come from those visits only.
+- **Scoreboard This week** (`?range=week`, Monday to today): the one-day RPC is added up per day; products are counted over the whole range (`getRangeBoard`).
+- **Demand** Call / WhatsApp: the firm's phone from `admin_list_dealers` on the person's session (`loadFirmPhones`, owner and dealer approvers only). No service role.

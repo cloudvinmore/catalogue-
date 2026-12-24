@@ -11,6 +11,8 @@ type When = 'tomorrow' | 'two' | 'custom';
 export type FollowupDraft = { when: When; date: string; time: string; method: FollowupMethod; note: string };
 
 const DEFAULT_TIME = '10:30';
+/** One tap for the usual ones; anything else is typed. */
+const REASONS = ['Confirm their decision', 'Send the quotation', 'Discuss the price', 'Share more products'];
 const dateFor = (d: Pick<FollowupDraft, 'when' | 'date'>) => (d.when === 'tomorrow' ? addDaysIst(1) : d.when === 'two' ? addDaysIst(2) : d.date);
 const whenFor = (date: string): When => (date === addDaysIst(1) ? 'tomorrow' : date === addDaysIst(2) ? 'two' : 'custom');
 
@@ -76,10 +78,19 @@ export function FollowupFields({ draft, patch }: { draft: FollowupDraft; patch: 
           ))}
         </div>
       </div>
-      <label htmlFor={`${id}-note`} className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
-        Notes (optional)
-        <Textarea id={`${id}-note`} rows={2} maxLength={FOLLOWUP_NOTE_MAX} value={draft.note} onChange={(e) => patch({ note: e.target.value })} className="text-base font-normal" />
-      </label>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-note`} className="text-[13px] font-semibold text-ink-2">
+          Reason
+        </label>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Common reasons">
+          {REASONS.map((r) => (
+            <button key={r} type="button" aria-pressed={draft.note === r} onClick={() => patch({ note: draft.note === r ? '' : r })} className={choiceChip(draft.note === r)}>
+              {r}
+            </button>
+          ))}
+        </div>
+        <Textarea id={`${id}-note`} required rows={2} maxLength={FOLLOWUP_NOTE_MAX} value={draft.note} onChange={(e) => patch({ note: e.target.value })} placeholder="What should be done or asked" className="text-base font-normal" />
+      </div>
     </div>
   );
 }

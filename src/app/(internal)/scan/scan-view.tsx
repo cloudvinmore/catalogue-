@@ -68,9 +68,10 @@ export function ScanView({
     router.push(skuHref(sku));
   }
 
-  // When the camera fails, put the cursor in the typed lookup so the job carries on in seconds.
+  // When the camera fails, put the cursor in the typed lookup so the job carries on in seconds. Not on touch: the keyboard
+  // would cover "Retry camera".
   useEffect(() => {
-    if (cameraDown) inputRef.current?.focus({ preventScroll: true });
+    if (cameraDown && window.matchMedia('(pointer: fine)').matches) inputRef.current?.focus({ preventScroll: true });
   }, [cameraDown]);
 
   useEffect(() => {

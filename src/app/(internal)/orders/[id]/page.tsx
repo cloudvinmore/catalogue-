@@ -88,6 +88,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <span className="font-semibold text-ink">{c.business || c.name}</span>
           )}
           <SegmentBadge segment={c.segment} short />
+          {order.madeBy ? (
+            <span>
+              {order.status === 'DRAFT' ? 'Prepared by' : 'Quoted by'} {order.madeBy}
+            </span>
+          ) : null}
           {order.revisionOfId ? (
             <Link href={`/orders/${order.revisionOfId}`} className="tabular-nums underline-offset-4 hover:text-ink hover:underline">
               Revision of {order.revisionOfNumber ?? 'an earlier document'}
@@ -151,7 +156,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ) : null}
           <CustomerCard order={order} />
           <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 lg:p-6">
-            <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} />
+            <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} addGstinHref={canOpen(profile, '/customers') && (c.segment === 'B2B_REGISTERED' || c.segment === 'ARCHITECT_DESIGNER') ? `/customers/${c.id}?edit=1` : undefined} />
             {steps.canEditNotes ? <NotesField orderId={order.id} notes={order.notes} /> : order.notes ? <p className="text-sm whitespace-pre-line break-words text-ink-2">{order.notes}</p> : null}
           </div>
         </aside>

@@ -1,5 +1,6 @@
 import 'server-only';
 import { SEGMENTS, SESSION_BRANDS, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { istDayEnd, istDayStart } from '@/lib/ist-date';
 import { sanitizeSearch } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 
@@ -54,23 +55,116 @@ export type DaySplit = {
   followUpsNextDay: number;
 };
 
+/** Every day from `from` to `to`, both included. */
+export const daysBetween = (from: string, to: string): string[] => {
+  const days: string[] = [];
+  for (let day = from; day <= to; day = nextDay(day)) days.push(day);
+  return days;
+};
+
+/**
+ * Several days as one board. The RPC answers one day, so visits, quotations and each person's figures are added up; the
+ * products are counted over the whole range instead, because adding up each day's top eight would miss some.
+ */
+export async function getRangeBoard(days: string[]): Promise<Scoreboard | null> {
+  const [boards, topProducts] = await Promise.all([Promise.all(days.map(getScoreboard)), getRangeProducts(days[0], days[days.length - 1])]);
+  if (!topProducts || boards.some((b) => !b)) return null;
+  const all = boards as Scoreboard[];
+  const summary = { ...all[0].summary };
+  for (const board of all.slice(1)) for (const key of Object.keys(summary) as (keyof ScoreSummary)[]) summary[key] += board.summary[key];
+  const people = new Map<string, ScoreStaff>();
+  for (const row of all.flatMap((b) => b.leaderboard)) {
+    const seen = people.get(row.staffId);
+    if (!seen) people.set(row.staffId, { ...row });
+    else {
+      seen.visitsCount += row.visitsCount;
+      seen.quotationsCount += row.quotationsCount;
+    }
+  }
+  const leaderboard = [...people.values()].sort((a, b) => b.visitsCount - a.visitsCount || b.quotationsCount - a.quotationsCount || a.fullName.localeCompare(b.fullName));
+  return { date: days[days.length - 1], summary, leaderboard, topProducts };
+}
+
+const BLOCK = 1000;
+
+/** The eight most quoted, then most viewed, products of a range: the same order as one day's board. No amount is selected. */
+async function getRangeProducts(first: string, last: string): Promise<ScoreProduct[] | null> {
+  const supabase = await createClient();
+  const from = istDayStart(first);
+  const to = istDayEnd(last);
+  const totals = new Map<string, { views: number; qty: number }>();
+  const add = (id: string, views: number, qty: number) => {
+    const total = totals.get(id) ?? { views: 0, qty: 0 };
+    totals.set(id, { views: total.views + views, qty: total.qty + qty });
+  };
+
+  for (let start = 0; ; start += BLOCK) {
+    const { data, error } = await supabase
+      .from('customer_visits')
+      .select('interested_product_ids')
+      .gte('visited_at', from)
+      .lt('visited_at', to)
+      .order('id')
+      .range(start, start + BLOCK - 1);
+    if (error) {
+      console.error('[scoreboard] views', error.code, error.message);
+      return null;
+    }
+    for (const row of data ?? []) for (const id of (row.interested_product_ids as string[] | null) ?? []) add(id, 1, 0);
+    if ((data ?? []).length < BLOCK) break;
+  }
+
+  for (let start = 0; ; start += BLOCK) {
+    const { data, error } = await supabase
+      .from('orders_quotes')
+      .select('items:order_items(product_id, requested_qty, verified_qty)')
+      .eq('doc_type', 'QUOTATION')
+      .neq('status', 'CANCELLED')
+      .or(`and(quoted_at.gte.${from},quoted_at.lt.${to}),and(quoted_at.is.null,updated_at.gte.${from},updated_at.lt.${to})`)
+      .order('id')
+      .range(start, start + BLOCK - 1);
+    if (error) {
+      console.error('[scoreboard] quoted', error.code, error.message);
+      return null;
+    }
+    const orders = (data ?? []) as unknown as { items: { product_id: string | null; requested_qty: number; verified_qty: number | null }[] }[];
+    for (const item of orders.flatMap((o) => o.items)) if (item.product_id) add(item.product_id, 0, Number(item.verified_qty ?? item.requested_qty));
+    if (orders.length < BLOCK) break;
+  }
+
+  if (!totals.size) return [];
+  const ids = [...totals.keys()];
+  const rows: ScoreProduct[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('products_public').select('id, name, sku_code, brand').in('id', ids.slice(i, i + 100));
+    if (error) {
+      console.error('[scoreboard] products', error.code, error.message);
+      return null;
+    }
+    for (const p of data ?? []) {
+      const total = totals.get(p.id as string)!;
+      rows.push({ productId: p.id as string, name: p.name as string, sku: p.sku_code as string, brand: p.brand as string, viewsCount: total.views, quotedQty: total.qty });
+    }
+  }
+  return rows.sort((a, b) => b.quotedQty - a.quotedQty || b.viewsCount - a.viewsCount || a.name.localeCompare(b.name)).slice(0, 8);
+}
+
 const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /**
- * The IST day's visits by customer type and by catalogue shown, plus the follow-ups due the next day. Counts only: no name or
+ * The IST days' visits by customer type and by catalogue shown, plus the follow-ups due the day after the last one. Counts only: no name or
  * number is selected. The owner's session, so RLS applies. Null = it could not be read.
  */
-export async function getDaySplit(date: string): Promise<DaySplit | null> {
+export async function getDaySplit(date: string, last = date): Promise<DaySplit | null> {
   const supabase = await createClient();
-  const from = new Date(`${date}T00:00:00+05:30`);
-  const to = new Date(from.getTime() + 86_400_000);
+  const from = new Date(istDayStart(date));
+  const to = new Date(istDayEnd(last));
   const segments = Object.fromEntries(SEGMENTS.map((s) => [s, 0])) as DaySplit['segments'];
   const brands = Object.fromEntries(SESSION_BRANDS.map((b) => [b, 0])) as DaySplit['brands'];
 
-  const followUps = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').eq('due_date', nextDay(date));
+  const followUps = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').eq('due_date', nextDay(last));
 
   // A busy expo day can pass PostgREST's row limit: read it in blocks.
-  const BLOCK = 1000;
   for (let start = 0; ; start += BLOCK) {
     const { data, error } = await supabase
       .from('customer_visits')

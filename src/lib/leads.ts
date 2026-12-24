@@ -2,7 +2,7 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { signPrivatePaths } from '@/lib/products';
 import { listSalesExecutives } from '@/lib/customers';
-import { CHANNEL_LABEL, type HealthStatus, type Segment, type VisitChannel } from '@/lib/customer-shared';
+import type { HealthStatus, Segment } from '@/lib/customer-shared';
 
 export type LeadRow = {
   id: string;
@@ -23,9 +23,7 @@ export type LeadRow = {
   categories: string[];
   products: string[];
   latestDoc: string;
-  visitsInRange: number;
   events: string[];
-  channels: string[];
   profileComplete: boolean;
 };
 
@@ -36,13 +34,12 @@ const SEGMENTS = ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DES
 const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'];
 const chunk = <T,>(arr: T[], n: number) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
-/** Admin only (the page enforces it, and RLS lets only sales/admin read customers anyway). Up to 1,000 customers per query. */
+/** Customers with at least one expo visit. Admin only (the page enforces it, and RLS lets only sales/admin read customers anyway). Up to 1,000 customers per query. */
 export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags: string[]; salesmen: { id: string; full_name: string }[]; truncated: boolean }> {
   const supabase = await createClient();
   const from = f.from && DATE.test(f.from) ? f.from : undefined;
   const to = f.to && DATE.test(f.to) ? f.to : undefined;
   const tag = f.tag?.trim().slice(0, 40) || undefined;
-  const filterVisits = !!(from || to || tag);
 
   let q = supabase
     .from('customers')
@@ -50,8 +47,10 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
       `id, full_name, mobile_number, whatsapp_number, business_name, segment, gstin, gst_health_status, visit_count, last_visited_at,
        billing_address, shipping_address, card_front_url, card_back_url, assigned_salesman_id, profile_complete,
        salesman:profiles!assigned_salesman_id(full_name),
-       customer_visits${filterVisits ? '!inner' : ''}(visited_at, event_tag, channel, interested_categories, interested_product_ids)`,
+       customer_visits!inner(visited_at, event_tag, channel, interested_categories, interested_product_ids)`,
     )
+    // Only people met at an expo: a showroom, phone or site visit does not make an expo lead.
+    .eq('customer_visits.channel', 'EXPO')
     .order('last_visited_at', { ascending: false })
     .limit(1001);
   if (from) q = q.gte('customer_visits.visited_at', `${from}T00:00:00+05:30`);
@@ -63,7 +62,7 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
 
   const [{ data, error }, { data: tagRows }, people] = await Promise.all([
     q,
-    supabase.from('customer_visits').select('event_tag').limit(5000),
+    supabase.from('customer_visits').select('event_tag').eq('channel', 'EXPO').limit(5000),
     listSalesExecutives(),
   ]);
   if (error) throw new Error(error.message);
@@ -88,7 +87,7 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
   const cardUrls = await signPrivatePaths('visiting-cards', cardPaths, 60 * 60);
 
   const rows: LeadRow[] = page.map((c) => {
-    const visits = (c.customer_visits ?? []) as { event_tag: string; channel: VisitChannel; interested_categories?: string[]; interested_product_ids?: string[] }[];
+    const visits = (c.customer_visits ?? []) as { visited_at: string; event_tag: string; interested_categories?: string[]; interested_product_ids?: string[] }[];
     const cats = [...new Set(visits.flatMap((v) => v.interested_categories ?? []))];
     const prods = [...new Set(visits.flatMap((v) => v.interested_product_ids ?? []))].map((id) => names.get(id) ?? 'Product');
     return {
@@ -98,8 +97,9 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
       whatsapp: c.whatsapp_number ?? c.mobile_number,
       business: c.business_name ?? '',
       segment: c.segment,
-      visitCount: Number(c.visit_count),
-      lastVisited: c.last_visited_at,
+      // Expo visits only (inside the chosen days), not the customer's whole history.
+      visitCount: visits.length,
+      lastVisited: visits.map((v) => v.visited_at).sort().at(-1) ?? c.last_visited_at,
       gstin: c.gstin ?? '',
       health: c.gst_health_status,
       salesman: c.salesman?.full_name ?? '',
@@ -110,12 +110,12 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
       categories: cats,
       products: prods,
       latestDoc: latestDoc.get(c.id) ?? '',
-      visitsInRange: visits.length,
       events: [...new Set(visits.map((v) => v.event_tag))],
-      channels: [...new Set(visits.map((v) => CHANNEL_LABEL[v.channel]))],
       profileComplete: c.profile_complete !== false,
     };
   });
+
+  rows.sort((a, b) => Date.parse(b.lastVisited) - Date.parse(a.lastVisited));
 
   return {
     rows,

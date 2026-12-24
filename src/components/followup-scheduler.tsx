@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { scheduleFollowup, updateFollowupStatus } from '@/app/(internal)/customers/actions';
+import { RescheduleDialog } from '@/app/(internal)/customers/followups-tab';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
@@ -64,6 +65,7 @@ export function CustomerFollowupsPanel({
   const [pending, start] = useTransition();
   const today = todayIstDate();
   const [adding, setAdding] = useState(false);
+  const [moving, setMoving] = useState<FollowupRow | null>(null);
   const planned = items.some((i) => i.status === 'OPEN');
 
   function act(id: string, status: 'DONE' | 'DISMISSED') {
@@ -122,7 +124,7 @@ export function CustomerFollowupsPanel({
                   {item.note ? <p className={cn('mt-1 text-[15px] break-words', open ? 'text-ink' : 'text-muted')}>{item.note}</p> : null}
                 </div>
                 {open ? (
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
                       variant="outline"
@@ -131,6 +133,9 @@ export function CustomerFollowupsPanel({
                       onClick={() => act(item.id, 'DONE')}
                     >
                       {pending && busyId === item.id ? <Loader2 className="animate-spin" /> : <Check aria-hidden />} Mark done
+                    </Button>
+                    <Button type="button" variant="outline" className="@max-md:flex-1" disabled={pending && busyId === item.id} onClick={() => setMoving(item)} aria-haspopup="dialog">
+                      Reschedule
                     </Button>
                     <Button type="button" variant="ghost" disabled={pending && busyId === item.id} onClick={() => act(item.id, 'DISMISSED')}>
                       Remove
@@ -144,6 +149,18 @@ export function CustomerFollowupsPanel({
       ) : null}
 
       {adding ? <FollowupScheduler customerId={customerId} visitId={visitId} onClose={() => setAdding(false)} /> : null}
+
+      {moving ? (
+        <RescheduleDialog
+          key={moving.id}
+          item={moving}
+          onClose={() => setMoving(null)}
+          onMoved={() => {
+            setMoving(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

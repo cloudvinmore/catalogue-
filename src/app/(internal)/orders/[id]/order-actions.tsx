@@ -1,5 +1,6 @@
 'use client';
 
+import Link from '@/components/app-link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, FilePlus2, Trash2, Undo2 } from 'lucide-react';
@@ -21,7 +22,7 @@ import { cn } from '@/lib/utils';
 /** What each finished step confirms, with the next thing to do. The page re-renders with the new status underneath. */
 const DONE: Record<string, string> = {
   cancel: 'Quotation cancelled.',
-  reopen: 'Back to draft. Change the items, then create the quotation.',
+  reopen: 'Back to draft. Change the items, then finalise it.',
 };
 
 /** What a failed step was, in words, for the error heading. */
@@ -59,7 +60,7 @@ const ErrorLine = ({ error, op }: { error: string | null; op?: string | null }) 
 
 /* ---------------------------------------------------------------- GST split */
 
-export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: string; gstType: GstType; editable: boolean; gstin: string | null }) {
+export function GstToggle({ orderId, gstType, editable, gstin, addGstinHref }: { orderId: string; gstType: GstType; editable: boolean; gstin: string | null; /** Where the GST number is added, for a customer who can have one. */ addGstinHref?: string }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   const options: [GstType, string, string][] = [
     ['INTRA_STATE', 'Within Kerala', 'CGST + SGST'],
@@ -103,6 +104,11 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
             ? 'No GST number saved. IGST chosen by hand.'
             : 'No GST number saved, so Kerala is selected.'}
       </p>
+      {!gstin && addGstinHref ? (
+        <Link href={addGstinHref} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-ink underline underline-offset-4">
+          Add GST number
+        </Link>
+      ) : null}
       <ErrorLine error={error} op={failedOp} />
     </div>
   );
@@ -114,7 +120,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
   const { run, busy, error, failedOp } = useOp(orderId);
   const [value, setValue] = useState(notes ?? '');
   const [saved, setSaved] = useState(false);
-  // A changed note holds Create quotation until it is saved (it saves on blur, which a tap on the button causes first).
+  // A changed note holds Finalise draft until it is saved (it saves on blur, which a tap on the button causes first).
   const dirty = value.trim() !== (notes ?? '').trim();
   useEffect(() => {
     setPendingSave('notes', dirty);
@@ -192,7 +198,7 @@ export function DraftMenu({ orderId, customer }: { orderId: string; customer: st
 }
 
 /**
- * A draft's one bar: the total and Preview, which holds Create quotation. Pinned to the bottom edge of a phone (the dock steps
+ * A draft's one bar: the total and Preview, which holds Finalise draft. Pinned to the bottom edge of a phone (the dock steps
  * aside), under the summary from a tablet up. It waits for edits still being saved, and for lines that hold the quotation back
  * (they say why themselves).
  */

@@ -59,7 +59,7 @@ export function CustomerRow({
               </Link>
             </h3>
             <SegmentBadge segment={row.segment} short />
-            <MissingBadge gstMissing={row.gstMissing} complete={row.profile_complete} />
+            <MissingBadge gstMissing={row.gstMissing} complete={row.profile_complete} href={`/customers/${row.id}${row.profile_complete ? '?edit=1' : '#complete-profile'}`} />
           </div>
           {contact ? <p className="mt-2 text-sm break-words text-ink-2">{contact}</p> : null}
           <p className="mt-0.5 text-sm text-ink-2 tabular-nums">{formatMobile(row.mobile_number)}</p>

@@ -22,7 +22,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
 import { dbMessage } from '@/lib/db-messages';
-import { VISIT_OUTCOMES } from '@/lib/followups-shared';
+import { VISIT_OUTCOMES, readFollowupNote } from '@/lib/followups-shared';
 
 const uuid = z.string().uuid();
 const CLOSE_FAILED = 'Unable to finish with this customer. Please try again.';
@@ -470,7 +470,12 @@ const followupInputSchema = z.object({
       const dt = new Date(Date.UTC(y, m - 1, day));
       return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === day;
     }, 'Choose a valid follow-up date.'),
-  note: z.string().trim().max(500, 'Note can be at most 500 characters.').optional(),
+  // The note carries the method and time too ("Call at 10:30 AM. …"), so the reason is what is left without them.
+  note: z
+    .string({ error: 'Add a reason for the follow-up.' })
+    .trim()
+    .max(500, 'Note can be at most 500 characters.')
+    .refine((n) => readFollowupNote(n).note !== '', 'Add a reason for the follow-up.'),
 });
 
 /** Schedule a follow-up reminder for a customer (session write; RLS scopes to own / manager team / owner). */

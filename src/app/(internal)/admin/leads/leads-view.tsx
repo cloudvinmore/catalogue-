@@ -26,8 +26,8 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
         WhatsApp: r.whatsapp,
         'Business name': r.business,
         Segment: SEGMENT_LABEL[r.segment],
-        'Visit count': r.visitCount,
-        'Last visited': fmt(r.lastVisited),
+        'Expo visits': r.visitCount,
+        'Last expo visit': fmt(r.lastVisited),
         GSTIN: r.gstin,
         'GST health': HEALTH_LABEL[r.health],
         'Assigned salesman': r.salesman,
@@ -37,7 +37,6 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
         'Interested categories': r.categories.join(', '),
         'Interested products': r.products.join(', '),
         'Latest draft or PI': r.latestDoc,
-        Channel: r.channels.join(', '),
         Profile: r.profileComplete ? 'Complete' : 'Incomplete',
       }));
       const ws = XLSX.utils.json_to_sheet(data);
@@ -54,7 +53,7 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-muted tabular-nums">
-          {rows.length} {rows.length === 1 ? 'visitor' : 'visitors'} saved at the expo
+          {rows.length} {rows.length === 1 ? 'visitor' : 'visitors'} met at the expo
           {truncated ? ', the 1,000 most recent. Use Filters to see others.' : ''}
         </p>
         {filters}
@@ -75,7 +74,7 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
             ) : undefined
           }
         >
-          {filtered ? 'Choose more days, or fewer filters.' : 'A visitor appears here as soon as staff save a visit.'}
+          {filtered ? 'Choose more days, or fewer filters.' : 'A visitor appears here once staff save an expo visit for them.'}
         </EmptyState>
       ) : (
         <>
@@ -100,13 +99,12 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-lg leading-tight font-semibold tabular-nums">{r.visitCount}</p>
-                    <p className="text-xs text-muted">{r.visitCount === 1 ? 'visit' : 'visits'}</p>
+                    <p className="text-xs text-muted">{r.visitCount === 1 ? 'expo visit' : 'expo visits'}</p>
                   </div>
                 </div>
                 <p className="mt-2 text-[13px] text-muted">
-                  Last visit {fmt(r.lastVisited)}
+                  Last expo visit {fmt(r.lastVisited)}
                   {r.salesman ? `, ${r.salesman}` : ''}
-                  {r.channels.length ? `, ${r.channels.join(', ')}` : ''}
                 </p>
                 {r.profileComplete ? null : <p className="mt-1 text-[13px] font-medium text-gold-ink">Details to complete</p>}
                 {r.categories.length ? <p className="mt-1 text-[13px] text-ink-2">{r.categories.join(', ')}</p> : null}
@@ -122,11 +120,10 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
                   <th className="px-4 py-3 font-medium">Visitor</th>
                   <th className="px-3 py-3 font-medium">Type</th>
                   <th className="px-3 py-3 font-medium">GST status</th>
-                  <th className="px-3 py-3 font-medium">Visits</th>
-                  <th className="px-3 py-3 font-medium">Last visit</th>
+                  <th className="px-3 py-3 font-medium">Expo visits</th>
+                  <th className="px-3 py-3 font-medium">Last expo visit</th>
                   <th className="px-3 py-3 font-medium">Salesperson</th>
                   <th className="px-3 py-3 font-medium">Interested in</th>
-                  <th className="px-3 py-3 font-medium">Met at</th>
                   <th className="px-3 py-3 font-medium">Details</th>
                   <th className="px-3 py-3 font-medium">Card</th>
                 </tr>
@@ -151,7 +148,6 @@ export function LeadsView({ rows, truncated, filtered, filters }: { rows: LeadRo
                     <td className="px-3 py-3 whitespace-nowrap text-muted">{fmt(r.lastVisited)}</td>
                     <td className="px-3 py-3 text-muted">{r.salesman}</td>
                     <td className="max-w-56 px-3 py-3 text-xs">{r.categories.join(', ')}</td>
-                    <td className="px-3 py-3 text-xs text-muted">{r.channels.join(', ')}</td>
                     <td className={r.profileComplete ? 'px-3 py-3 text-xs text-muted' : 'px-3 py-3 text-xs font-semibold text-gold-ink'}>{r.profileComplete ? '' : 'To complete'}</td>
                     <td className="px-3 py-3">
                       <CardThumb url={r.cardThumb} hasCard={r.hasCard} name={r.name} />

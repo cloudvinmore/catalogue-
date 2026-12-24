@@ -11,11 +11,14 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { DateInput } from '@/components/ui/date-input';
 import { ErrorNotice } from '@/components/ui/notice';
 import { requireRole } from '@/lib/auth/session';
+import { weekStart } from '@/lib/ist-date';
 import { CHANNEL_LABEL, SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, VISIT_CHANNELS } from '@/lib/customer-shared';
 import {
   AUDIT_ACTIONS,
   AUDIT_ACTION_LABEL,
+  daysBetween,
   getDaySplit,
+  getRangeBoard,
   getScoreboard,
   istDays,
   listPriceAudit,
@@ -32,7 +35,7 @@ export const dynamic = 'force-dynamic';
 
 const stamp = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Kolkata' });
 
-type Search = AuditFilters & { tab?: string };
+type Search = AuditFilters & { tab?: string; range?: string };
 
 export default async function ScoreboardPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requireRole(['super_admin']); // owner only: the /admin layout also admits catalogue editors
@@ -55,30 +58,50 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
           { key: 'audit', label: 'Dealer price log', href: '/admin/scoreboard?tab=audit' },
         ]}
       />
-      {tab === 'audit' ? <AuditTab filters={sp} /> : <BoardTab asked={sp.date} />}
+      {tab === 'audit' ? <AuditTab filters={sp} /> : <BoardTab asked={sp.date} week={sp.range === 'week'} />}
     </div>
   );
 }
 
 const NOT_LOADED = 'This feature is awaiting a system update. Contact technical support.';
 
-async function BoardTab({ asked }: { asked?: string }) {
+async function BoardTab({ asked, week }: { asked?: string; week: boolean }) {
   const { today, yesterday } = istDays();
   const parsed = parseDay(asked);
-  const date = parsed && parsed <= today ? parsed : today;
-  const before = istDays(Date.parse(`${date}T12:00:00+05:30`)).yesterday;
-  const [board, split, prior] = await Promise.all([getScoreboard(date), getDaySplit(date), getScoreboard(before)]);
+  const date = !week && parsed && parsed <= today ? parsed : today;
+  const dayBefore = istDays(Date.parse(`${date}T12:00:00+05:30`)).yesterday;
+  // The week runs from Monday to today, and is compared with the same weekdays a week earlier.
+  const days = week ? daysBetween(weekStart(today), today) : [date];
+  const earlier = week ? days.map((d) => new Date(Date.parse(`${d}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)) : [dayBefore];
+  const [board, split, prior] = await Promise.all([
+    week ? getRangeBoard(days) : getScoreboard(date),
+    getDaySplit(days[0], date),
+    week ? getRangeBoard(earlier) : getScoreboard(dayBefore),
+  ]);
+  const period: Period = week
+    ? { when: 'this week', before: 'last week', label: 'Last week', href: null, today: true }
+    : {
+        when: date === today ? 'today' : 'on this day',
+        before: date === today ? 'yesterday' : 'the day before',
+        label: date === today ? 'Yesterday' : 'The day before',
+        href: `/admin/scoreboard?date=${dayBefore}`,
+        today: date === today,
+      };
 
   return (
     <div className="flex flex-col gap-5">
-      <DateControls date={date} today={today} yesterday={yesterday} />
-      {board ? <Board board={board} split={split} prior={prior ? { date: before, label: date === today ? 'Yesterday' : 'The day before', visits: prior.summary.totalVisits, quotes: prior.summary.quotationsCount } : null} /> : <ErrorNotice title="Unable to load sales performance">{NOT_LOADED}</ErrorNotice>}
+      <DateControls date={date} today={today} yesterday={yesterday} week={week} />
+      {board ? (
+        <Board board={board} split={split} period={period} prior={prior ? { visits: prior.summary.totalVisits, quotes: prior.summary.quotationsCount } : null} />
+      ) : (
+        <ErrorNotice title="Unable to load sales performance">{NOT_LOADED}</ErrorNotice>
+      )}
     </div>
   );
 }
 
-/** The day after, in words ("tomorrow" only reads right for today). */
-const followUpLabel = (date: string) => (date === istDays().today ? 'Follow-ups due tomorrow' : 'Follow-ups due the next day');
+/** How the chosen day or week reads. `href` opens the earlier period, where the address can name it. */
+type Period = { when: string; before: string; label: string; href: string | null; today: boolean };
 
 function splitRows(board: Scoreboard, split: DaySplit) {
   const s = board.summary;
@@ -118,13 +141,14 @@ function SplitList({ title, rows }: { title: string; rows: readonly (readonly [s
   );
 }
 
-type Prior = { date: string; label: string; visits: number; quotes: number };
+type Prior = { visits: number; quotes: number };
 const nVisits = (n: number) => `${n} ${n === 1 ? 'visit' : 'visits'}`;
 const nQuotes = (n: number) => `${n} ${n === 1 ? 'quotation' : 'quotations'}`;
 
-function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | null; prior: Prior | null }) {
+function Board({ board, split, period, prior }: { board: Scoreboard; split: DaySplit | null; period: Period; prior: Prior | null }) {
   const s = board.summary;
-  const isToday = board.date === istDays().today;
+  const isToday = period.today;
+  const when = period.when;
   // A place in a ranking is earned: people with nothing on the day are named below it, without a number.
   const active = board.leaderboard.filter((r) => r.visitsCount || r.quotationsCount);
   const idle = board.leaderboard.filter((r) => !r.visitsCount && !r.quotationsCount);
@@ -132,10 +156,10 @@ function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | n
   if (!s.totalVisits && !s.quotationsCount && !active.length) {
     return (
       <section className="rounded-panel border border-line bg-surface p-5 shadow-contact sm:p-6">
-        <h2 className="font-display text-2xl leading-[1.15] text-balance text-ink">{isToday ? 'No visits or quotations yet today' : 'No visits or quotations on this day'}</h2>
+        <h2 className="font-display text-2xl leading-[1.15] text-balance text-ink">{isToday ? `No visits or quotations yet ${when}` : `No visits or quotations ${when}`}</h2>
         {prior ? (
           <p className="mt-2 text-[15px] text-ink-2 tabular-nums">
-            {prior.label} had {prior.visits || prior.quotes ? `${nVisits(prior.visits)} and ${nQuotes(prior.quotes)}` : 'none either'}.
+            {period.label} had {prior.visits || prior.quotes ? `${nVisits(prior.visits)} and ${nQuotes(prior.quotes)}` : 'none either'}.
           </p>
         ) : null}
         {split?.followUpsNextDay ? (
@@ -143,9 +167,9 @@ function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | n
             {split.followUpsNextDay} {split.followUpsNextDay === 1 ? 'follow-up is' : 'follow-ups are'} due {isToday ? 'tomorrow' : 'the next day'}.
           </p>
         ) : null}
-        {prior && (prior.visits || prior.quotes) ? (
-          <Link href={`/admin/scoreboard?date=${prior.date}`} replace scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}>
-            Show {prior.label.toLowerCase()}
+        {period.href && prior && (prior.visits || prior.quotes) ? (
+          <Link href={period.href} replace scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}>
+            Show {period.before}
           </Link>
         ) : null}
       </section>
@@ -156,8 +180,8 @@ function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | n
     <>
       {/* Locked PIs and their value are not shown: PI locking was retired (028), so both would read zero for ever. */}
       <dl className="grid grid-cols-2 gap-3">
-        <Tile label="Visits" value={String(s.totalVisits)} note={prior ? `${prior.label}: ${prior.visits}` : undefined} />
-        <Tile label="Quotations" value={String(s.quotationsCount)} note={prior ? `${prior.label}: ${prior.quotes}` : undefined} />
+        <Tile label="Visits" value={String(s.totalVisits)} note={prior ? `${period.label}: ${prior.visits}` : undefined} />
+        <Tile label="Quotations" value={String(s.quotationsCount)} note={prior ? `${period.label}: ${prior.quotes}` : undefined} />
       </dl>
 
       {split ? (
@@ -166,7 +190,7 @@ function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | n
           <SplitList title="Customer type" rows={splitRows(board, split).segments} />
           <SplitList title="Catalogue shown" rows={splitRows(board, split).brands} />
           <div className="min-w-0">
-            <h3 className="text-[13px] font-semibold text-ink-2">{followUpLabel(board.date)}</h3>
+            <h3 className="text-[13px] font-semibold text-ink-2">{isToday ? 'Follow-ups due tomorrow' : 'Follow-ups due the next day'}</h3>
             <p className="mt-2 text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{split.followUpsNextDay}</p>
           </div>
         </section>
@@ -192,14 +216,14 @@ function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | n
               ))}
             </ol>
           ) : board.leaderboard.length ? (
-            <p className="rounded-panel border border-line bg-surface px-5 py-6 text-sm text-muted">No visit or quotation by the sales team on this day.</p>
+            <p className="rounded-panel border border-line bg-surface px-5 py-6 text-sm text-muted">No visit or quotation by the sales team {when}.</p>
           ) : (
             <EmptyState icon={<ChartNoAxesColumn />} title="No sales staff yet">
               Active sales staff and managers who handle customers or quotations are ranked here.
             </EmptyState>
           )}
           {idle.length ? (
-            <Disclosure label={`Nothing ${isToday ? 'yet today' : 'on this day'} (${idle.length})`}>
+            <Disclosure label={`Nothing ${isToday ? 'yet ' : ''}${when} (${idle.length})`}>
               <p className="text-sm leading-relaxed text-ink-2">{idle.map((r) => r.fullName).join(', ')}</p>
             </Disclosure>
           ) : null}
@@ -231,7 +255,7 @@ function Board({ board, split, prior }: { board: Scoreboard; split: DaySplit | n
               ))}
             </ol>
           ) : (
-            <p className="rounded-panel border border-line bg-surface px-5 py-8 text-center text-sm text-muted">No product activity on this day.</p>
+            <p className="rounded-panel border border-line bg-surface px-5 py-8 text-center text-sm text-muted">No product activity {when}.</p>
           )}
         </section>
       </div>

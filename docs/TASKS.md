@@ -1512,7 +1512,7 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Owner: 063 applied on Supabase Cloud; all 7 check columns matched (`0 / 0 / 4 / true / 0 / false / true`), 2026-12-24.
 - [x] **Close complaint** asks for confirmation first.
 - [ ] After 063, live: take one chargeable repair and one return through every role; check the Bell for Dispatch, Accounts and Warehouse.
-- [ ] Not done here: photos and voice note on the dispatch ticket (Operations has no access to complaint media); the dealer approval screens do not show GSTIN and address yet (Batch 3).
+- [ ] Not done here: photos and voice note on the dispatch ticket (Operations has no access to complaint media); the dealer approval screens showed no GSTIN or address (done in Batch 3).
 
 ### Pre-launch Batch 2: product, search, catalogue, editing, banners, QR (2026-12-24, no SQL)
 - [x] Video starts on the first tap, with the poster showing until it plays.
@@ -1524,3 +1524,16 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Edit product: labelled colour boxes, clearer extra price button, "Unsaved changes" note.
 - [x] Banners: the Add tile is first on a phone. QR Studio: simpler button, copies box can be cleared.
 - [ ] Check on a phone: video first tap, Wonderwud header at 375px, product list, edit product colour boxes.
+
+### Pre-launch Batch 3: selling flow, Pending, doors, wording, owner screens (2026-12-24, no SQL)
+- [x] A follow-up needs a reason (one-tap suggestions); Reschedule on the customer page.
+- [x] "Finalise draft" on existing drafts; "Prepared by" / "Quoted by"; "Prices have changed", "Needs attention" and a missing GST number link to the fix.
+- [x] One rule for missing customer details (the count and the badge agree); phone filter pills no longer slide under the sort button.
+- [x] Register complaint button in a bottom bar. `/customers/new` mobile was already `type="tel"`.
+- [x] Pending: missing details split into Photo, Minimum order, Packing and Availability; dealer approval cards show town, GSTIN, address and brands; staff photo rows and logo subtitle fixed.
+- [x] Retry camera while the scanner is slow to start; softer dealer door; neutral help on the owner door.
+- [x] Dealer: cart actions in one bottom bar on phones, mobile number formatted on Account, scroll hint on Home categories.
+- [x] Expo leads lists only customers with an Expo visit (counts, dates and event tags too); Scoreboard has This week (Monday to today, against the same days last week); Demand has Call and WhatsApp for the owner and dealer approvers.
+- [ ] Check on a phone: dealer cart bar, scanner Retry, Demand buttons, Scoreboard pills, follow-up reason.
+- [ ] Not done: a salesperson without dealer approval rights has no Call button on Demand (they cannot read a firm's phone without new SQL).
+- [ ] Expo leads counts only visits saved as Expo: a walk-up entered on the full customer form saves as Showroom unless the channel is Expo.

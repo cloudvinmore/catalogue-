@@ -39,7 +39,7 @@ export const metadata: Metadata = { title: 'Customer' };
 
 const inviteExpiry = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
-export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ next?: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ next?: string; edit?: string }> }) {
   const profile = await requirePermission('manage_customers');
   const showOrders = canWorkOrders(profile);
   const canLookbook = canOpen(profile, '/catalogue/lookbook');
@@ -90,7 +90,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <SegmentBadge segment={c.segment as Segment} />
-            <MissingBadge gstMissing={isGstMissing(c.segment as Segment, c.gstin)} complete={c.profile_complete !== false} />
+            <MissingBadge
+              gstMissing={isGstMissing(c.segment as Segment, c.gstin)}
+              complete={c.profile_complete !== false}
+              href={c.profile_complete === false ? '#complete-profile' : '#contact'}
+            />
             {c.gstin ? <HealthBadge status={c.gst_health_status} /> : null}
             <span className="text-[13px] text-muted tabular-nums">
               {visitCount} {visitCount === 1 ? 'visit' : 'visits'}
@@ -141,6 +145,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       </div>
 
       {c.profile_complete === false ? (
+        <div id="complete-profile" className="scroll-mt-24">
         <CompleteProfileForm
           userId={profile.id}
           customerId={c.id}
@@ -150,6 +155,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           mockMode={isGstMockMode() && !isGstLookupOff()}
           gstOff={isGstLookupOff()}
         />
+        </div>
       ) : null}
       {notes ? <p className="rounded-card border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{notes}</p> : null}
 
@@ -249,13 +255,14 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         />
       ) : null}
 
-      <section className="rounded-card border border-line bg-surface p-4 sm:p-6">
+      <section id="contact" className="scroll-mt-24 rounded-card border border-line bg-surface p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg leading-tight font-semibold">Contact</h2>
           <EditCustomer
             customerId={c.id}
             takesGstin={c.segment === 'B2B_REGISTERED' || c.segment === 'ARCHITECT_DESIGNER'}
             executives={assignable}
+            openOnLoad={sp.edit === '1'}
             initial={{
               full_name: c.full_name,
               mobile_number: c.mobile_number,
