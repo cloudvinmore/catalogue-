@@ -77,9 +77,8 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
     return (
       <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 pb-24 lg:pb-10">
         <h1 className="page-title">Pending</h1>
-        <Suspense fallback={<div className="grid items-start gap-6 md:grid-cols-2"><SkeletonListPanel rows={4} /><SkeletonListPanel rows={3} /></div>}>
-          <OverviewSection profile={profile} allowed={allowed} />
-        </Suspense>
+        {/* No boundary of its own: `loading.tsx` already shows this title, and React holds a second reveal back for 300 ms. */}
+        <OverviewSection profile={profile} allowed={allowed} />
       </div>
     );
   }

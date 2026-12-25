@@ -1,5 +1,5 @@
-import { ListPageSkeleton } from '@/components/page-skeletons';
+import { PendingSkeleton } from '@/components/page-skeletons';
 
 export default function Loading() {
-  return <ListPageSkeleton label="Loading pending items" narrow thumb />;
+  return <PendingSkeleton />;
 }

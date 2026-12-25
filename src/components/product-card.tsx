@@ -1,10 +1,10 @@
-import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
 import { ColourAvailability } from '@/components/colour-availability';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { ProductPhoto } from '@/components/product-photo';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
+import { TapLink } from '@/components/tap-link';
 import { BrandMark } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -38,7 +38,7 @@ export function ProductCard({
   shortlist?: boolean;
   /** People who identify products by code on a call and see no price (Operations, Digital Marketing). Never while presenting. */
   showCode?: boolean;
-  /** Defaults false: avoid prefetching 24+ dynamic product routes while scrolling a grid. */
+  /** Defaults false: avoid prefetching 24+ dynamic product routes while scrolling a grid. `TapLink` fetches the skeleton on touch. */
   prefetch?: boolean;
 }) {
   const price = card.price;
@@ -61,7 +61,7 @@ export function ProductCard({
             className="absolute top-2.5 right-2.5 z-20"
           />
         )}
-        <Link href={href} prefetch={prefetch} data-cursor="view" className="press block">
+        <TapLink href={href} prefetch={prefetch} data-cursor="view" className="press block">
           <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact transition-shadow duration-500 ease-[var(--ease-arch)] group-hover:shadow-lift after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset after:transition-[box-shadow] after:duration-300 group-hover:after:ring-gold/45">
             {card.heroUrl ? (
               <ProductPhoto
@@ -89,10 +89,10 @@ export function ProductCard({
               <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-xs font-semibold text-ink">{card.recency}</span>
             ) : null}
           </span>
-        </Link>
+        </TapLink>
       </div>
 
-      <Link href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
+      <TapLink href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
           <span className={cn('line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary', price && 'min-h-[2.6em]')}>{card.name}</span>
@@ -128,7 +128,7 @@ export function ProductCard({
           </span>
         ) : null}
         </span>
-      </Link>
+      </TapLink>
     </div>
   );
 }

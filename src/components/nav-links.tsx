@@ -44,6 +44,13 @@ export function NavIcon({ icon, className }: { icon: IconKey; className?: string
   return <Icon className={className} aria-hidden />;
 }
 
+/**
+ * Dock tabs whose empty skeleton is fetched ahead, so a tap shows it at once. `auto` stops at the route's `loading.tsx`: no page
+ * code runs, and no database is read, because these routes have no layout of their own and no permission read in middleware.
+ * Everything under /admin, /team, /demand and /complaints stays fetched on tap (`app-link.tsx`).
+ */
+const SKELETON_AHEAD = new Set(['/customers', '/orders', '/pending']);
+
 function Badge({ n, className }: { n?: number; className?: string }) {
   if (!n) return null;
   return (
@@ -82,6 +89,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
             <li key={item.href} className="min-w-0 lg:w-[5.75rem]">
               <Link
                 href={item.href}
+                prefetch={SKELETON_AHEAD.has(item.href) ? 'auto' : undefined}
                 onClick={(e) => {
                   // A new tab or window leaves this page where it is.
                   if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pathname !== item.href) setTapped(item.href);

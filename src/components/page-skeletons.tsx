@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils';
 
 /*
  * Route loading screens. Each `loading.tsx` picks one, so a tap changes the screen at once while the server reads from Cloud.
- * Shapes only: nothing here knows who is signed in or what they may see.
+ * Shapes only: nothing here knows who is signed in or what they may see. The dock and the product tiles
+ * fetch these ahead of a tap (`nav-links.tsx`, `tap-link.tsx`), so never read data or name a customer, a price or a brand here.
  */
 
 /** Title, filter pills and one list panel: queues, team, leads. */
@@ -64,20 +65,57 @@ export function GridPageSkeleton({ label, tiles = 8 }: { label: string; tiles?: 
   );
 }
 
-/** Customers and Quotations: title and action, search, the metric strip, filters, then cards. No figures, so nothing to leak. */
-export function CardListSkeleton({ label }: { label: string }) {
+/**
+ * The page's own name, on screen from the first frame. Only for a title that is the same for everyone who can open the page. Hidden
+ * from screen readers: the region already says "Loading …", and the page brings the real heading.
+ */
+function SkeletonTitle({ children }: { children: string }) {
   return (
-    <LoadingRegion label={label} className="flex flex-col gap-5 pb-24 lg:pb-10">
+    <p aria-hidden className="page-title min-w-0">
+      {children}
+    </p>
+  );
+}
+
+/** Customers and Quotations: title and action, search, (tabs,) filters, then cards. No figures, so nothing to leak. */
+export function CardListSkeleton({ label, title, tabs = false }: { label: string; title: string; tabs?: boolean }) {
+  return (
+    <LoadingRegion label={label} className="flex flex-col gap-4 pb-24 lg:pb-10">
       <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-8 w-40 rounded-field" />
+        <SkeletonTitle>{title}</SkeletonTitle>
         <Skeleton className="h-11 w-36 rounded-full" />
       </div>
-      <Skeleton className="h-12 w-full rounded-full" />
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-12 min-w-0 flex-1 rounded-full" />
+        <Skeleton className="h-12 w-12 shrink-0 rounded-full sm:w-28" />
+      </div>
+      {tabs ? (
+        <div className="flex min-h-12 items-center border-b border-line-strong sm:gap-6 sm:px-6">
+          {[0, 1].map((i) => (
+            <span key={i} className="flex flex-1 justify-center sm:flex-none">
+              <Skeleton className="h-4 w-24 rounded-tag" />
+            </span>
+          ))}
+        </div>
+      ) : null}
       <SkeletonChips count={4} />
       <div className="grid gap-3 xl:grid-cols-2">
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-60 w-full rounded-panel sm:h-48" />
         ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
+/** Pending: its title and the two groups of queues. */
+export function PendingSkeleton() {
+  return (
+    <LoadingRegion label="Loading pending items" className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 pb-24 lg:pb-10">
+      <SkeletonTitle>Pending</SkeletonTitle>
+      <div className="grid items-start gap-6 md:grid-cols-2">
+        <SkeletonListPanel rows={4} />
+        <SkeletonListPanel rows={3} />
       </div>
     </LoadingRegion>
   );

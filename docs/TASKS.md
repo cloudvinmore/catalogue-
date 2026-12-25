@@ -1592,3 +1592,10 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Smaller photo copies for lists, order lines, brand tiles and Home banners behind `SUPABASE_IMAGE_TRANSFORMS`, off; `scripts/check-image-presets.ts`.
 - [ ] Supabase Pro: change compute from Nano to Micro, decide on the Spend Cap, switch on leaked password protection.
 - [ ] Then Storage > Settings > Enable Image Transformations, set `SUPABASE_IMAGE_TRANSFORMS=true` on a Vercel preview, compare 400 and 480 px on a phone, then production.
+
+### Tap speed, Batch A (2026-12-25, no SQL)
+- [x] Customers, Quotations and Pending show their skeleton, with the real title, as soon as the dock tab is tapped.
+- [x] Product tiles fetch the empty product skeleton as the finger goes down; a scroll sends nothing and the page never runs early.
+- [x] Pending overview no longer holds its list back behind a second skeleton. The planned streaming of the other lists was dropped after timing it: lists would arrive up to 200 ms later.
+- [ ] After deploy: on a phone, tap through the dock and a product as owner, sales and dealer; check Back, Show more and a refused page.
+- [ ] A day after deploy: compare the log timings with the audit, then Batch B (wake-up call, middleware permission read, photo link signing).
