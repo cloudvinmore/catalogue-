@@ -32,7 +32,7 @@ export function PasswordInput({
     inner.current?.focus({ preventScroll: true });
   }
   return (
-    <div className="relative">
+    <div className="relative w-full min-w-0">
       <Input ref={setRefs} type={shown ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" autoCorrect="off" className={cn('pr-12', className)} {...props} />
       <button
         type="button"

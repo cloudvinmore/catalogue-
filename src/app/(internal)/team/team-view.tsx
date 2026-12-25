@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Camera, ChevronDown, Crop, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { Camera, ChevronDown, Crop, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
 import { CardScansHeader } from '@/components/staff/card-scans-sheet';
 import type { CardScanSummary } from '@/lib/staff-card-scans-shared';
 import { DeviceInfoLabel } from '@/components/device-info-label';
@@ -27,6 +27,7 @@ import { EntityPicker } from '@/components/staff/entity-picker';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
 import { QrStylePicker } from '@/components/staff/qr-style-picker';
+import { ResetPasswordBox } from '@/components/staff/reset-password-box';
 import { runSafeAction } from '@/lib/net-action';
 import { entityOf } from '@/lib/entities';
 import type { CardQrStyle } from '@/lib/qr/card-qr';
@@ -539,7 +540,6 @@ function Member({
   const [turningOff, setTurningOff] = useState(false);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const [newPassword, setNewPassword] = useState('');
   const [qrStyle, setQrStyle] = useState<CardQrStyle>('logo');
   const [printErr, setPrintErr] = useState<string | null>(null);
   const serverFlags = JSON.stringify(m.permissions);
@@ -551,6 +551,7 @@ function Member({
     start(async () => {
       const res = await runSafeAction(fn);
       setMsg(res.ok ? { tone: 'ok', text: okText } : { tone: 'error', text: res.error ?? 'Failed' });
+      if (res.ok) showFlash(okText);
       refreshPendingCounts();
       router.refresh(); // also after a refusal, so a switch that was turned down snaps back to what is stored
     });
@@ -640,25 +641,7 @@ function Member({
             />
           </div>
 
-          <Field label="New password" hint="8+ characters with a letter and a number. They choose their own password when they next sign in.">
-            <div className="flex gap-2">
-              <PasswordInput autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
-              <Button
-                variant="outline"
-                disabled={pending || !newPassword}
-                className="shrink-0"
-                onClick={() =>
-                  run(async () => {
-                    const r = await resetMemberPassword(m.id, newPassword, owner);
-                    if (r.ok) setNewPassword('');
-                    return r;
-                  }, 'Password changed. Share it in person.')
-                }
-              >
-                <KeyRound /> Reset
-              </Button>
-            </div>
-          </Field>
+          <ResetPasswordBox disabled={pending} onReset={(pw) => resetMemberPassword(m.id, pw, owner)} />
 
           <CardSettings photo person={m} save={(change) => setMemberCard(m.id, change, owner)} />
           <CardPreview card={toCard(m)} qrStyle={qrStyle} onQrStyleChange={setQrStyle} />

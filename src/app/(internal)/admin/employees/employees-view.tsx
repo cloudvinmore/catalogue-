@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'reac
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, ChevronDown, Download, KeyRound, Loader2, Printer, ScanSearch, Search, SearchCheck, SearchX, UserPlus, X } from 'lucide-react';
+import { Archive, ChevronDown, Download, Loader2, Printer, ScanSearch, Search, SearchCheck, SearchX, UserPlus, X } from 'lucide-react';
 import { DeviceInfoLabel } from '@/components/device-info-label';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,8 @@ import { ENTITY_LIST, entityOf } from '@/lib/entities';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { QrStylePicker } from '@/components/staff/qr-style-picker';
+import { ResetPasswordBox } from '@/components/staff/reset-password-box';
+import { showFlash } from '@/components/flash';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Expand } from '@/components/motion/expand';
 import { DEFAULT_TEAM_ROLE, DEPARTMENTS, defaultPermissions, effectivePermissions, opsFunctions, sameDepartment, type OpsFunction, type PermissionSet } from '@/lib/auth/permissions';
@@ -761,7 +763,6 @@ function EmployeeItem({
     role: e.role as InternalRole,
     manager_id: e.manager_id ?? '',
   });
-  const [newPassword, setNewPassword] = useState('');
   const [renamingCode, setRenamingCode] = useState(false);
   const [nextCode, setNextCode] = useState(e.employee_code ?? '');
   const [printErr, setPrintErr] = useState<string | null>(null);
@@ -774,6 +775,7 @@ function EmployeeItem({
     start(async () => {
       const res = await runSafeAction(fn);
       setMsg(res.ok ? { tone: 'ok', text: okText } : { tone: 'error', text: res.error ?? 'Failed' });
+      if (res.ok) showFlash(okText);
       router.refresh(); // also after a refusal, so a switch that was turned down snaps back to what is stored
     });
 
@@ -960,26 +962,7 @@ function EmployeeItem({
             </div>
           </FloatingDialog>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="New password" hint={`8+ characters with a letter and a number. ${FIRST_SIGN_IN_NOTE}`} className="sm:col-span-2">
-              <PasswordInput autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
-            </Field>
-            <div className="flex items-start sm:items-end">
-              <Button
-                variant="outline"
-                disabled={pending || !newPassword}
-                onClick={() =>
-                  run(async () => {
-                    const r = await resetEmployeePassword(e.id, newPassword);
-                    if (r.ok) setNewPassword('');
-                    return r;
-                  }, 'Password changed. Share it with the staff member in person.')
-                }
-              >
-                <KeyRound /> Set password
-              </Button>
-            </div>
-          </div>
+          <ResetPasswordBox disabled={pending} isSelf={isSelf} onReset={(pw) => resetEmployeePassword(e.id, pw)} />
 
           {device ? <DeviceControls employee={e} device={device} isSelf={isSelf} pending={pending} run={run} /> : null}
 

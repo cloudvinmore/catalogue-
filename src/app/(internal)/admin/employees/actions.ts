@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
+import { authResetMessage, parseResetPassword } from '@/lib/auth/password-reset';
 import { CARD_REPLACE_REASONS, type CardReplaceReason } from '@/lib/staff-cards-shared';
 import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -320,12 +321,12 @@ export async function resetEmployeePassword(id: string, newPassword: string): Pr
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   if (!uuid.safeParse(id).success) return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
-  const pw = password.safeParse(newPassword);
-  if (!pw.success) return { ok: false, error: pw.error.issues[0]?.message ?? 'Weak password.' };
+  const pw = parseResetPassword(newPassword);
+  if (!pw.ok) return { ok: false, error: pw.error };
 
   const admin = createAdminClient();
-  const { error } = await admin.auth.admin.updateUserById(id, { password: pw.data });
-  if (error) return { ok: false, error: dbMessage(error) };
+  const { error } = await admin.auth.admin.updateUserById(id, { password: pw.password });
+  if (error) return { ok: false, error: authResetMessage(error) };
   const { data: person, error: flagError } = await admin
     .from('profiles')
     // Resetting your own password is choosing it; anyone else's is temporary.
@@ -335,6 +336,12 @@ export async function resetEmployeePassword(id: string, newPassword: string): Pr
     .maybeSingle();
   if (flagError) return { ok: false, error: 'The password was reset, but a new-password prompt was not set. Please try again.' };
   // Expo-day rescue: a locked-out person can sign in with the new password at once.
-  if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
+  if (person?.employee_code) {
+    try {
+      await clearFailures(signInKey(person.employee_code));
+    } catch (err) {
+      console.error('[staff] clear login failures', err);
+    }
+  }
   return { ok: true };
 }

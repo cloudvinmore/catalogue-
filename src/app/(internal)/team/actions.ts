@@ -6,11 +6,12 @@ import { authorize } from '@/lib/auth/session';
 import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
+import { authResetMessage, parseResetPassword } from '@/lib/auth/password-reset';
 import { writeCardChange } from '@/lib/staff-card-write';
 import { resetPersonalDevice } from '@/lib/device/team';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
+import { permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
 import type { SessionProfile } from '@/lib/types';
 import { dbMessage } from '@/lib/db-messages';
@@ -43,7 +44,11 @@ async function gate(leaderId: unknown): Promise<Gate> {
 async function loadMember(id: unknown, leaderId: string) {
   if (!uuid.safeParse(id).success) return null;
   const supabase = await createClient();
-  const { data } = await supabase.from('profiles').select('id, role, manager_id').eq('id', id as string).maybeSingle();
+  const { data, error } = await supabase.from('profiles').select('id, role, manager_id').eq('id', id as string).maybeSingle();
+  if (error) {
+    console.error('[team] loadMember', error.code ?? '', error.message);
+    return null;
+  }
   if (!data || data.manager_id !== leaderId || !isTeamRole(data.role)) return null;
   return data;
 }
@@ -172,17 +177,23 @@ export async function renewMemberCard(_id: string, _leaderId?: string): Promise<
 export async function resetMemberPassword(id: string, newPassword: string, leaderId?: string): Promise<ActionResult> {
   const g = await gate(leaderId);
   if (!g.ok) return g;
-  const pw = password.safeParse(newPassword);
-  if (!pw.success) return { ok: false, error: pw.error.issues[0]?.message ?? 'Weak password.' };
+  const pw = parseResetPassword(newPassword);
+  if (!pw.ok) return { ok: false, error: pw.error };
   if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
 
   const admin = createAdminClient();
-  const { error } = await admin.auth.admin.updateUserById(id, { password: pw.data });
-  if (error) return { ok: false, error: dbMessage(error) };
+  const { error } = await admin.auth.admin.updateUserById(id, { password: pw.password });
+  if (error) return { ok: false, error: authResetMessage(error) };
   // Service role, only after loadMember proved the person is on this team.
   const { data: person, error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id).select('employee_code').maybeSingle();
   if (flagError) return { ok: false, error: 'The password was reset, but a new-password prompt was not set. Please try again.' };
-  if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
+  if (person?.employee_code) {
+    try {
+      await clearFailures(signInKey(person.employee_code));
+    } catch (err) {
+      console.error('[staff] clear login failures', err);
+    }
+  }
   return { ok: true };
 }
 
