@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
-import type { ProductDetail } from '@/lib/catalogue-shared';
+import { formatBrandLabel, type ProductDetail } from '@/lib/catalogue-shared';
 import { PageBackLink } from '@/components/page-back-link';
 import { OpenAtTop } from '@/components/open-at-top';
 import { InterestTracker } from '@/components/interest-tracker';
@@ -122,8 +122,16 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
               model: {
                 ...extras.model,
                 poster: hero,
+                brandLabel: formatBrandLabel(detail.brand),
+                ...(!presenting ? { productCode: detail.sku_code } : {}),
                 ...(typeof detail.specs.dimensions === 'string' ? { dimensions: detail.specs.dimensions } : {}),
                 ...(detail.variants.length > 1 ? { manyColours: true } : {}),
+                ...(marked && viewer.priced
+                  ? {
+                      refCode: ref,
+                      roomWatermark: marks.watermark ? <StaffWatermark profile={viewer.profile} place="lightbox" /> : <PhotoMark />,
+                    }
+                  : {}),
                 ...(marked
                   ? {
                       overlay: (

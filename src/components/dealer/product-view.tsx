@@ -12,6 +12,7 @@ import { ExtrasActions } from '@/components/product-extras';
 import { ProductSpecsSection } from '@/components/product-specs-section';
 import { RecordRecentView } from '@/components/recently-viewed';
 import { getSessionProfile } from '@/lib/auth/session';
+import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerProductRef } from '@/lib/dealer/trace-code';
@@ -77,8 +78,16 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
               model: {
                 ...extras.model,
                 poster: hero,
+                brandLabel: formatBrandLabel(product.brand),
+                productCode: product.sku_code,
                 ...(typeof product.specs.dimensions === 'string' ? { dimensions: product.specs.dimensions } : {}),
                 ...(product.variants.length > 1 ? { manyColours: true } : {}),
+                ...(viewer.showPrices
+                  ? {
+                      refCode: ref,
+                      roomWatermark: <DealerWatermark viewer={viewer} place="lightbox" />,
+                    }
+                  : {}),
                 overlay: (
                   <>
                     <DealerWatermark viewer={viewer} place="lightbox" />

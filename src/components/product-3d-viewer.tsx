@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ModelViewerElement } from '@google/model-viewer';
+import { Camera } from 'lucide-react';
 import { ProductPhoto } from '@/components/product-photo';
 import { Button } from '@/components/ui/button';
 import type { ModelSize } from '@/lib/model-file';
@@ -9,8 +10,9 @@ import type { ModelPlacement } from '@/lib/product-extras-shared';
 import { cn } from '@/lib/utils';
 
 /*
- * The 3D stage (064), shared by the full-screen viewer and the preview on the edit screens. The library (about 1 MB with three.js) is
- * bundled from npm and fetched only when a stage is on screen; the model itself is fetched only by the element rendered then.
+ * The 3D stage (064), shared by the full-screen viewer, native 1:1 Floor AR, and the preview on the edit screens.
+ * The library (about 1 MB with three.js) is bundled from npm and fetched only when a stage is on screen; the model itself
+ * is fetched only by the element rendered then.
  */
 
 let library: Promise<unknown> | null = null;
@@ -30,10 +32,12 @@ function loadLibrary(): Promise<unknown> {
 const HERO_THETA = -30;
 const HERO_ORBIT = `${HERO_THETA}deg 76deg 105%`;
 
+export type ModelArStatus = 'not-presenting' | 'session-started' | 'object-placed' | 'failed';
+
 export type ModelStageHandle = {
   /** Glides back to the opening view. */
   reset: () => void;
-  /** True when this phone can place the model in the room. */
+  /** True when this phone can place the model in the room with native AR. */
   canPlace: () => boolean;
   /** Must be called straight from a tap: phones refuse to leave the browser otherwise. */
   place: () => Promise<void>;
@@ -43,13 +47,16 @@ export function ModelStage({
   src,
   iosSrc = null,
   placement,
+  arScale = 'auto',
   alt,
   poster = null,
   touchAction = 'none',
   spinning,
   onSpinStop,
   onReady,
+  onCanPlaceChange,
   onPlaceFailed,
+  onUseRoomStudio,
   className,
   children,
   ref,
@@ -57,6 +64,8 @@ export function ModelStage({
   src: string;
   iosSrc?: string | null;
   placement: ModelPlacement;
+  /** 'auto' (default) lets users pinch-resize so they are never trapped by an oversized piece; 'fixed' locks 1:1 physical scale. */
+  arScale?: 'auto' | 'fixed';
   alt: string;
   poster?: string | null;
   /** 'none' lets a finger tilt as well as turn. 'pan-y' leaves up and down to the page, for a small stage inside a scrolling form. */
@@ -66,8 +75,12 @@ export function ModelStage({
   onSpinStop: () => void;
   /** The model's size once it is on screen; null when it is lost or did not load. */
   onReady?: (size: ModelSize | null) => void;
+  /** Reports whether native AR (WebXR / Scene Viewer / Quick Look) is available on this device. */
+  onCanPlaceChange?: (canPlace: boolean) => void;
   /** The phone said it could open the room view and then could not. */
   onPlaceFailed?: () => void;
+  /** WebXR dom-overlay 1-tap escape hatch back to Room Camera Studio when floor tracking is slow or room is tight. */
+  onUseRoomStudio?: () => void;
   className?: string;
   /** Marks and labels drawn over the stage. */
   children?: React.ReactNode;
@@ -76,11 +89,12 @@ export function ModelStage({
   const el = useRef<ModelViewerElement | null>(null);
   const [libraryReady, setLibraryReady] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [arStatus, setArStatus] = useState<ModelArStatus>('not-presenting');
   const [progress, setProgress] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const events = useRef({ onSpinStop, onReady, onPlaceFailed });
+  const events = useRef({ onSpinStop, onReady, onCanPlaceChange, onPlaceFailed, onUseRoomStudio });
   useEffect(() => {
-    events.current = { onSpinStop, onReady, onPlaceFailed };
+    events.current = { onSpinStop, onReady, onCanPlaceChange, onPlaceFailed, onUseRoomStudio };
   });
 
   useEffect(() => {
@@ -111,6 +125,7 @@ export function ModelStage({
       setState('ready');
       const { x, y, z } = node.getDimensions();
       events.current.onReady?.({ width: x, height: y, depth: z });
+      events.current.onCanPlaceChange?.(Boolean(node.canActivateAR));
     });
     on('error', (d) => {
       console.error('[3d] model did not load', d.type);
@@ -121,7 +136,9 @@ export function ModelStage({
       if (d.source === 'user-interaction') events.current.onSpinStop();
     });
     on('ar-status', (d) => {
-      if (d.status === 'failed') events.current.onPlaceFailed?.();
+      const nextStatus = String(d.status ?? 'not-presenting') as ModelArStatus;
+      setArStatus(nextStatus);
+      if (nextStatus === 'failed') events.current.onPlaceFailed?.();
     });
     return () => {
       controller.abort();
@@ -154,7 +171,17 @@ export function ModelStage({
     },
   }));
 
+  const exitWebXRAndUseRoomStudio = () => {
+    const viewer = el.current;
+    // Trigger model-viewer's built-in WebXR exit control so the XR session terminates cleanly before opening camera.
+    const exitBtn = viewer?.shadowRoot?.querySelector<HTMLElement>('#default-exit-webxr-ar-button');
+    exitBtn?.click();
+    setArStatus('not-presenting');
+    events.current.onUseRoomStudio?.();
+  };
+
   const waiting = state !== 'ready';
+  const presentingAr = arStatus === 'session-started' || arStatus === 'object-placed';
 
   return (
     <div
@@ -173,7 +200,7 @@ export function ModelStage({
           loading="eager"
           ar
           ar-modes="webxr scene-viewer quick-look"
-          ar-scale="fixed"
+          ar-scale={arScale}
           ar-placement={placement}
           camera-controls
           camera-orbit={HERO_ORBIT}
@@ -192,6 +219,32 @@ export function ModelStage({
           {/* Ours replace these: the library's own room button and its loading bar. */}
           <span slot="ar-button" hidden />
           <span slot="progress-bar" hidden />
+
+          {/* WebXR dom-overlay (Android Chrome): minimal tracking hint + 1-tap escape hatch to Room Camera Studio */}
+          {presentingAr ? (
+            <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2.5 px-4">
+              <p
+                role="status"
+                className="glass-scrim rounded-full px-4 py-2 text-center text-[13px] font-medium text-on-scrim"
+              >
+                {arStatus === 'object-placed'
+                  ? arScale === 'fixed'
+                    ? 'Locked at 1:1 true scale · Drag to move'
+                    : 'Pinch to adjust · Drag to move'
+                  : 'Point slowly at open floor · Pinch to adjust'}
+              </p>
+              {onUseRoomStudio ? (
+                <button
+                  type="button"
+                  onClick={exitWebXRAndUseRoomStudio}
+                  className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full bg-on-scrim px-4 text-[13px] font-semibold text-scrim shadow-float active:scale-[0.97]"
+                >
+                  <Camera className="size-4" aria-hidden />
+                  Use Room Studio instead
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </model-viewer>
       ) : null}
 
@@ -237,4 +290,3 @@ export function ModelStage({
     </div>
   );
 }
-

@@ -527,14 +527,15 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 - **Amber text** (`gold-ink`) marks a setting that is missing or off and should not be ("Not set", "Set up on this device").
 - **No edge stripes, no chained dots** on cards and rows: a tint and a badge are enough, and facts are joined with a comma.
 
-## 3D viewer and room view (2026-12-24)
-- **Way in**: one `glass` pill, "View in 3D", 44px, on the top left of the photo stage at every size. It is the one corner nothing else uses: the counter is top right, the ref and dots are bottom centre. It steps aside for the video slide, and a product without a model shows nothing. Never put the 3D canvas inside the swiped photos: a turn and a swipe are the same gesture.
-- **Viewer**: the whole screen below 640px, a wide centred panel above. Name and one line of help, then the stage (soft light from `surface` to `paper`, one shadow on the floor), then one bar: Reset view and Auto-spin (icons alone on a phone), and the one solid button, View in your room.
-- **Turning**: one finger turns and tilts freely in the full-screen viewer, top and underside included. The small upload preview leaves up and down to the page.
-- **On the stage**: size bottom left, ref top right, both small `glass` tags. Nothing else.
-- **Loading**: the main photo stays until the model is ready, with a thin bar and "Loading 3D model…", then a 500ms fade. A failure keeps the faded photo and offers Try again on a card.
-- **Motion**: a slow turn at 14° a second that stops the moment someone takes hold and does not start again by itself; off at first under reduced motion. Reset view glides back the short way round.
-- **Computer**: the same button opens a small QR card. A phone that cannot do it is told which browser can.
+## 3D viewer and Room Camera Studio (2026-12-24, upgraded 2026-12-25)
+- **Way in**: one `glass` pill, "View in 3D", 44px, on the top left of the photo stage at every size. It steps aside for the video slide, and a product without a model shows nothing. Never put the 3D canvas inside the swiped photos: a turn and a swipe are the same gesture.
+- **360° Studio Turntable**: full-screen below 640px, a wide centred panel above. Name and one line of help, soft stage (`surface` to `paper`), then one bar: Reset view, Auto-spin, optional 1:1 Floor AR (when supported), and the primary solid CTA, **View in your room**.
+- **Room Camera Studio (default for "View in your room")**: full-screen (`100dvh`, safe-area aware) dark camera viewfinder (`bg-scrim`) with transparent Three.js overlay and frosted `glass-scrim` controls (all ≥ 44×44px, concentric radii `rounded-panel` / `rounded-field`).
+  - **Top bar**: compact `×` close + mode switcher pill (`Room Studio` | `1:1 Floor AR` or `360°`) at top-left; dedicated, well-spaced `⋮` menu button at top-right.
+  - **`⋮` menu**: `Take a photo`, `Edit furniture`, `Freeze room` / `Resume live camera`, `Lock position` / `Unlock position`, `Before / After`, `Reset placement`, `Switch to 1:1 Floor AR`, `Back to 360° view`.
+  - **Photo Mode & Preview**: collapses chrome to `Done`, `Clean photo | Showroom card` toggle, and a centred tactile Camera Shutter button. Captures exact `object-cover` room + 3D composite (zero prices; optional alabaster Showroom Card footer with INDFURN wordmark, product name, code when not presenting, and dimensions) into a Preview Sheet with **Save to gallery** (OS Share Sheet) and 1-tap **Download photo**.
+  - **Edit Drawer**: compact translucent bottom drawer keeping ≥ 65% of the live room visible above it, with three non-truncating tabs (`Size & Move` / `Rotate` / `Lighting` on phones; `Size & Move` / `Rotate & Angle` / `Light & Shadow` from `sm`), 44px `−`/`+` and 4-way precision Move buttons (tap + press-and-hold glide), `.studio-range` sliders, and `tabular-nums` readouts.
+  - **Fallback & 1:1 Floor AR**: camera permission/no-camera fallback offers Retry, Back to 360° studio, and a phone QR card. Native Floor AR defaults to flexible scaling (`ar-scale="auto"`) with a `1:1 Lock` toggle and a WebXR `dom-overlay` hint + **Use Room Studio instead** escape hatch.
 - **Upload**: the file row of the video and guide, with a turnable 4:3 preview above it and "Size in a room" under it.
 
 ## V3 polish pass (2026-12-24)

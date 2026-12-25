@@ -15,6 +15,14 @@ export type ShowcaseModel = ProductModel & {
   dimensions?: string;
   /** The product comes in several colours and the model has one. */
   manyColours?: boolean;
+  /** Product code for the optional Showroom Card photo footer (omitted in Present mode). */
+  productCode?: string;
+  /** Human-readable brand label (VESLA, Wonderwud, General) for Showroom Card photo footer. */
+  brandLabel?: string;
+  /** Forensic RefTag code ONLY for marked priced views (never set for owner or price-free roles). */
+  refCode?: string;
+  /** Watermark layer for full-screen Room Camera Studio (marked priced views only; no top-right RefTag collision). */
+  roomWatermark?: ReactNode;
   /** Reference and watermark: a modal dialog sits above anything on the page, so it carries its own. */
   overlay?: ReactNode;
 };

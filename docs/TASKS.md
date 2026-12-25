@@ -1544,13 +1544,18 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [ ] Check on a phone and tablet: brand strip crop and first product row.
 - [ ] Before go-live: `npx tsx scripts/seed-us-test-data.ts --remove --yes`.
 
-### 3D viewer and "View in your room" (2026-12-24, migration 064)
+### 3D viewer and "View in your room" (2026-12-24, migration 064; Room Camera Studio upgrade 2026-12-25, zero SQL)
 - [x] Migration 064: model columns, two read views, storage folder and file types, mirrored in 001 / 002.
 - [x] View in 3D on staff and dealer product pages; viewer with reset, auto-spin, size, room view and a QR code on computers.
 - [x] 3D model upload for managers and Digital Marketing, with a preview, real size, Floor / Wall and an optional iPhone file.
 - [x] `064_product_3d_ar_models.sql` applied on Cloud, every value in its check row as expected (confirmed by the owner, 2026-12-24).
 - [x] `npm run dealer:probe` with test dealer DL9001: every check passes (2026-12-24).
-- [ ] Upload one real model and check View in your room on an Android phone and an iPhone, floor and wall.
+- [x] **Dual-Mode Room Camera Studio + Upgraded 1:1 Floor AR (2026-12-25, zero SQL, zero new deps)**:
+  - Default "View in your room" now launches full-screen **Room Camera Studio** (`components/ar/room-camera-studio.tsx` + `room-three-stage.tsx`): instant 0-second live rear camera feed with transparent Three.js overlay, bounding-box auto-normalization (`45%–52%` viewport height), hard viewport clamping (`0.30×–2.20×`), jump-protected drag/pinch, and strict `MediaStreamTrack` / WebGL cleanup on close, unmount, and tab hide (`visibilitychange`).
+  - Top-right `⋮` frosted action menu with `Take a photo` (uncluttered Photo Mode + Camera Shutter + `Clean photo` / `Showroom card` composite engine `lib/ar/capture-room-photo.ts` + Preview Sheet with `Save to gallery` & `Download photo`), `Edit furniture` (`RoomEditDrawer`: `Size & Move` with 4-way tap/hold pad, `Rotate & Angle`, `Light & Shadow`), `Freeze room` / `Resume live camera`, `Lock position`, `Before / After` compare, and `Reset placement`.
+  - Upgraded native `1:1 Floor AR` (`product-3d-viewer.tsx`, `product-3d-modal.tsx`): `ar-scale="auto"` by default with a `1:1 Lock` toggle, WebXR `dom-overlay` tracking hint + 1-tap `Use Room Studio instead` escape hatch, and `xr-spatial-tracking=(self)` in `Permissions-Policy`.
+  - Verified via `scripts/check-ar-studio.ts` (48/48 math/clamp/crop checks), headless Chrome across `375×812`, `768×1024`, `1280×800` (75/75 checks + screenshot visual audit), `check-bundle.ts` (0 KB 3D first-load leak), `typecheck`, `lint`, and `build`.
+- [ ] Real-phone pass once pushed: test Room Camera Studio (congested room, `⋮` → Take a photo → Save to gallery, Edit Drawer, Freeze room) and 1:1 Floor AR on physical Android Chrome and iPhone Safari.
 
 ### V3 Polish — Batches A, B (Migration 065), and C (2026-12-24)
 - [x] **Batch A (`3d18430`, zero SQL):** selling flow, quotations (GST state confirmation, missing bank notice, PDF bank details, Valid until), customers (grouped follow-ups, Add follow-up modal, GSTIN for unregistered dealers, Clear all, unified `"Incomplete profile"`), catalogue (`"Available to order"`, available-first search), and sign-in doors (inline password prompt preserving typed ID).
@@ -1599,3 +1604,10 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Pending overview no longer holds its list back behind a second skeleton. The planned streaming of the other lists was dropped after timing it: lists would arrive up to 200 ms later.
 - [ ] After deploy: on a phone, tap through the dock and a product as owner, sales and dealer; check Back, Show more and a refused page.
 - [ ] A day after deploy: compare the log timings with the audit, then Batch B (wake-up call, middleware permission read, photo link signing).
+
+### Tap speed, Batch B (2026-12-25, no SQL)
+- [x] Wake-up call: returning to the app after 25 s or more sends one silent, empty, read-only request that wakes Supabase Auth and the database API before the first tap. Works in Present mode too.
+- [x] Middleware reads a person's role once per 30 s on Admin, Team, Demand, Operations and AI access; refusals are never kept, and every page still checks live.
+- [x] Small photo links are signed 24 at a time, and the next window's links are signed in the background before the changeover.
+- [x] `scripts/check-speed-b.ts`.
+- [ ] A day after deploy: repeat the idle log query (`getUser` / `my_profile` by seconds of quiet before the call) and compare with 18 / 34 ms warm and 224 / 304 ms after 25 to 60 s.

@@ -1491,3 +1491,43 @@ html[data-nav='done'] .nav-progress {
 html:has([data-live-camera]):not(:has([data-keep-mark])) [data-staff-wm='page'] {
   visibility: hidden;
 }
+
+/* Tactile dark-glass range slider for Room Camera Studio Edit Drawer (44px touch target, crisp thumb, zero default chrome). */
+.studio-range {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.studio-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--on-scrim) 24%, transparent);
+}
+.studio-range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--on-scrim);
+  border: 2px solid color-mix(in srgb, var(--scrim) 55%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--scrim) 45%, transparent);
+}
+.studio-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--on-scrim) 24%, transparent);
+}
+.studio-range::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--on-scrim);
+  border: 2px solid color-mix(in srgb, var(--scrim) 55%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--scrim) 45%, transparent);
+}
+.studio-range:focus-visible {
+  outline: 2px solid var(--on-scrim);
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
