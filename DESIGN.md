@@ -528,12 +528,14 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 - **Amber text** (`gold-ink`) marks a setting that is missing or off and should not be ("Not set", "Set up on this device").
 - **No edge stripes, no chained dots** on cards and rows: a tint and a badge are enough, and facts are joined with a comma.
 
-## 3D viewer and native room view (2026-12-24, refined 2026-12-25)
+## 3D viewer and room view (2026-12-24, refined 2026-12-25)
 - **Way in**: one `glass` pill, "View in 3D", 44px, on the top left of the photo stage at every size. It steps aside for the video slide, and a product without a model shows nothing. Never put the 3D canvas inside the swiped photos: a turn and a swipe are the same gesture.
-- **Minimal 360° Studio Modal**: full-screen below 640px, a wide centred panel above. Clean top bar with the product name (plus subtle dimensions line when available) and one `44×44px` Close (`×`) button. Pure, distraction-free 3D stage (soft radial studio light from `surface` to `paper`, one shadow on the floor, zero watermarks, zero `Ref ·` tags, zero prices). Calm bottom bar: `44×44px` Reset view and Auto-spin icon buttons on the left, and one prominent pill button, **View in your room**, on the right.
-- **Native Real AR**: launches directly on tap into Google Scene Viewer on Android (`ar-modes="scene-viewer quick-look webxr"`, native ARCore Depth + Instant Placement + built-in Photo & Video recording) and Apple AR Quick Look on iPhone, with `ar-scale="auto"` (and no `#allowsContentScaling=0` on `ios-src`) for smooth auto-fit, pinch-resize, drag, and rotation in tight rooms.
-- **Desktop / Non-AR**: when native AR is unavailable, a quiet **View in your room on phone** button opens a scannable QR card for the product page.
-- **Loading & Motion**: the main photo (`poster`) stays visible until the model is ready with a subtle progress bar (or a clean Retry card on network failure), then fades over 500ms. Gentle 14°/s turn after a 1200ms delay (stops on interaction; off under reduced motion); Reset view glides back the short way round.
+- **Minimal 360° Studio Modal**: full-screen below 640px, a wide centred panel above. Top bar: product name, a quiet dimensions pill (`tint`, 13px) under it, one 44px Close. Distraction-free stage (soft radial studio light from `surface` to `paper`, one shadow on the floor, zero watermarks, zero `Ref ·` tags, zero prices). Bottom bar: 44px Reset view and Auto-spin icon buttons on the left, and one primary pill on the right, **View in your room**, at every size.
+- **Opening the room**: the pill keeps its colour and place and reads `Opening AR camera…` with a spinner until the camera is up, then returns to normal when the person comes back. On Android the camera opens inside the page (WebXR); on iPhone it is Apple Quick Look.
+- **Over the camera**: one `glass-scrim` line at the bottom ("Move phone slowly over the floor · Pinch to adjust", then "Drag to move · Pinch to adjust", gone after 5 seconds) and a 48px Close at the top right. Nothing else.
+- **Computer**: the same pill opens a small card with a QR code, "Continue on your phone".
+- **When it cannot open**: one card above the bar with what happened, how to fix it and a single button (Copy link or Reload page). Never a silent button and never a technical word.
+- **Loading & Motion**: the main photo (`poster`) stays until the model is ready, with a 2px progress line along the foot of the stage (or a clean Retry card on network failure), then fades over 500ms. Gentle 14°/s turn after a 1200ms delay (stops on interaction; off under reduced motion); Reset view glides back the short way round.
 - **Upload**: the file row of the video and guide, with a turnable 4:3 preview above it and "Size in a room" under it.
 
 ## V3 polish pass (2026-12-24)

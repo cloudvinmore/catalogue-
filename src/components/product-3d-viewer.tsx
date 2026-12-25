@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ModelViewerElement } from '@google/model-viewer';
+import { X } from 'lucide-react';
 import { ProductPhoto } from '@/components/product-photo';
 import { Button } from '@/components/ui/button';
+import { appOpened, arModes, arProblemFor, arRoute, isInAppBrowser, type ArProblem } from '@/lib/ar-launch';
 import type { ModelSize } from '@/lib/model-file';
 import type { ModelPlacement } from '@/lib/product-extras-shared';
 import { cn } from '@/lib/utils';
@@ -27,6 +29,55 @@ function loadLibrary(): Promise<unknown> {
   return library;
 }
 
+/**
+ * Can this browser show the room through its own camera view (WebXR)? Asked once per stage, before the element is drawn, so the way
+ * in is settled long before a tap. The hit-test check is the library's own: it refuses WebXR without it.
+ */
+async function supportsWebXr(): Promise<boolean> {
+  const { xr } = navigator as Navigator & { xr?: { isSessionSupported?: (mode: string) => Promise<boolean> } };
+  const session = (window as { XRSession?: { prototype: object } }).XRSession;
+  if (!xr?.isSessionSupported || !session || !('requestHitTestSource' in session.prototype)) return false;
+  const answer = xr.isSessionSupported('immersive-ar').catch(() => false);
+  return Promise.race([answer, new Promise<boolean>((resolve) => setTimeout(resolve, 3000, false))]);
+}
+
+/**
+ * Chrome 156 on Android draws three.js projection layers behind the camera picture, so the furniture is there but never seen. Without
+ * this method three.js uses the older layer, which every version shows. Headsets keep it.
+ */
+function avoidInvisibleLayers() {
+  const binding = (window as { XRWebGLBinding?: { prototype: { createProjectionLayer?: unknown } } }).XRWebGLBinding;
+  if (binding && /Android/i.test(navigator.userAgent) && !/OculusBrowser/.test(navigator.userAgent)) delete binding.prototype.createProjectionLayer;
+}
+
+/**
+ * Scene Viewer is another app and never reports back, so the page watches itself: it should go to the background and stay there.
+ * Calls `done` once, with false when the app did not open or closed at once.
+ */
+function watchOtherApp(done: (opened: boolean) => void): () => void {
+  const controller = new AbortController();
+  let hiddenAt: number | null = document.hidden ? Date.now() : null;
+  const finish = (opened: boolean) => {
+    clearTimeout(timer);
+    if (controller.signal.aborted) return;
+    controller.abort();
+    done(opened);
+  };
+  const timer = setTimeout(() => hiddenAt === null && finish(false), 3000);
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else finish(appOpened(hiddenAt === null ? null : Date.now() - hiddenAt));
+    },
+    { signal: controller.signal },
+  );
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}
+
 /** Ensures an iOS Quick Look URL never carries `#allowsContentScaling=0`, keeping pinch-resize enabled in tight rooms. */
 function cleanIosSrc(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
@@ -42,11 +93,14 @@ const HERO_ORBIT = `${HERO_THETA}deg 76deg 105%`;
 export type ModelStageHandle = {
   /** Glides back to the opening view. */
   reset: () => void;
-  /** True when this device can place the model in the room with native AR. */
+  /** True when this device can place the model in the room. */
   canPlace: () => boolean;
-  /** Must be called straight from a tap: mobile browsers refuse to leave the browser otherwise. */
-  place: () => Promise<void>;
+  /** Must be called straight from a tap: mobile browsers refuse to open the camera otherwise. How it went arrives in `onArChange`. */
+  place: () => void;
 };
+
+/** `opening`: tapped, camera not up yet. `live`: the room is on screen. */
+export type ArPhase = 'idle' | 'opening' | 'live';
 
 export function ModelStage({
   src,
@@ -58,8 +112,7 @@ export function ModelStage({
   spinning,
   onSpinStop,
   onReady,
-  onCanPlaceChange,
-  onPlaceFailed,
+  onArChange,
   className,
   children,
   ref,
@@ -76,31 +129,41 @@ export function ModelStage({
   onSpinStop: () => void;
   /** The model's size once it is on screen; null when it is lost or did not load. */
   onReady?: (size: ModelSize | null) => void;
-  /** Reports whether native AR (Scene Viewer / Quick Look / WebXR) is available on this device. */
-  onCanPlaceChange?: (canPlace: boolean) => void;
-  /** The phone said it could open the room view and then could not. */
-  onPlaceFailed?: () => void;
+  /** Where the room view is, with the reason when it did not open. */
+  onArChange?: (phase: ArPhase, problem?: ArProblem) => void;
   className?: string;
   /** Panels or notices drawn over the stage. */
   children?: React.ReactNode;
   ref?: React.Ref<ModelStageHandle>;
 }) {
   const el = useRef<ModelViewerElement | null>(null);
-  const [libraryReady, setLibraryReady] = useState(false);
+  /** null until the library and the WebXR answer are both here. */
+  const [webxr, setWebxr] = useState<boolean | null>(null);
+  const [ar, setAr] = useState<ArPhase>('idle');
+  const stopWatching = useRef<(() => void) | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [progress, setProgress] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const events = useRef({ onSpinStop, onReady, onCanPlaceChange, onPlaceFailed });
+  const events = useRef({ onSpinStop, onReady, onArChange });
   useEffect(() => {
-    events.current = { onSpinStop, onReady, onCanPlaceChange, onPlaceFailed };
+    events.current = { onSpinStop, onReady, onArChange };
   });
+
+  const reportAr = useCallback((phase: ArPhase, problem?: ArProblem) => {
+    setAr(phase);
+    events.current.onArChange?.(phase, problem);
+  }, []);
 
   useEffect(() => {
     let live = true;
     setState('loading');
     setProgress(0);
-    loadLibrary().then(
-      () => live && setLibraryReady(true),
+    Promise.all([supportsWebXr(), loadLibrary()]).then(
+      ([supported]) => {
+        if (!live) return;
+        avoidInvisibleLayers();
+        setWebxr(supported);
+      },
       (err) => {
         console.error('[3d] viewer did not load', err);
         if (live) setState('failed');
@@ -116,9 +179,6 @@ export function ModelStage({
     el.current = node;
     if (!node) return;
     const controller = new AbortController();
-    const reportAr = () => {
-      if (!controller.signal.aborted) events.current.onCanPlaceChange?.(Boolean(node.canActivateAR));
-    };
     const on = (name: string, run: (detail: Record<string, unknown>) => void) =>
       node.addEventListener(name, (e) => run(((e as CustomEvent).detail ?? {}) as Record<string, unknown>), { signal: controller.signal });
     on('progress', (d) => setProgress(Number(d.totalProgress) || 0));
@@ -126,7 +186,6 @@ export function ModelStage({
       setState('ready');
       const { x, y, z } = node.getDimensions();
       events.current.onReady?.({ width: x, height: y, depth: z });
-      reportAr();
     });
     on('error', (d) => {
       console.error('[3d] model did not load', d.type);
@@ -137,17 +196,24 @@ export function ModelStage({
       if (d.source === 'user-interaction') events.current.onSpinStop();
     });
     on('ar-status', (d) => {
-      reportAr();
-      if (d.status === 'failed') events.current.onPlaceFailed?.();
+      if (d.status === 'session-started' || d.status === 'object-placed') reportAr('live');
+      else if (d.status === 'failed') {
+        // A refused session leaves the library looking at the floor. The same words set twice change nothing, hence the step between.
+        node.cameraTarget = '0m 0m 0m';
+        requestAnimationFrame(() => {
+          node.cameraTarget = 'auto auto auto';
+          node.jumpCameraToGoal();
+        });
+        reportAr('idle', webxr ? 'camera' : failure());
+      }
+      else reportAr('idle'); // not-presenting: back from the room
     });
-    // AR mode selection inside <model-viewer> is async (userAgentData / WebXR check); re-check once settled.
-    const settleTimer = window.setTimeout(reportAr, 250);
     return () => {
-      window.clearTimeout(settleTimer);
       controller.abort();
+      stopWatching.current?.();
       el.current = null;
     };
-  }, []);
+  }, [reportAr, webxr]);
 
   useImperativeHandle(ref, () => ({
     reset: () => {
@@ -169,13 +235,39 @@ export function ModelStage({
       });
     },
     canPlace: () => Boolean(el.current?.canActivateAR),
-    place: async () => {
-      await el.current?.activateAR();
+    place: () => {
+      const viewer = el.current;
+      if (!viewer) return;
+      // An app's built-in browser may claim it can and then do nothing.
+      if (!webxr && failure() === 'in-app') return reportAr('idle', 'in-app');
+      // Once the camera was refused, the library keeps WebXR off until the page is reloaded.
+      if (!viewer.canActivateAR) return reportAr('idle', webxr ? 'camera' : failure());
+      // No await may come before this line: the browser opens the camera only inside the tap itself.
+      const opened = viewer.activateAR();
+      reportAr('opening');
+      const route = arRoute(Boolean(webxr), navigator.userAgent);
+      stopWatching.current?.();
+      if (route === 'scene-viewer') stopWatching.current = watchOtherApp((ok) => reportAr('idle', ok ? undefined : failure()));
+      opened.then(
+        () => {
+          // Quick Look says nothing either way; it slides over the page about a second after the link is followed.
+          if (route !== 'quick-look') return;
+          const settle = setTimeout(() => reportAr('idle'), 1500);
+          stopWatching.current = () => clearTimeout(settle);
+        },
+        (err: unknown) => {
+          console.error('[3d] room view did not open', err);
+          stopWatching.current?.();
+          reportAr('idle', webxr ? 'camera' : failure());
+        },
+      );
     },
   }));
 
   const waiting = state !== 'ready';
   const resolvedIosSrc = cleanIosSrc(iosSrc);
+  // On an iPhone the piece leaves the stage while it is turned into an Apple file: the photo stands in for it.
+  const covered = waiting || (ar === 'opening' && !webxr && !resolvedIosSrc);
 
   return (
     <div
@@ -183,7 +275,7 @@ export function ModelStage({
       onPointerDown={onSpinStop}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {libraryReady && state !== 'failed' ? (
+      {webxr !== null && state !== 'failed' ? (
         <model-viewer
           key={`${src}-${attempt}`}
           ref={attach}
@@ -194,8 +286,10 @@ export function ModelStage({
           alt={alt}
           loading="eager"
           ar
-          ar-modes="scene-viewer quick-look webxr"
+          ar-modes={arModes(webxr)}
           ar-scale="auto"
+          // A photo-sized texture is plenty in a room, and a larger one can run an iPhone out of memory while it is converted.
+          ar-usdz-max-texture-size="2048"
           ar-placement={placement}
           camera-controls
           camera-orbit={HERO_ORBIT}
@@ -209,40 +303,48 @@ export function ModelStage({
           shadow-intensity="0.85"
           shadow-softness="0.8"
           tone-mapping="neutral"
-          className="absolute inset-0 size-full bg-transparent"
+          className="group/ar absolute inset-0 size-full bg-transparent"
         >
           {/* Ours replace these: the library's own room button and its loading bar. */}
           <span slot="ar-button" hidden />
           <span slot="progress-bar" hidden />
+          {/* Drawn over the camera while WebXR is on; the library shows this slot only then, and ends the session on a tap. */}
+          <button
+            type="button"
+            slot="exit-webxr-ar-button"
+            aria-label="Close room view"
+            className="glass-scrim press-sm absolute top-[calc(0.75rem+env(safe-area-inset-top))] right-3 flex size-12 items-center justify-center rounded-full text-on-scrim"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+          <RoomHint wall={placement === 'wall'} />
         </model-viewer>
       ) : null}
 
       <div
-        aria-hidden={!waiting}
+        aria-hidden={!covered}
         className={cn(
           'absolute inset-0 z-10 transition-opacity duration-500 ease-[var(--ease-arch)]',
-          waiting ? 'opacity-100' : 'pointer-events-none invisible opacity-0 [transition:opacity_500ms_var(--ease-arch),visibility_0s_500ms]',
+          covered ? 'opacity-100' : 'pointer-events-none invisible opacity-0 [transition:opacity_500ms_var(--ease-arch),visibility_0s_500ms]',
         )}
       >
         {poster ? <ProductPhoto src={poster} alt="" loading="eager" draggable={false} className={state === 'failed' ? 'opacity-40' : undefined} /> : null}
       </div>
       {children}
       {state === 'loading' ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-8 z-30 flex justify-center px-4">
-          <div className="glass flex w-56 flex-col gap-2 rounded-card px-4 py-3 shadow-sheen">
-            <p role="status" className="text-center text-[13px] leading-none font-medium text-ink-2">
-              Loading 3D model…
-            </p>
-            <div
-              role="progressbar"
-              aria-label="3D model"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(progress * 100)}
-              className="h-0.5 overflow-hidden rounded-full bg-line-strong"
-            >
-              <div className="h-full origin-left bg-primary transition-transform duration-300 motion-reduce:transition-none" style={{ transform: `scaleX(${Math.max(0.04, progress)})` }} />
-            </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30">
+          <p role="status" className="sr-only">
+            Loading 3D model…
+          </p>
+          <div
+            role="progressbar"
+            aria-label="3D model"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            className="h-0.5 bg-line"
+          >
+            <div className="h-full origin-left bg-primary transition-transform duration-300 motion-reduce:transition-none" style={{ transform: `scaleX(${Math.max(0.04, progress)})` }} />
           </div>
         </div>
       ) : null}
@@ -258,4 +360,21 @@ export function ModelStage({
       ) : null}
     </div>
   );
+}
+
+/** One line over the camera: how to find the floor, then how to handle the piece. It leaves by itself, so it is not in a photo of the room. */
+function RoomHint({ wall }: { wall: boolean }) {
+  const line = 'glass-scrim pointer-events-none absolute inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] mx-auto hidden w-fit max-w-[calc(100%-2rem)] rounded-full px-4 py-2.5 text-center text-sm font-medium text-balance text-on-scrim';
+  return (
+    <>
+      <p className={cn(line, 'group-[[ar-status=session-started]]/ar:block')}>Move phone slowly over the {wall ? 'wall' : 'floor'} · Pinch to adjust</p>
+      <p className={cn(line, 'animate-[fade-in_300ms_5s_reverse_both] group-[[ar-status=object-placed]]/ar:block')}>Drag to move · Pinch to adjust</p>
+    </>
+  );
+}
+
+/** Why a browser without WebXR did not open the room. */
+function failure(): ArProblem {
+  const { standalone } = navigator as Navigator & { standalone?: boolean };
+  return arProblemFor(navigator.userAgent, isInAppBrowser(navigator.userAgent, Boolean(standalone)));
 }

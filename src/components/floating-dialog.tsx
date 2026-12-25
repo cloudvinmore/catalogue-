@@ -47,7 +47,7 @@ export function FloatingDialog({
   open: boolean;
   onClose: () => void;
   title: string;
-  note?: string;
+  note?: React.ReactNode;
   children: React.ReactNode;
   /** Pinned under the body (buttons). */
   footer?: React.ReactNode;

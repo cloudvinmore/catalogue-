@@ -12,6 +12,7 @@ type ModelViewerAttributes = {
   'ar-modes'?: string;
   'ar-scale'?: 'auto' | 'fixed';
   'ar-placement'?: 'floor' | 'wall';
+  'ar-usdz-max-texture-size'?: string;
   'ios-src'?: string;
   'camera-controls'?: boolean;
   'camera-orbit'?: string;
