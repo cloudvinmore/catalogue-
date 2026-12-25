@@ -1,5 +1,6 @@
 // Present (mirror) mode: the parts the middleware, server and browser all read. No secrets and no Node imports.
 import { BRAND_VIEWS, type BrandView } from '@/lib/catalogue-shared';
+import { WAKE_PATH } from '@/lib/wake';
 
 export const PRESENT_COOKIE = 'indfurn_present';
 export type PresentPrices = 'mrp' | 'none';
@@ -46,9 +47,10 @@ export const PRESENT_POOL_LABEL: Record<BrandView, string> = {
 /**
  * The only screens a presented tablet may open: the catalogue, product pages (including a scanned sticker), the search behind
  * the top bar and the page that ends an expired presentation. Everything else (Home, customers, orders, admin, account, scan,
- * kiosk, complaints, pickup) closes. Sign-in doors and the static pictures are public and never reach this rule.
+ * kiosk, complaints, pickup) closes. Sign-in doors and the static pictures are public and never reach this rule. The wake-up call
+ * is let through because its answer is always empty.
  */
 export function presentAllows(pathname: string): boolean {
-  if (pathname === '/catalogue' || pathname === '/api/search' || pathname === PRESENT_EXPIRED_PATH) return true;
+  if (pathname === '/catalogue' || pathname === '/api/search' || pathname === WAKE_PATH || pathname === PRESENT_EXPIRED_PATH) return true;
   return pathname.startsWith('/products/') || pathname.startsWith('/p/');
 }

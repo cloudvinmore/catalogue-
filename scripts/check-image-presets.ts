@@ -25,6 +25,11 @@ const presets = load('../src/lib/image-presets') as typeof import('../src/lib/im
 const { cachedSignedUrls, forgetSignedUrls } = load('../src/lib/signed-url-cache') as typeof import('../src/lib/signed-url-cache');
 const { bannerSizes } = load('../src/lib/banner-sizes') as typeof import('../src/lib/banner-sizes');
 
+// The middle of a window: near its end the next window's links are signed as well (scripts/check-speed-b.ts covers that).
+const WINDOW_MS = 9 * 60 * 60 * 1000;
+const midWindow = (Math.floor(Date.now() / WINDOW_MS) + 0.5) * WINDOW_MS;
+Date.now = () => midWindow;
+
 let checks = 0;
 const eq = (actual: unknown, expected: unknown, what: string) => {
   assert.deepEqual(actual, expected, what);

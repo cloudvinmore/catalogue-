@@ -26,6 +26,7 @@ import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
 import { StaffShield } from '@/components/staff/shield';
 import { StaffWatermark, staffWatermarkVars } from '@/components/staff/watermark';
 import { TopBar } from '@/components/top-bar';
+import { WakeConnection } from '@/components/wake-connection';
 import { markPolicy } from '@/lib/staff-marks';
 import { cn } from '@/lib/utils';
 
@@ -66,6 +67,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         {marks.watermark ? <StaffWatermark profile={profile} /> : null}
         <NavProgress />
         <PhotoLinkRecovery />
+        <WakeConnection />
         <PendingCountProvider initial={null}>
           <ShortlistProvider enabled={false}>
             <PresentBar brand={viewer.present.brand} prices={viewer.present.prices} categories={presentChips} expiresAt={viewer.present.expiresAt} />
@@ -101,6 +103,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
       {marks.watermark ? <StaffWatermark profile={profile} /> : null}
       <NavProgress />
       <PhotoLinkRecovery />
+      <WakeConnection />
       <PendingCountProvider initial={hasPendingList ? 0 : null}>
         <Suspense fallback={null}>
           <PendingCountSeed profile={profile} />

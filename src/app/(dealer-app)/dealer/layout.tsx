@@ -19,6 +19,7 @@ import { NavProgress } from '@/components/nav-progress';
 import { NotificationBridge } from '@/components/notification-bridge';
 import { PhotoLinkRecovery } from '@/components/photo-link-recovery';
 import { Button } from '@/components/ui/button';
+import { WakeConnection } from '@/components/wake-connection';
 import { preconnectPhotoHost } from '@/lib/photo-host';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -50,6 +51,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
       <DealerShield />
       <NavProgress />
       <PhotoLinkRecovery />
+      <WakeConnection />
       {ready ? <NotificationBridge /> : null}
       {/* Never polls (`initial` null): the number follows server renders, which NotificationBridge asks for when an alert arrives. */}
       <PendingCountProvider initial={null}>

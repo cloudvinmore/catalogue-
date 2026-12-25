@@ -5,6 +5,7 @@ import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { VISIT_COOKIE } from '@/lib/customer-shared';
 import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
+import { forgetGate, gateKey, recallGate, rememberGate, type GateFacts } from '@/lib/gate-cache';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { PRESENT_COOKIE, PRESENT_EXPIRED_PATH, parsePresentCookie, presentAllows } from '@/lib/present-shared';
 import { OPS_LOGIN_PATH, OPS_MANIFEST_PATH, OWNER_LOGIN_PATH, OWNER_MANIFEST_PATH, STAFF_LOGIN_PATH, staffDoorInstead } from '@/lib/auth/portal';
@@ -151,8 +152,8 @@ async function handle(request: NextRequest): Promise<NextResponse> {
   // The sealed photo address and the two sign-in documents (067) set their own headers. Any other /.well-known address is simply not here.
   if (request.nextUrl.pathname.startsWith('/api/ai/photo/') || AI_SIGN_IN_DOCUMENTS.includes(request.nextUrl.pathname)) return NextResponse.next({ request });
   if (request.nextUrl.pathname.startsWith('/.well-known/')) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
-  // A paired showroom tablet never sees the owner door or its installable app, whoever is signed in on it. This is the one
-  // database read middleware makes, and only on these two paths. A POST goes on to the sign-in action, which refuses with words.
+  // A paired showroom tablet never sees the owner door or its installable app, whoever is signed in on it. Besides the role gate
+  // below this is the one database read middleware makes, and only on these two paths. A POST goes on to the sign-in action, which refuses with words.
   const path = request.nextUrl.pathname;
   // The INDFURN Team manifest is refused there too (the Team door itself stays open).
   const manifest = path === OWNER_MANIFEST_PATH || path === OPS_MANIFEST_PATH;
@@ -236,20 +237,24 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 
   const gate = userId && !isPublic(pathname) ? gateFor(pathname) : undefined;
   if (gate) {
-    // Own row through my_profile() (034): permissions are not readable from the table itself.
-    const { data: me } = await supabase.rpc('my_profile').select('role, department, permissions, is_active, approval_status').maybeSingle();
-    // Effective flags: stored flags with the role / department ceilings applied (same rules as app.effective_permissions).
-    const flags = me ? effectivePermissions(me.role, me.department, me.permissions) : null;
-    const allowed =
-      !!me &&
-      !!flags &&
-      me.is_active &&
-      me.approval_status === 'APPROVED' &&
-      (gate.roles.includes(me.role) || !!gate.permission?.some((p) => flags[p]));
-    if (!allowed) {
-      const redirect = redirectTo(request, '/?denied=1');
-      response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
-      return redirect;
+    const admits = (who: GateFacts | null) => !!who && (gate.roles.includes(who.role) || !!gate.permission?.some((p) => who.flags[p]));
+    // An answer read for this very token in the last 30 s may open the door, never close it (gate-cache.ts): anything else is
+    // read live here, and the page behind the door checks the session, the device and the rights live either way.
+    const key = gateKey(auth);
+    if (!admits(recallGate(key))) {
+      const askedAt = Date.now();
+      // Own row through my_profile() (034): permissions are not readable from the table itself.
+      const { data: me } = await supabase.rpc('my_profile').select('role, department, permissions, is_active, approval_status').maybeSingle();
+      // Effective flags: stored flags with the role / department ceilings applied (same rules as app.effective_permissions).
+      const who: GateFacts | null =
+        me && me.is_active === true && me.approval_status === 'APPROVED' ? { role: me.role, flags: effectivePermissions(me.role, me.department, me.permissions) } : null;
+      if (!who || !admits(who)) {
+        forgetGate(key);
+        const redirect = redirectTo(request, '/?denied=1');
+        response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+        return redirect;
+      }
+      rememberGate(key, who, askedAt);
     }
   }
 
