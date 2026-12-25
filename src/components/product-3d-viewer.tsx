@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ModelViewerElement } from '@google/model-viewer';
-import { X } from 'lucide-react';
 import { ProductPhoto } from '@/components/product-photo';
+import { RoomOverlay } from '@/components/room-overlay';
 import { Button } from '@/components/ui/button';
 import { appOpened, arModes, arProblemFor, arRoute, isInAppBrowser, type ArProblem } from '@/lib/ar-launch';
 import type { ModelSize } from '@/lib/model-file';
@@ -16,16 +16,20 @@ import { cn } from '@/lib/utils';
  * is fetched only by the element rendered then.
  */
 
-let library: Promise<unknown> | null = null;
+type RoomCamera = typeof import('@/lib/ar-photo-capture');
+let library: Promise<RoomCamera> | null = null;
 
-function loadLibrary(): Promise<unknown> {
+function loadLibrary(): Promise<RoomCamera> {
   // Its optional decoders default to Google and jsDelivr addresses. Compressed models are refused at upload, so none is ever needed;
   // this makes sure a stray file could only ask our own site.
   window.ModelViewerElement ??= { dracoDecoderLocation: '/none/', ktx2TranscoderLocation: '/none/', lottieLoaderLocation: '/none/' };
-  library ??= import('@google/model-viewer').catch((err: unknown) => {
-    library = null; // a dropped connection: Try again asks for the file again
-    throw err;
-  });
+  library ??= Promise.all([import('@/lib/ar-photo-capture'), import('@google/model-viewer')]).then(
+    ([camera]) => camera,
+    (err: unknown) => {
+      library = null; // a dropped connection: Try again asks for the file again
+      throw err;
+    },
+  );
   return library;
 }
 
@@ -108,6 +112,7 @@ export function ModelStage({
   placement,
   alt,
   poster = null,
+  photoOf = alt,
   touchAction = 'pan-y',
   spinning,
   onSpinStop,
@@ -122,6 +127,8 @@ export function ModelStage({
   placement: ModelPlacement;
   alt: string;
   poster?: string | null;
+  /** The product's name, for the file name of a photo taken in the room. */
+  photoOf?: string;
   /** 'pan-y' leaves vertical page scroll gestures smooth while allowing full 3D orbit; 'none' captures all touch axes. */
   touchAction?: 'none' | 'pan-y';
   spinning: boolean;
@@ -140,6 +147,9 @@ export function ModelStage({
   /** null until the library and the WebXR answer are both here. */
   const [webxr, setWebxr] = useState<boolean | null>(null);
   const [ar, setAr] = useState<ArPhase>('idle');
+  /** The piece has found the floor or the wall: from here on a photo makes sense. */
+  const [placed, setPlaced] = useState(false);
+  const camera = useRef<RoomCamera | null>(null);
   const stopWatching = useRef<(() => void) | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [progress, setProgress] = useState(0);
@@ -151,6 +161,7 @@ export function ModelStage({
 
   const reportAr = useCallback((phase: ArPhase, problem?: ArProblem) => {
     setAr(phase);
+    if (phase !== 'live') setPlaced(false);
     events.current.onArChange?.(phase, problem);
   }, []);
 
@@ -159,9 +170,10 @@ export function ModelStage({
     setState('loading');
     setProgress(0);
     Promise.all([supportsWebXr(), loadLibrary()]).then(
-      ([supported]) => {
+      ([supported, roomCamera]) => {
         if (!live) return;
         avoidInvisibleLayers();
+        camera.current = roomCamera;
         setWebxr(supported);
       },
       (err) => {
@@ -196,8 +208,10 @@ export function ModelStage({
       if (d.source === 'user-interaction') events.current.onSpinStop();
     });
     on('ar-status', (d) => {
-      if (d.status === 'session-started' || d.status === 'object-placed') reportAr('live');
-      else if (d.status === 'failed') {
+      if (d.status === 'session-started' || d.status === 'object-placed') {
+        reportAr('live');
+        if (d.status === 'object-placed') setPlaced(true);
+      } else if (d.status === 'failed') {
         // A refused session leaves the library looking at the floor. The same words set twice change nothing, hence the step between.
         node.cameraTarget = '0m 0m 0m';
         requestAnimationFrame(() => {
@@ -205,8 +219,7 @@ export function ModelStage({
           node.jumpCameraToGoal();
         });
         reportAr('idle', webxr ? 'camera' : failure());
-      }
-      else reportAr('idle'); // not-presenting: back from the room
+      } else reportAr('idle'); // not-presenting: back from the room
     });
     return () => {
       controller.abort();
@@ -242,8 +255,11 @@ export function ModelStage({
       if (!webxr && failure() === 'in-app') return reportAr('idle', 'in-app');
       // Once the camera was refused, the library keeps WebXR off until the page is reloaded.
       if (!viewer.canActivateAR) return reportAr('idle', webxr ? 'camera' : failure());
+      // Asks, as an extra, to read the room for a photo. Only this one request is changed, and a refusal still opens the room.
+      const stopAsking = webxr ? camera.current?.askForRoomCamera() : undefined;
       // No await may come before this line: the browser opens the camera only inside the tap itself.
       const opened = viewer.activateAR();
+      if (stopAsking) opened.then(stopAsking, stopAsking);
       reportAr('opening');
       const route = arRoute(Boolean(webxr), navigator.userAgent);
       stopWatching.current?.();
@@ -308,16 +324,7 @@ export function ModelStage({
           {/* Ours replace these: the library's own room button and its loading bar. */}
           <span slot="ar-button" hidden />
           <span slot="progress-bar" hidden />
-          {/* Drawn over the camera while WebXR is on; the library shows this slot only then, and ends the session on a tap. */}
-          <button
-            type="button"
-            slot="exit-webxr-ar-button"
-            aria-label="Close room view"
-            className="glass-scrim press-sm absolute top-[calc(0.75rem+env(safe-area-inset-top))] right-3 flex size-12 items-center justify-center rounded-full text-on-scrim"
-          >
-            <X className="size-5" aria-hidden />
-          </button>
-          <RoomHint wall={placement === 'wall'} />
+          <RoomOverlay wall={placement === 'wall'} placed={placed} camera={camera} photoOf={photoOf} />
         </model-viewer>
       ) : null}
 
@@ -359,17 +366,6 @@ export function ModelStage({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/** One line over the camera: how to find the floor, then how to handle the piece. It leaves by itself, so it is not in a photo of the room. */
-function RoomHint({ wall }: { wall: boolean }) {
-  const line = 'glass-scrim pointer-events-none absolute inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] mx-auto hidden w-fit max-w-[calc(100%-2rem)] rounded-full px-4 py-2.5 text-center text-sm font-medium text-balance text-on-scrim';
-  return (
-    <>
-      <p className={cn(line, 'group-[[ar-status=session-started]]/ar:block')}>Move phone slowly over the {wall ? 'wall' : 'floor'} · Pinch to adjust</p>
-      <p className={cn(line, 'animate-[fade-in_300ms_5s_reverse_both] group-[[ar-status=object-placed]]/ar:block')}>Drag to move · Pinch to adjust</p>
-    </>
   );
 }
 

@@ -115,6 +115,7 @@ export default function Product3DModal({ model, name, onClose }: { model: Showca
         placement={model.placement}
         poster={model.poster}
         alt={`3D model of ${name}`}
+        photoOf={name}
         spinning={spinning}
         onSpinStop={() => setSpinning(false)}
         onReady={(s) => {

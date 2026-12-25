@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import nextConfig from '../next.config';
 import { appOpened, arAdvice, arModes, arProblemFor, arRoute, isHandheldUa, isInAppBrowser, type ArProblem } from '../src/lib/ar-launch';
+import { androidChromeMajor, isBlank, layFurnitureOnRoom, mayReadRoomCamera, photoSize, roomPhotoName } from '../src/lib/ar-photo';
 import { contentSecurityPolicy } from '../src/lib/csp';
 
 let count = 0;
@@ -87,14 +88,72 @@ async function main() {
   for (const attr of ['ar-placement={placement}', 'shadow-intensity="0.85"', 'shadow-softness="0.8"', 'tone-mapping="neutral"', 'environment-image="neutral"']) {
     check(`the stage keeps ${attr}`, viewer.includes(attr));
   }
-  check('the room view has its own close button', viewer.includes('slot="exit-webxr-ar-button"'));
+  const overlay = code('src/components/room-overlay.tsx');
+  const capture = code('src/lib/ar-photo-capture.ts');
+  check('the room view has its own close button', viewer.includes('<RoomOverlay') && overlay.includes('slot="exit-webxr-ar-button"'));
   check('a refused room view is reported', viewer.includes("'failed'") && viewer.includes("'ar-status'"));
   const place = viewer.slice(viewer.indexOf('place: () => {'), viewer.indexOf('viewer.activateAR()'));
   check('nothing is awaited between the tap and the camera', place.length > 0 && !/\bawait\b|\.then\(|setTimeout|requestAnimationFrame/.test(place));
   check('the button calls it straight from the tap', modal.includes('onClick={viewInRoom}') && !/async function viewInRoom/.test(modal));
 
   check('every optional decoder points at our own site', ['dracoDecoderLocation', 'ktx2TranscoderLocation', 'lottieLoaderLocation'].every((k) => viewer.includes(`${k}: '/none/'`)));
-  for (const [name, source] of [['viewer', viewer], ['modal', modal], ['advice', code('src/lib/ar-launch.ts')]] as const) {
+
+  // The photo taken in the room: asking for the camera must never cost the room view itself.
+  const init = capture.slice(capture.indexOf('xr.requestSession = async'), capture.indexOf('return restore'));
+  check('the room camera is an optional extra', init.includes('optionalFeatures: [...(init?.optionalFeatures ?? []), CAMERA]') && !/requiredFeatures/.test(capture));
+  check('a refusal repeats the plain request', /catch \{[^}]*open\.call\(xr, mode, init\)/.test(init));
+  check('the browser gets its own function back before the request', init.indexOf('restore();') > 0 && init.indexOf('restore();') < init.indexOf('open.call'));
+  check('three.js never learns about the camera', /includes\(CAMERA\)\) \{\s*hideFromThree\(session\)/.test(init));
+  check('the camera is read in one place, on a tap', capture.split('getCameraImage(').length === 2 && viewer.split('RoomPhoto').length === 1 && overlay.split('.takeRoomPhoto()').length === 2);
+  check('the camera is asked for only with WebXR, and always put back', viewer.includes('webxr ? camera.current?.askForRoomCamera() : undefined') && viewer.includes('opened.then(stopAsking, stopAsking)'));
+  check('three.js is fetched with the viewer, never before', !/^import (?!type).*(ar-photo-capture|model-viewer|three)/m.test(viewer) && !/^import .*(ar-photo-capture|model-viewer|three)/m.test(overlay));
+  check('no second camera stream', !/getUserMedia/.test(capture + overlay + viewer));
+
+  check('Chrome is read out of every Android browser', androidChromeMajor(UA.chrome) === 156 && androidChromeMajor(UA.samsung) === 136);
+  check('iPhone, computers and headsets have no room camera', [UA.safari, UA.windows, `${ANDROID} OculusBrowser/40.0 Chrome/156.0.0.0 Safari/537.36`].every((ua) => !mayReadRoomCamera(ua, null)));
+  const android = (major: number) => `${ANDROID} Chrome/${major}.0.0.0 Mobile Safari/537.36`;
+  check('Chrome versions that crash are never asked', [140, 147, 148, 149].every((v) => !mayReadRoomCamera(android(v), null)));
+  check('repaired versions are', [150, 159].every((v) => mayReadRoomCamera(android(v), null)));
+  check('a phone that crashed is left alone until its browser is updated', !mayReadRoomCamera(android(159), '159') && mayReadRoomCamera(android(160), '159'));
+
+  // The picture: shape, layers, orientation.
+  const fits = (camera: [number, number], screen: [number, number]) => photoSize({ width: camera[0], height: camera[1] }, { width: screen[0], height: screen[1] });
+  const same = (a: ArrayLike<number>, b: number[]) => a.length === b.length && b.every((v, i) => a[i] === v);
+  check('the photo has the shape of the screen', same(Object.values(fits([1080, 2340], [540, 1170])), [1080, 2340]));
+  check('it never exceeds 2560 px', same(Object.values(fits([3000, 6000], [1500, 3000])), [1280, 2560]));
+  check('landscape works', same(Object.values(fits([1920, 1080], [960, 540])), [1920, 1080]));
+  check('a sliver still has a pixel', Object.values(fits([1, 1], [1, 5000])).every((v) => v >= 1));
+  // Two rows, bottom first: bottom is blue, top is red. Furniture: solid green bottom left, half-clear shadow top right.
+  const room = Uint8Array.from([0, 0, 200, 255, 0, 0, 200, 255, 200, 0, 0, 255, 200, 0, 0, 255]);
+  const piece = Uint8Array.from([0, 90, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 51]);
+  const out = new Uint8ClampedArray(16);
+  layFurnitureOnRoom(room, piece, out, { width: 2, height: 2 });
+  check('top row comes first; furniture covers, a shadow darkens, the rest is the room', same(out, [200, 0, 0, 255, 160, 0, 0, 255, 0, 90, 0, 255, 0, 0, 200, 255]));
+  let refused = false;
+  try {
+    layFurnitureOnRoom(room, piece.slice(4), out, { width: 2, height: 2 });
+  } catch {
+    refused = true;
+  }
+  check('layers of different sizes are refused', refused);
+  const speck = new Uint8Array(400 * 400 * 4);
+  check('a black picture is noticed', isBlank(speck) && isBlank(speck.map((_, i) => (i % 4 === 3 ? 255 : 4))));
+  check('a dim room is not black', !isBlank(speck.map((_, i) => (i % 4 === 3 ? 255 : 14))) && !isBlank(speck.map((_, i) => (i > 320_000 ? 90 : 0))));
+
+  check('file name', roomPhotoName('Oslo Lounge Chair') === 'indfurn-oslo-lounge-chair-room.jpg');
+  check('a second photo has its own name', roomPhotoName('Oslo Lounge Chair', 2) === 'indfurn-oslo-lounge-chair-room-2.jpg');
+  check('odd names are cleaned', roomPhotoName(' Café / Bar "XL" ..\\') === 'indfurn-cafe-bar-xl-room.jpg' && roomPhotoName('茶几') === 'indfurn-product-room.jpg');
+  check('long names stay short and tidy', /^indfurn-[a-z0-9]+(-[a-z0-9]+)*-room\.jpg$/.test(roomPhotoName('Very long name '.repeat(20))) && roomPhotoName('x'.repeat(300)).length < 70);
+
+  check('good JPEG', capture.includes('JPEG_QUALITY = 0.92') && capture.includes("'image/jpeg', JPEG_QUALITY"));
+  check('save, share and take another', ['download={photo.file.name}', 'Save to gallery', 'Saved to gallery', 'navigator.canShare?.(', 'navigator.share(', 'Take another'].every((k) => overlay.includes(k)));
+  check('photos are let go', overlay.split('createObjectURL').length === 2 && overlay.includes('URL.revokeObjectURL('));
+  check('a phone that cannot is told how', overlay.includes('Press Power + Volume Down to save a photo on this phone') && overlay.includes('CLEAR_MS = 3000'));
+  check('flash and tap', overlay.includes('FLASH_MS = 160') && overlay.includes('navigator.vibrate?.(20)'));
+  check('the sheet does not move the furniture', overlay.split('data-pointer-coalesce=""').length === 3);
+  check('nothing else over the camera', !/type="range"|<Slider|ActionMenu|Freeze|\bLock\b/.test(overlay));
+
+  for (const [name, source] of [['viewer', viewer], ['modal', modal], ['advice', code('src/lib/ar-launch.ts')], ['overlay', overlay], ['photo', code('src/lib/ar-photo.ts')], ['camera', capture]] as const) {
     check(`${name}: no outside address`, !/https?:\/\//.test(source));
     check(`${name}: no price`, !/₹|\b(mrp|dp|srp)\b|price/i.test(source));
     check(`${name}: no watermark or reference`, !/watermark|RefTag|traceRef|PhotoMark|Ref ·/i.test(source));
