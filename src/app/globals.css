@@ -77,7 +77,7 @@
   /* Display face: Marcellus, one weight (400), titles of 24px and up only. It has no ₹, so never prices or figures. Restated here so a
      default scope nested in a branded page resets to it. Brand faces live on `:root` below. The three `--display-*` values travel with
      the face: a brand theme has real 500 / 700 files and its own tracking, Marcellus must never be asked for a weight it lacks. */
-  --font-display: var(--font-marcellus), 'Marcellus', Georgia, 'Times New Roman', serif;
+  --font-display: var(--font-marcellus-ext), var(--font-marcellus), Georgia, 'Times New Roman', serif;
   --display-weight: 400;
   --display-title-weight: 400;
   --display-tracking: 0em;
@@ -137,11 +137,21 @@
   --shadow-tint: #13241b;
   --highlight: rgb(255 253 245 / 0.8);
   /* Wonderwud, natural character: Fraunces, a soft warm serif with a hand-cut feel (500 titles, 700 headings). */
-  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+  --font-display: var(--font-fraunces-ext), var(--font-fraunces), 'Fraunces Fallback', Georgia, 'Times New Roman', serif;
   --display-weight: 700;
   --display-title-weight: 500;
   --display-tracking: -0.02em;
   --display-title-tracking: -0.015em;
+}
+
+/* Stands in for Fraunces until it has loaded: Times New Roman sized to match, so a Wonderwud title keeps its place. */
+@font-face {
+  font-family: 'Fraunces Fallback';
+  src: local('Times New Roman');
+  ascent-override: 84.71%;
+  descent-override: 22.09%;
+  line-gap-override: 0%;
+  size-adjust: 115.45%;
 }
 
 /* Fixed faces that never follow a brand theme: `.face-vesla` (Jost), `.face-wonderwud` (Fraunces) and `.face-general` (Bodoni Moda)
@@ -191,8 +201,8 @@ html,
   --brand-promo: #9e622b;
   /* Brand typography tokens. Fixed across every theme so card labels always render in each brand's own loaded face. */
   --font-brand-vesla: var(--font-jost-ext), var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
-  --font-brand-wonderwud: var(--font-fraunces), Georgia, 'Times New Roman', serif;
-  --font-brand-general: var(--font-bodoni), 'Bodoni 72', Didot, 'Times New Roman', serif;
+  --font-brand-wonderwud: var(--font-fraunces-ext), var(--font-fraunces), 'Fraunces Fallback', Georgia, 'Times New Roman', serif;
+  --font-brand-general: var(--font-bodoni-ext), var(--font-bodoni), 'Bodoni 72', Didot, 'Times New Roman', serif;
   /* Fixed dark scrim for photo captions, the camera viewport and glass controls over media: always dark, in every palette. */
   --scrim: #111214;
   --on-scrim: #f5f5f2;
@@ -207,7 +217,7 @@ html,
 /* Not `inline`: the `font-display` utility must read `var(--font-display)` at the element, so a brand theme can swap the display face
    (`[data-brand-theme='vesla']` = Jost, `'wonderwud'` = Fraunces, above). Everything else uses Marcellus. */
 @theme {
-  --font-display: var(--font-marcellus), 'Marcellus', Georgia, 'Times New Roman', serif;
+  --font-display: var(--font-marcellus-ext), var(--font-marcellus), Georgia, 'Times New Roman', serif;
 }
 
 @theme inline {
@@ -249,7 +259,7 @@ html,
   --radius-card: 16px;
   --radius-panel: 20px;
   --radius-gallery: 28px;
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree-ext), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   /* Palette-matched depth, mixed from --shadow-tint (never --ink): contact for resting surfaces, lift for raised cards,
      float for menus, sheets, the dock and the toast (float also carries the specular top edge). */
   --shadow-sm: 0 1px 1px color-mix(in srgb, var(--shadow-tint) 5%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-tint) 9%, transparent);

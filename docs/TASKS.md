@@ -1628,3 +1628,6 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Hardened `scripts/reset-staff-passwords.ts`: removed the `'pass@123'` default, required `--password <value>` or `--random` (`suggestTemporaryPassword()`), rejected common passwords before touching Cloud, and added clear hints on Supabase Auth weak-password rejections.
 - [x] Verified offline: `scripts/check-password-strength.ts` (5/5), `scripts/check-password-reset.ts` (4/4), `npm run typecheck`, `npm run lint`, `npm run build`, CLI guard checks, and responsive visual renders (`375px`, `768px`, `1280px`).
 - [ ] Live phone spot-check after deploy: type `pass@123` on `/team` and `/change-password`, test `Suggest` → `Reset` → `Copy`, and confirm Supabase Cloud accepts suggested passwords.
+
+### Fonts kept in the project (2026-12-25, zero SQL, zero new deps)
+- [x] Figtree, Marcellus, Cinzel, Fraunces and Bodoni Moda load from `src/app/fonts` through `next/font/local`, like Jost: `npm run build` no longer asks Google Fonts, whose answer sometimes held addresses Next cannot read. Same files, weights and look; the `-ext` fonts carry accents and ₹.
