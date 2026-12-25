@@ -120,7 +120,7 @@ export default async function DealerHomePage() {
               ))}
               {showPromoCard ? (
                 <Link
-                  href="/dealer/catalogue?brand=promotions"
+                  href="/dealer/promotions"
                   className={cn(
                     'press flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-panel border border-gold/45 bg-gold-soft/50 p-4 shadow-contact hover:border-gold/70 sm:p-5',
                     portalBrands.length === 2 && 'col-span-2 sm:col-span-1',

@@ -155,16 +155,19 @@ export function EnquiryList({ sender, isOwner }: Props) {
 
   const models = new Set(lines.map((l) => l.productId)).size;
   const pieces = cartPieces(lines);
-  // Unavailable (discontinued / out-of-scope) and out-of-stock items both block sending: remove them first.
+  // Unavailable (discontinued / out-of-scope) and out-of-stock / promo sold-out items both block sending: remove them first.
   const unavailable = lines.filter((l) => details[lineKey(l)]?.unavailable);
   const soldOut = lines.filter((l) => !details[lineKey(l)]?.unavailable && details[lineKey(l)]?.outOfStock);
+  const promoSoldOut = soldOut.some((l) => details[lineKey(l)]?.isPromo === true);
   const blocked = unavailable.length > 0 || soldOut.length > 0;
   const bannerText =
     unavailable.length === 1
       ? '1 product is no longer available. Remove it to continue.'
       : `${unavailable.length} products are no longer available. Remove them to continue.`;
   const removeBannerLabel = `Remove unavailable ${unavailable.length === 1 ? 'product' : 'products'}`;
-  const blockedStatus = 'Remove unavailable products to send your enquiry';
+  const blockedStatus = promoSoldOut
+    ? 'Sold out — remove this item to send your enquiry'
+    : 'Remove unavailable products to send your enquiry';
 
   return (
     <div className="flex flex-col gap-4 max-md:has-[[data-task-bar]]:pb-28">
@@ -232,10 +235,14 @@ export function EnquiryList({ sender, isOwner }: Props) {
           {soldOut.length > 0 ? (
             <div role="alert" className="fade-in flex flex-wrap items-center gap-3 rounded-card border border-line bg-tint/70 px-4 py-3 text-ink-2">
               <p className="min-w-0 flex-1 basis-56 text-sm font-medium text-pretty">
-                {soldOut.length === 1 ? '1 product in your cart is out of stock.' : `${soldOut.length} products in your cart are out of stock.`} Remove {soldOut.length === 1 ? 'it' : 'them'} to send your enquiry.
+                {promoSoldOut
+                  ? 'Sold out — remove this item to send your enquiry.'
+                  : soldOut.length === 1
+                    ? '1 product in your cart is out of stock. Remove it to send your enquiry.'
+                    : `${soldOut.length} products in your cart are out of stock. Remove them to send your enquiry.`}
               </p>
               <Button variant="outline" onClick={() => soldOut.forEach((l) => removeCartLine(lineKey(l)))}>
-                <Trash2 aria-hidden /> Remove out of stock
+                <Trash2 aria-hidden /> {promoSoldOut ? 'Remove sold out' : 'Remove out of stock'}
               </Button>
             </div>
           ) : null}
@@ -404,7 +411,7 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
           </div>
         ) : (
           <div className={cn('flex flex-wrap items-center gap-2', soldOut ? 'justify-between' : 'justify-end')}>
-            {soldOut ? <OutOfStockTag /> : null}
+            {soldOut ? <OutOfStockTag label={detail?.isPromo ? 'Sold out' : undefined} /> : null}
             <QtyStepper qty={l.qty} name={l.name} onChange={(n) => setCartQty(key, n)} />
           </div>
         )}

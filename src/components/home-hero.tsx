@@ -9,7 +9,7 @@ import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
-const catalogueHref = (view: BrandView) => `/catalogue?brand=${viewSlug(view)}`;
+const catalogueHref = (view: BrandView) => (view === 'PROMO' ? '/promotions' : `/catalogue?brand=${viewSlug(view)}`);
 
 /** What another Home may change. */
 type HeroText = {

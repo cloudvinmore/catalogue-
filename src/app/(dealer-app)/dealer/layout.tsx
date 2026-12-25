@@ -11,7 +11,9 @@ import { AlertsBell } from '@/components/alerts-bell';
 import { PendingCountProvider, PendingSeed } from '@/components/pending-count';
 import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { DealerDock } from '@/components/dealer/dock';
+import { DealerPromoNavLink } from '@/components/dealer/promo-nav-link';
 import { DealerShield } from '@/components/dealer/shield';
+import { getDealerViewer } from '@/lib/dealer/viewer';
 import { WishlistProvider } from '@/components/dealer/wishlist';
 import { Flash } from '@/components/flash';
 import { dealerWishlistIds } from '@/lib/dealer/wishlist';
@@ -38,12 +40,14 @@ export default async function DealerAppLayout({ children }: { children: React.Re
   const photoPath = context?.me.role === 'dealer_staff' ? context.me.avatar_url : null;
   const logoPath = context?.org.firm_logo_path;
   // The header's Bell is for the complaint loop, so both dealer roles get it only while complaints are open for the firm.
-  const [urls, complaints, saved] = await Promise.all([
+  const [urls, complaints, saved, viewer] = await Promise.all([
     ready ? signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p)) : ({} as Record<string, string>),
     ready ? dealerComplaintsOpen() : false,
     // This login's hearts, once for every screen.
     ready ? dealerWishlistIds() : null,
+    ready ? getDealerViewer() : null,
   ]);
+  const showPromoNav = Boolean(viewer && viewer.promoOpen && viewer.promoCount > 0);
 
   return (
     // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
@@ -69,7 +73,8 @@ export default async function DealerAppLayout({ children }: { children: React.Re
               INDFURN
             </Link>
             {ready && context ? (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
+                {showPromoNav ? <DealerPromoNavLink label={viewer?.promoTitle} /> : null}
                 {complaints ? <AlertsBell userId={profile.id} alerts note="Know at once when INDFURN updates a complaint." /> : null}
                 <Link href="/dealer/account" aria-label="Settings" title="Settings" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
                   <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />

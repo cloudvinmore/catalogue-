@@ -7,7 +7,7 @@ import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { forgetGate, gateKey, recallGate, rememberGate, type GateFacts } from '@/lib/gate-cache';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
-import { PRESENT_COOKIE, PRESENT_EXPIRED_PATH, parsePresentCookie, presentAllows } from '@/lib/present-shared';
+import { PRESENT_COOKIE, PRESENT_EXPIRED_PATH, parsePresentCookie, presentAllows, presentHomePath } from '@/lib/present-shared';
 import { OPS_LOGIN_PATH, OPS_MANIFEST_PATH, OWNER_LOGIN_PATH, OWNER_MANIFEST_PATH, STAFF_LOGIN_PATH, staffDoorInstead } from '@/lib/auth/portal';
 import { DEVICE_COOKIE } from '@/lib/device/device-cookie';
 import { sharedTabletState } from '@/lib/device/shared-tablet';
@@ -43,8 +43,16 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
  * ceiling) opens products, bulk import, Home banners and QR stickers; media rights open products, banners, QR stickers and
  * staff photos; every other /admin page (staff, leads, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
  */
-type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
+type Gate = {
+  prefix: string;
+  roles: readonly string[];
+  permission?: readonly Permission[];
+  /** Strict role + permission conjunction (e.g. only `manager` holding `manage_products`, never `sales_staff`). */
+  rolePermission?: { roles: readonly string[]; permission: readonly Permission[] };
+};
 const ROLE_GATES: Gate[] = [
+  // Promotions & live stock workspace: Owner or Managers holding manage_products ONLY (strictly blocked for sales, marketing, ops, dealers).
+  { prefix: '/admin/promotions', roles: ['super_admin'], rolePermission: { roles: ['manager'], permission: ['manage_products'] } },
   // Bulk import / update admits media rights too (051): a Manager writes directly, Digital Marketing sends drafts and change
   // requests that a Manager approves (039). The page and every action check the flags again.
   { prefix: '/admin/products/import', roles: ['super_admin'], permission: MEDIA_ACCESS },
@@ -227,9 +235,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
       return redirect;
     }
-    if (!presentAllows(pathname)) {
+    if (!presentAllows(pathname, presented.brand)) {
       if (answersJson) return NextResponse.json({ error: 'End the presentation to continue.' }, { status: 403 });
-      const redirect = redirectTo(request, '/catalogue');
+      const redirect = redirectTo(request, presentHomePath(presented.brand));
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
       return redirect;
     }
@@ -237,7 +245,11 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 
   const gate = userId && !isPublic(pathname) ? gateFor(pathname) : undefined;
   if (gate) {
-    const admits = (who: GateFacts | null) => !!who && (gate.roles.includes(who.role) || !!gate.permission?.some((p) => who.flags[p]));
+    const admits = (who: GateFacts | null) =>
+      !!who &&
+      (gate.roles.includes(who.role) ||
+        !!gate.permission?.some((p) => who.flags[p]) ||
+        Boolean(gate.rolePermission && gate.rolePermission.roles.includes(who.role) && gate.rolePermission.permission.some((p) => who.flags[p])));
     // An answer read for this very token in the last 30 s may open the door, never close it (gate-cache.ts): anything else is
     // read live here, and the page behind the door checks the session, the device and the rights live either way.
     const key = gateKey(auth);

@@ -79,6 +79,33 @@ export function promoCampaignStatus(settings: PromoSettings, nowMs = Date.now())
   return 'live';
 }
 
+const IST_SHORT_DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+
+/** Quiet campaign window line in IST (e.g., `"Active until 15 Jan"`, `"5 Jan – 15 Jan"`, `"Starts 5 Jan"`, or `null`). */
+export function formatPromoWindow(startsAt: string | null, endsAt: string | null, nowMs = Date.now()): string | null {
+  const sMs = startsAt ? Date.parse(startsAt) : Number.NaN;
+  const eMs = endsAt ? Date.parse(endsAt) : Number.NaN;
+  const hasStart = Number.isFinite(sMs);
+  const hasEnd = Number.isFinite(eMs);
+  if (!hasStart && !hasEnd) return null;
+  if (hasStart && nowMs < sMs) return `Starts ${IST_SHORT_DATE.format(new Date(sMs))}`;
+  if (hasEnd && nowMs > eMs) return `Ended ${IST_SHORT_DATE.format(new Date(eMs))}`;
+  if (hasEnd && hasStart) return `${IST_SHORT_DATE.format(new Date(sMs))} – ${IST_SHORT_DATE.format(new Date(eMs))}`;
+  if (hasEnd) return `Active until ${IST_SHORT_DATE.format(new Date(eMs))}`;
+  return `Active since ${IST_SHORT_DATE.format(new Date(sMs))}`;
+}
+
+/** Pure dealer auto-hide sold-out filter: keeps only promo products that have at least one in-stock active colour. */
+export function filterDealerPromoRows<
+  T extends { is_promo?: boolean; availability?: string | null; variants: readonly { promo_in_stock?: boolean | null }[] },
+>(rows: readonly T[]): T[] {
+  return rows.filter((r) => {
+    if (!r.is_promo) return false;
+    if ((r.availability ?? '').trim().toLowerCase() === 'out of stock') return false;
+    return r.variants.some((v) => v.promo_in_stock === true);
+  });
+}
+
 /** Clamps a stored/unknown variant promo_stock to a safe non-negative integer. */
 export function promoVariantStock(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : Number(raw);
@@ -181,7 +208,7 @@ export function filterCatalogueRows<T extends { brand: Brand; is_promo?: boolean
 /**
  * Pure banner tap routing resolver (staff & dealer):
  * - Explicit `productSku` (when visible in caller's scope) → product page
- * - `linkTarget === 'promotions'` (or slide uploaded under `PROMO` view) → `/catalogue?brand=promotions` or `/dealer/catalogue?brand=promotions` (only when promo is open!)
+ * - `linkTarget === 'promotions'` (or slide uploaded under `PROMO` view) → `/promotions` or `/dealer/promotions` (only when promo is open!)
  * - Otherwise → regular brand catalogue (or undefined to keep hero default).
  */
 export function resolveBannerSlideHref(opts: {
@@ -201,8 +228,8 @@ export function resolveBannerSlideHref(opts: {
     return { href: `${base}/${encodeURIComponent(productSku)}`, label: `View ${productName}` };
   }
   if ((linkTarget === 'promotions' || slideView === 'PROMO') && promoOpen) {
-    const base = audience === 'dealer' ? '/dealer/catalogue' : '/catalogue';
-    return { href: `${base}?brand=promotions`, label: `Open ${promoTitle} catalogue` };
+    const href = audience === 'dealer' ? '/dealer/promotions' : '/promotions';
+    return { href, label: `Open ${promoTitle}` };
   }
   if (audience === 'dealer') {
     const brand = slideView && slideView !== 'BOTH' && slideView !== 'PROMO' ? slideView : fallbackBrand;

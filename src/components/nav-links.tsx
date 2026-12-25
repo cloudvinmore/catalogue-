@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
-import { Armchair, ChartNoAxesColumn, ClipboardList, Contact, FileUp, Heart, House, IdCard, Images, Inbox, ListChecks, MessageSquareWarning, Package, Palette, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Store, UserPlus, UserRound, Users } from 'lucide-react';
+import { Armchair, ChartNoAxesColumn, ClipboardList, Contact, FileUp, Heart, House, IdCard, Images, Inbox, ListChecks, MessageSquareWarning, Package, Palette, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Store, Tag, UserPlus, UserRound, Users } from 'lucide-react';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 const ICONS: Record<IconKey, typeof House> = {
   home: House,
   catalogue: Armchair,
+  promotions: Tag,
   scan: ScanLine,
   admin: ShieldCheck,
   products: Package,

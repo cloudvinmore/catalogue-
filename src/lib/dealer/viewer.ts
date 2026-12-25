@@ -31,9 +31,11 @@ export type DealerViewer = {
   catalogueStamp: string;
   /** 068: Promotions catalogue visibility for this dealer firm (never exposes raw inventory piece counts). */
   promoOpen: boolean;
-  /** Number of visible promo models for this dealer (0 when disabled or none visible). */
+  /** Number of visible in-stock promo models for this dealer (0 when disabled or none in stock). */
   promoCount: number;
   promoTitle: string;
+  promoStartsAt: string | null;
+  promoEndsAt: string | null;
   /** True ONLY when the Owner explicitly turned on dealer promo stock count visibility. */
   promoShowCount: boolean;
   /**
@@ -61,6 +63,8 @@ async function build(context: DealerContext): Promise<DealerViewer> {
   const promoOpen = shapeObj?.promo_open === true;
   const promoCount = typeof shapeObj?.promo_count === 'number' && Number.isFinite(shapeObj.promo_count) ? Math.max(0, Math.floor(shapeObj.promo_count)) : 0;
   const promoTitle = typeof shapeObj?.promo_title === 'string' && shapeObj.promo_title.trim() ? shapeObj.promo_title.trim() : 'Promotions';
+  const promoStartsAt = typeof shapeObj?.promo_starts_at === 'string' && shapeObj.promo_starts_at.trim() ? shapeObj.promo_starts_at.trim() : null;
+  const promoEndsAt = typeof shapeObj?.promo_ends_at === 'string' && shapeObj.promo_ends_at.trim() ? shapeObj.promo_ends_at.trim() : null;
   const promoShowCount = shapeObj?.promo_show_count === true;
   const hasPrices = Boolean(data?.length);
   const showPrices = hasPrices && !hidden;
@@ -76,6 +80,8 @@ async function build(context: DealerContext): Promise<DealerViewer> {
     promoOpen,
     promoCount,
     promoTitle,
+    promoStartsAt,
+    promoEndsAt,
     promoShowCount,
     traceRef: dealerTraceCode(context.me.code),
   };

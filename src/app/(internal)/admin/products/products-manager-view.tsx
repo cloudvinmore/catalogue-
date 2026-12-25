@@ -4,7 +4,8 @@ import { swatchBackground } from '@/lib/color-presets';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
-import { EyeOff, ListChecks, RotateCcw, SearchX, Settings2, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
+import Link from '@/components/app-link';
+import { ChevronRight, EyeOff, ListChecks, RotateCcw, SearchX, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { PointMenu } from '@/components/ui/action-menu';
@@ -15,7 +16,6 @@ import { Select } from '@/components/ui/form';
 import { formatBrandLabel, parseBrand } from '@/lib/catalogue-shared';
 import { runSafeAction } from '@/lib/net-action';
 import { matchesWords, searchWords } from '@/lib/search-normalize';
-import { DEFAULT_PROMO_SETTINGS, promoCampaignStatus, type PromoSettings } from '@/lib/promo-shared';
 import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { BRANDS } from '@/lib/types';
 import { useScrollFade } from '@/lib/use-scroll-fade';
@@ -27,7 +27,6 @@ import { BulkLifecycleDialog, productCount, type BulkKind, type BulkRun } from '
 import { LifecycleDialog, type LifecycleKind } from './lifecycle-dialog';
 import type { ProductListRow } from './product-list-rows';
 import { ProductRow, canActOn, isHiddenRow, type ProductRowApi } from './product-row';
-import { PromoSettingsSheet } from './promo-settings-sheet';
 import { rowOosSet, rowPromoTotal, rowStockSummary } from './row-stock';
 import { StockOverlay, type PromoOverlaySaveInput } from './stock-overlay';
 import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch } from './return-href';
@@ -234,18 +233,14 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
 export function ProductsManagerView({
   rows: saved,
   full,
-  initialPromoSettings,
-  isOwner = false,
+  canManagePromo = false,
 }: {
   rows: ProductListRow[];
   full: boolean;
-  initialPromoSettings?: PromoSettings;
-  isOwner?: boolean;
+  canManagePromo?: boolean;
 }) {
   const [overrides, setOverrides] = useState<Record<string, StockOverride>>({});
   const [promoOverrides, setPromoOverrides] = useState<Record<string, PromoOverride>>({});
-  const [promoSettings, setPromoSettings] = useState<PromoSettings>(() => initialPromoSettings ?? DEFAULT_PROMO_SETTINGS);
-  const [promoSheetOpen, setPromoSheetOpen] = useState(false);
   // Hide / Restore / Delete (full managers): applied at once, the revalidated list then replaces them.
   const [activeOverrides, setActiveOverrides] = useState<Record<string, boolean>>({});
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
@@ -504,7 +499,8 @@ export function ProductsManagerView({
   // Hide 0-count secondary status tabs cleanly unless active.
   const statusItems = STATUSES.filter((s) => {
     if (s.slug === 'all') return true;
-    if (s.slug === 'promotions' || s.slug === 'out-of-stock' || s.slug === 'inactive') return full;
+    if (s.slug === 'promotions') return canManagePromo;
+    if (s.slug === 'out-of-stock' || s.slug === 'inactive') return full;
     if (s.slug === status) return true;
     return statusCounts[s.slug] > 0;
   });
@@ -1077,33 +1073,25 @@ export function ProductsManagerView({
           </div>
         </div>
 
-        {/* Promotions command bar: live summary metrics + settings & stock ledger trigger (full managers only) */}
-        {full && status === 'promotions' ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-contact">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm tabular-nums">
-              <span>
-                <span className="font-semibold text-ink">{promoStats.models}</span>{' '}
-                <span className="text-muted">{promoStats.models === 1 ? 'promo model' : 'promo models'}</span>
+        {/* Quiet link to the dedicated Promotions & stock workspace (keeps /admin/products uncluttered) */}
+        {canManagePromo ? (
+          <Link
+            href="/admin/promotions"
+            className="press-sm flex min-h-11 items-center justify-between gap-3 rounded-card border border-line bg-surface px-3.5 py-2 text-sm text-ink shadow-contact transition-colors hover:border-line-strong hover:bg-tint/45"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <Tag className="size-4 shrink-0 text-gold-ink" aria-hidden />
+              <span className="truncate font-medium">
+                Manage Promotions &amp; stock
+                {promoStats.models > 0 ? (
+                  <span className="ml-1.5 font-normal text-muted tabular-nums">
+                    ({promoStats.models} {promoStats.models === 1 ? 'model' : 'models'}, {promoStats.pieces} left)
+                  </span>
+                ) : null}
               </span>
-              <span>
-                <span className="font-semibold text-ink">{promoStats.pieces}</span>{' '}
-                <span className="text-muted">{promoStats.pieces === 1 ? 'piece left' : 'pieces left'}</span>
-              </span>
-              <span>
-                <span className={cn('font-semibold', promoStats.soldOut > 0 ? 'text-danger' : 'text-ink')}>{promoStats.soldOut}</span>{' '}
-                <span className="text-muted">sold out</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2">
-                <span aria-hidden className={cn('size-1.5 rounded-full', promoSettings.enabled ? 'bg-ok' : 'bg-muted')} />
-                {promoCampaignStatus(promoSettings)}
-                {promoSettings.enabled && !promoSettings.dealer_visible ? ' · Staff only' : ''}
-              </span>
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => setPromoSheetOpen(true)}>
-              <Settings2 aria-hidden className="size-4" />
-              Settings &amp; activity
-            </Button>
-          </div>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+          </Link>
         ) : null}
 
         {/* Dedicated Colour Filter Strip (always shown on Out of stock; shown as active pill when filtering by colour elsewhere) */}
@@ -1262,17 +1250,7 @@ export function ProductsManagerView({
           onWhole={(inStock) => overlayRow && setWholeStock(overlayRow, inStock)}
           onVariant={(id, inStock) => overlayRow && setVariantInStock(overlayRow, id, inStock)}
           onStatus={(next) => overlayRow && setInStockStatus(overlayRow, next)}
-          onPromoSave={(input) => (overlayRow ? commitPromo(overlayRow, input) : Promise.resolve('Product not found.'))}
-        />
-      ) : null}
-
-      {full ? (
-        <PromoSettingsSheet
-          open={promoSheetOpen}
-          onClose={() => setPromoSheetOpen(false)}
-          settings={promoSettings}
-          isOwner={isOwner}
-          onSaved={setPromoSettings}
+          onPromoSave={canManagePromo ? (input) => (overlayRow ? commitPromo(overlayRow, input) : Promise.resolve('Product not found.')) : undefined}
         />
       ) : null}
 
@@ -1307,30 +1285,34 @@ export function ProductsManagerView({
           label={`Actions for ${menuRow.name}`}
           onClose={() => setMenu(null)}
           items={[
-            menuRow.is_promo
-              ? { key: 'promo-stock', label: 'Edit promo stock', icon: <Tag aria-hidden />, onSelect: () => api.openStock(menuRow.id) }
-              : {
-                  key: 'promo-move',
-                  label: 'Move to Promotions',
-                  icon: <Tag aria-hidden />,
-                  onSelect: () => {
-                    api.openStock(menuRow.id);
-                    setOverlayStartPromo(true);
-                  },
-                },
-            ...(menuRow.is_promo
+            ...(canManagePromo
               ? [
-                  {
-                    key: 'promo-remove',
-                    label: 'Remove from Promotions',
-                    icon: <RotateCcw aria-hidden />,
-                    onSelect: () =>
-                      void commitPromo(menuRow, {
-                        isPromo: false,
-                        displayFloor: menuRow.promo_display_floor,
-                        variantStocks: {},
-                      }),
-                  },
+                  menuRow.is_promo
+                    ? { key: 'promo-stock', label: 'Edit promo stock', icon: <Tag aria-hidden />, onSelect: () => api.openStock(menuRow.id) }
+                    : {
+                        key: 'promo-move',
+                        label: 'Move to Promotions',
+                        icon: <Tag aria-hidden />,
+                        onSelect: () => {
+                          api.openStock(menuRow.id);
+                          setOverlayStartPromo(true);
+                        },
+                      },
+                  ...(menuRow.is_promo
+                    ? [
+                        {
+                          key: 'promo-remove',
+                          label: 'Return to regular catalogue',
+                          icon: <RotateCcw aria-hidden />,
+                          onSelect: () =>
+                            void commitPromo(menuRow, {
+                              isPromo: false,
+                              displayFloor: menuRow.promo_display_floor,
+                              variantStocks: {},
+                            }),
+                        },
+                      ]
+                    : []),
                 ]
               : []),
             isHiddenRow(menuRow)

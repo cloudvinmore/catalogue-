@@ -17150,6 +17150,10 @@ alter table public.order_items drop constraint if exists order_items_promo_reser
 alter table public.order_items add constraint order_items_promo_reserved_nonneg
   check (promo_reserved_qty >= 0);
 
+create index if not exists orders_quotes_open_draft_idx
+  on public.orders_quotes (id)
+  where status = 'DRAFT';
+
 -- ---------------------------------------------------------------------
 -- 2. Promo campaign settings seed in app_settings
 -- ---------------------------------------------------------------------
@@ -17271,6 +17275,13 @@ language sql stable security definer set search_path = '' as $$
   select coalesce((select s.show_dealer_promo_count from app.promo_settings() s), false)
 $$;
 
+-- Owner or a Manager holding manage_products ONLY (never sales_staff, marketing_staff, ops_staff, or dealers).
+create or replace function app.can_manage_promotions() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.is_admin(), false)
+      or (coalesce(app.role()::text, '') = 'manager' and coalesce(app.has_permission('manage_products'), false))
+$$;
+
 -- ---------------------------------------------------------------------
 -- 5. Atomic row-locked stock reservation engine
 -- ---------------------------------------------------------------------
@@ -17360,7 +17371,7 @@ begin
   end if;
   if coalesce(auth.role(), '') <> 'service_role' then
     if p_reason in ('MANUAL_ADJUST', 'BULK_IMPORT') then
-      if not (coalesce(app.is_admin(), false) or coalesce(app.has_permission('manage_products'), false)) then
+      if not coalesce(app.can_manage_promotions(), false) then
         raise exception 'Only product managers can adjust promotional stock' using errcode = '42501';
       end if;
     elsif p_reason in ('ORDER_ADD', 'ORDER_QTY_CHANGE', 'ORDER_REMOVE', 'ORDER_CANCEL') then
@@ -17396,7 +17407,7 @@ declare
   v_variants  jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
-    if auth.uid() is null or not (coalesce(app.is_admin(), false) or coalesce(app.has_permission('manage_products'), false)) then
+    if auth.uid() is null or not coalesce(app.can_manage_promotions(), false) then
       raise exception 'Only product managers can manage Promotions' using errcode = '42501';
     end if;
   end if;
@@ -17512,7 +17523,7 @@ declare
   v_deduct  text;
   v_out     jsonb;
 begin
-  if auth.uid() is null or not (v_is_adm or coalesce(app.has_permission('manage_products'), false)) then
+  if auth.uid() is null or not coalesce(app.can_manage_promotions(), false) then
     raise exception 'Only product managers can update Promotions settings' using errcode = '42501';
   end if;
   if p_settings is null or jsonb_typeof(p_settings) <> 'object'
@@ -17609,14 +17620,14 @@ begin
   return v_out;
 end $$;
 
--- Recent promo stock activity ledger for Owner & manage_products (zero prices).
+-- Recent promo stock activity ledger for Owner & manage_products managers (zero prices).
 create or replace function public.admin_promo_ledger(p_limit integer default 50, p_product_id uuid default null)
 returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
   v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
 begin
-  if auth.uid() is null or not (coalesce(app.is_admin(), false) or coalesce(app.has_permission('manage_products'), false)) then
+  if auth.uid() is null or not coalesce(app.can_manage_promotions(), false) then
     raise exception 'Only product managers can read promotional stock activity' using errcode = '42501';
   end if;
   return coalesce((
@@ -17647,6 +17658,30 @@ begin
        limit v_limit
     ) r
   ), '[]'::jsonb);
+end $$;
+
+-- Price-free in-draft piece counts per promo variant across all open DRAFT quotations (internal staff ONLY; dealers & anon get 0 rows).
+create or replace function public.promo_in_draft_counts(p_product_id uuid default null)
+returns table (variant_id uuid, product_id uuid, in_draft_qty integer)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not coalesce(app.is_internal(), false) then
+    return;
+  end if;
+  return query
+  select i.variant_id,
+         v.product_id,
+         coalesce(sum(i.requested_qty), 0)::integer as in_draft_qty
+    from public.order_items i
+    join public.orders_quotes o on o.id = i.order_id
+    join public.product_variants v on v.id = i.variant_id
+    join public.products p on p.id = v.product_id
+   where o.status = 'DRAFT'
+     and p.is_promo = true
+     and i.variant_id is not null
+     and (p_product_id is null or v.product_id = p_product_id)
+   group by i.variant_id, v.product_id
+  having coalesce(sum(i.requested_qty), 0) > 0;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -17709,8 +17744,15 @@ begin
     if coalesce(old.promo_reserved_qty, 0) > 0 and old.variant_id is not null then
       select o.status::text into v_status from public.orders_quotes o where o.id = old.order_id;
       -- If the order was already cancelled, orders_zzz_promo_cancel already released its stock.
+      -- If v_status is null, the parent draft is being cascade-deleted: pass null order_id so the ledger FK stays valid.
       if v_status is distinct from 'CANCELLED' then
-        perform app.apply_promo_stock(old.variant_id, old.promo_reserved_qty, old.order_id, 'ORDER_REMOVE', null);
+        perform app.apply_promo_stock(
+          old.variant_id,
+          old.promo_reserved_qty,
+          case when v_status is null then null else old.order_id end,
+          'ORDER_REMOVE',
+          null
+        );
       end if;
     end if;
     return old;

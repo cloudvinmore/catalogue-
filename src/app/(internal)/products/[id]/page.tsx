@@ -22,7 +22,7 @@ export default async function ProductRoute({
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
   // A locked screen (open customer visit, Present mode) never shows a 404 or a product outside its catalogue: it goes back to it.
   const locked = lockedBrandView(viewer);
-  const missing: () => never = () => (locked ? redirect('/catalogue') : notFound());
+  const missing: () => never = () => (locked ? redirect(locked === 'PROMO' ? '/promotions' : '/catalogue') : notFound());
   if (!z.string().uuid().safeParse(id).success) missing();
 
   const detail = await getProductDetail(viewer, id);

@@ -8,6 +8,7 @@ import { getPendingCounts } from '@/lib/pending';
 import { buttonVariants } from '@/components/ui/button';
 import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type HeroSlide, type Viewer } from '@/lib/catalogue';
 import { getPromoCatalogueState } from '@/lib/promo';
+import { presentHomePath } from '@/lib/present-shared';
 import { categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { getDailyPulse } from '@/lib/pulse';
@@ -94,7 +95,7 @@ function ToolPill({ action }: { action: Action }) {
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [{ denied }, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
-  if (viewer.present) redirect('/catalogue');
+  if (viewer.present) redirect(presentHomePath(viewer.present.brand));
   const { profile } = viewer;
   if (isOpsStaff(profile)) redirect(denied ? '/ops?denied=1' : getHomeRouteForUser(profile));
   const first = profile.full_name.split(/\s+/)[0];

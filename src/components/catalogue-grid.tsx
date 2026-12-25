@@ -10,14 +10,32 @@ import { CATALOGUE_PAGE } from '@/lib/load-more';
 /** The address's own filters, sent back as they are. Brand, price access and lock are decided again on the server. */
 export type CatalogueParams = { brandParam?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; stock?: 'in' };
 
-/** The staff catalogue grid. Give it `key={scope}`: another filter, brand or viewer starts again at batch 1. */
-export function CatalogueGrid({ scope, cards, total, hasMore, params, showBrand, showCode = false }: { scope: string; cards: CatalogueCard[]; total: number; hasMore: boolean; params: CatalogueParams; showBrand: boolean; showCode?: boolean }) {
+/** The staff catalogue grid (shared by `/catalogue` and `/promotions`). Give it `key={scope}` so filter changes start fresh. */
+export function CatalogueGrid({
+  scope,
+  cards,
+  total,
+  hasMore,
+  params,
+  showBrand,
+  showCode = false,
+  basePath = '/catalogue',
+}: {
+  scope: string;
+  cards: CatalogueCard[];
+  total: number;
+  hasMore: boolean;
+  params: CatalogueParams;
+  showBrand: boolean;
+  showCode?: boolean;
+  basePath?: string;
+}) {
   const list = useLoadMore({
     scope,
     first: cards,
     total,
     hasMore,
-    path: '/catalogue',
+    path: basePath,
     param: 'show',
     load: (offset) => loadMoreCatalogueProducts({ offset, limit: CATALOGUE_PAGE, ...params }),
   });

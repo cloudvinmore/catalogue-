@@ -62,16 +62,13 @@ export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
   PROMO: 'Promotions',
 };
 
-/** The brand switcher on Home and the catalogue: one order, one set of labels. */
+/** The brand switcher on Home and the catalogue: one order, one set of labels (regular 3 brands only — Promotions has its own route). */
 export const BRAND_SWITCH_ITEMS: readonly { view: BrandView; dot?: string }[] = [
   { view: 'BOTH' },
   { view: 'WESTLA', dot: 'bg-brand-vesla' },
   { view: 'WONDERWOOD', dot: 'bg-brand-wonderwud' },
   { view: 'GENERAL', dot: 'bg-brand-general' },
 ];
-
-/** Optional 4th collection tab appended beside General whenever Promotions is live and has models. */
-export const BRAND_SWITCH_PROMO: { view: 'PROMO'; dot: string } = { view: 'PROMO', dot: 'bg-brand-promo' };
 
 /**
  * The only screens that wear a brand palette: the catalogue and product pages (`/catalogue`, `/products/*`, `/p/*`).
@@ -472,6 +469,8 @@ export type DetailVariant = {
   price?: Price;
   /** 068: live promo stock for this colour (staff only; omitted for non-promo products). */
   promoStock?: number;
+  /** 068: pieces currently sitting in open DRAFT quotations (staff only; strictly omitted in Present mode and for dealers). */
+  inDraftQty?: number;
 };
 
 export type ProductDetail = {

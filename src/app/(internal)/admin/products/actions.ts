@@ -1,13 +1,10 @@
 'use server';
 
 import { removeMedia } from '@/lib/storage-urls';
-import { revalidatePath, revalidateTag } from 'next/cache';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { MEDIA_ACCESS, canAccess, type PermissionSet } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManagePromotions, type PermissionSet } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
-import { PROMO_CATALOGUE_CACHE_TAG } from '@/lib/global-cache';
-import { loadPromoLedger } from '@/lib/promo';
-import { normalizePromoSettings, type PromoLedgerEntry, type PromoSettings } from '@/lib/promo-shared';
 import { createClient } from '@/lib/supabase/server';
 import { exportRows, countPlan, sheetProductsSchema, type BulkAccess, type PlanCounts, type PlanItem, type UpsertProduct } from '@/lib/bulk-products';
 import { applyDrafts, applyRequests, applyUpserts, loadExportProducts, planAll, type Failure } from '@/lib/bulk-products-server';
@@ -305,7 +302,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
 
 /** Catalogues, dealer catalogue, search and lists all read the product views: move them together. */
 function revalidateCatalogues() {
-  for (const path of ['/catalogue', '/dealer', '/dealer/catalogue', '/kiosk', '/admin/products']) revalidatePath(path);
+  for (const path of ['/catalogue', '/promotions', '/dealer', '/dealer/catalogue', '/dealer/promotions', '/kiosk', '/admin', '/admin/products', '/admin/promotions']) revalidatePath(path);
 }
 
 const hideSchema = z.object({ id: z.string().uuid() });
@@ -856,13 +853,16 @@ export type PromoProductSaveResult = {
   variantStocks: Record<string, number>;
 };
 
+const PROMO_MANAGER_ONLY = 'Only the owner and product managers can manage Promotions.';
+
 /**
  * Atomically toggles `products.is_promo` and sets per-colour `promo_stock` counts (writing ledger rows inside Postgres).
- * Strictly limited to Owner and `manage_products` managers (never media-only or price-free roles).
+ * Strictly limited to Owner (`super_admin`) and Managers (`manager` with `manage_products`).
  */
 export async function setProductPromoState(input: unknown): Promise<ActionResult<PromoProductSaveResult>> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
+  if (!canManagePromotions(auth.profile)) return { ok: false, error: PROMO_MANAGER_ONLY };
   const parsed = promoProductSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the promotional stock values.' };
   const { productId, isPromo, displayFloor, variantStocks, note } = parsed.data;
@@ -899,60 +899,4 @@ export async function setProductPromoState(input: unknown): Promise<ActionResult
       variantStocks: nextMap,
     },
   };
-}
-
-const promoSettingsSchema = z.object({
-  enabled: z.boolean(),
-  title: z.string().trim().min(1, 'Enter a section title.').max(40, 'Keep the title under 40 characters.'),
-  starts_at: z.string().nullable().optional(),
-  ends_at: z.string().nullable().optional(),
-  dealer_visible: z.boolean(),
-  show_dealer_promo_count: z.boolean().optional(),
-  deduct_on: z.enum(['draft', 'issued']),
-});
-
-/** Saves `app_settings.promo_catalogue` (Owner & manage_products; `show_dealer_promo_count` enforced Owner-only in SQL). */
-export async function savePromoSettingsAction(input: unknown): Promise<ActionResult<PromoSettings>> {
-  const auth = await authorizePermission('manage_products');
-  if (!auth.ok) return auth;
-  const parsed = promoSettingsSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the Promotions settings.' };
-
-  const payload: Record<string, unknown> = {
-    enabled: parsed.data.enabled,
-    title: parsed.data.title,
-    starts_at: parsed.data.starts_at ?? null,
-    ends_at: parsed.data.ends_at ?? null,
-    dealer_visible: parsed.data.dealer_visible,
-    deduct_on: parsed.data.deduct_on,
-  };
-  if (parsed.data.show_dealer_promo_count !== undefined && auth.profile.role === 'super_admin') {
-    payload.show_dealer_promo_count = parsed.data.show_dealer_promo_count;
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('admin_set_promo_settings', { p_settings: payload });
-  if (error) return { ok: false, error: dbMessage(error, 'Unable to save Promotions settings. Please try again.') };
-
-  revalidateTag(PROMO_CATALOGUE_CACHE_TAG);
-  revalidatePath('/admin/products');
-  revalidatePath('/');
-  revalidatePath('/catalogue');
-  revalidatePath('/dealer');
-  revalidatePath('/dealer/catalogue');
-  revalidateCatalogues();
-  return { ok: true, data: normalizePromoSettings(data) };
-}
-
-/** Loads recent promotional stock ledger movements (Owner & manage_products only). */
-export async function loadPromoLedgerAction(productId?: string): Promise<ActionResult<PromoLedgerEntry[]>> {
-  const auth = await authorizePermission('manage_products');
-  if (!auth.ok) return auth;
-  if (productId && !uuid.safeParse(productId).success) return { ok: false, error: NOT_FOUND };
-  try {
-    const entries = await loadPromoLedger(50, productId);
-    return { ok: true, data: entries };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'Unable to load stock activity.' };
-  }
 }

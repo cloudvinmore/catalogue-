@@ -46,6 +46,8 @@ export function CatalogueToolbar({
   brandValue = '',
   showSearch = false,
   stockFirst = false,
+  hideStockToggle = false,
+  stockLabel = 'Available to order',
 }: {
   basePath: string;
   query: ToolbarQuery;
@@ -63,6 +65,10 @@ export function CatalogueToolbar({
   showSearch?: boolean;
   /** Operations look for what can be sent out before anything else. */
   stockFirst?: boolean;
+  /** Hide the stock pill when the screen already restricts to in-stock items (e.g. `/dealer/promotions`). */
+  hideStockToggle?: boolean;
+  /** Custom label for the stock pill (default `"Available to order"`). */
+  stockLabel?: string;
 }) {
   const router = useRouter();
   const [colourOpen, setColourOpen] = useState(false);
@@ -85,7 +91,7 @@ export function CatalogueToolbar({
 
   // Leaves out only what cannot be ordered: ready, limited and made-to-order products all stay, so it never says "In stock".
   // Near the front: the filter people reach for must not sit past the edge of a phone.
-  const stockPill = (
+  const stockPill = hideStockToggle ? null : (
     <button
       type="button"
       aria-pressed={inStock}
@@ -93,7 +99,7 @@ export function CatalogueToolbar({
       className={cn(PILL, inStock ? ON : QUIET)}
     >
       {inStock ? <Check aria-hidden className="size-3.5" /> : null}
-      Available to order
+      {stockLabel}
     </button>
   );
 

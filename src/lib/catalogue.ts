@@ -59,7 +59,7 @@ import type { Brand, SessionProfile } from '@/lib/types';
 import { loadStaffExtras } from '@/lib/product-extras';
 import { noteRpcFallback } from '@/lib/rpc-fallback';
 import { HERO_BANNERS_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
-import { getPromoCatalogueState } from '@/lib/promo';
+import { getPromoCatalogueState, getPromoInDraftCounts } from '@/lib/promo';
 import { promoProductStockState, promoStockLabel, promoVariantStock, resolveBannerSlideHref } from '@/lib/promo-shared';
 
 /*
@@ -690,7 +690,11 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   const promoState = isPromo ? promoProductStockState(rawVariants) : null;
   const oosIds = [...new Set([...outOfStockVariantIds(rawSpecs), ...(promoState?.outOfStockVariantIds ?? [])])];
   const variants = inColourOrder({ ...rawSpecs, out_of_stock_variants: oosIds }, rawVariants);
-  const [urls, extras] = await Promise.all([signImagePaths(variants.flatMap((v) => v.images)), loadStaffExtras(r.id as string)]);
+  const [urls, extras, inDraftMap] = await Promise.all([
+    signImagePaths(variants.flatMap((v) => v.images)),
+    loadStaffExtras(r.id as string),
+    isPromo && !viewer.present ? getPromoInDraftCounts(r.id as string) : Promise.resolve(new Map<string, number>()),
+  ]);
 
   const detail: ProductDetail = {
     id: r.id as string,
@@ -712,6 +716,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     ...(oosIds.length ? { outOfStockVariantIds: oosIds } : {}),
     ...(isPromo ? { isPromo: true, promoDisplayFloor: r.promo_display_floor !== false } : {}),
     variants: variants.map((v) => {
+      const heldInDrafts = isPromo && !viewer.present ? (inDraftMap.get(v.id as string) ?? 0) : 0;
       const out: DetailVariant = {
         id: v.id as string,
         variant_sku: v.variant_sku as string,
@@ -720,6 +725,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
         is_hero: Boolean(v.is_hero),
         images: v.images.map((p) => urls[p]).filter(Boolean),
         ...(isPromo ? { promoStock: promoVariantStock(v.promo_stock) } : {}),
+        ...(heldInDrafts > 0 ? { inDraftQty: heldInDrafts } : {}),
       };
       if (priced) out.price = toPrice(r, viewer.priceMode!, Number(v.price_delta ?? 0));
       return out;
@@ -963,13 +969,13 @@ const signBannerPaths = (paths: string[], preset: ImagePreset) => signMediaPaths
 export type BrandArt = { url: string; wideUrl: string; fx: number; fy: number };
 
 /**
- * One picture per brand (plus Promotions if uploaded) for the catalogue's brand strip: its first Home banner (a video's poster),
- * through the same cached links as Home. Nothing while a visit or Present mode locks the catalogue.
+ * One picture per regular brand (VESLA, Wonderwud, General) for the catalogue's 3-brand strip: its first Home banner
+ * (a video's poster), through the same cached links as Home. Nothing while a visit or Present mode locks the catalogue.
  */
-export async function getBrandStripArt(viewer: Viewer): Promise<Partial<Record<Brand | 'PROMO', BrandArt>>> {
+export async function getBrandStripArt(viewer: Viewer): Promise<Partial<Record<Brand, BrandArt>>> {
   if (lockedBrandView(viewer)) return {};
   const banners = normalizeHeroBanners(await readHeroSetting());
-  const keys: (Brand | 'PROMO')[] = [...brandsForView('BOTH'), 'PROMO'];
+  const keys: Brand[] = brandsForView('BOTH');
   const picks = keys.flatMap((brand) => {
     const slide = banners[brand].find((s) => s.kind !== 'video' || s.posterPath);
     if (!slide) return [];

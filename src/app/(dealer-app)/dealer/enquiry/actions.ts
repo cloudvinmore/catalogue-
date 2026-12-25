@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
-import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockLines, dealerPackQtys, dealerUnavailableLines, type DealerLineDetail } from '@/lib/dealer/catalogue';
+import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockBreakdown, dealerPackQtys, dealerUnavailableLines, type DealerLineDetail } from '@/lib/dealer/catalogue';
 import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
 import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
@@ -37,6 +37,9 @@ const UNAVAILABLE_IN_CART = 'Some products in your cart are no longer available.
 /** Said when a cart line went out of stock after it was added. */
 const OUT_OF_STOCK_IN_CART = 'Some products in your cart are out of stock. Remove them to send your enquiry.';
 
+/** Said when a Promotions cart line hit 0 stock before enquiry send (never leaks internal counts). */
+const PROMO_SOLD_OUT_IN_CART = 'Sold out — remove this item to send your enquiry.';
+
 /**
  * Logs the enquiry (the database checks every line against this firm's own catalogue and picks the recipient), then hands
  * back the number and the validated lines for the WhatsApp text. A client sends ids and quantities only.
@@ -54,11 +57,12 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   try {
     const [unavailable, oos] = await Promise.all([
       dealerUnavailableLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
-      dealerOutOfStockLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
+      dealerOutOfStockBreakdown(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
     ]);
     if (unavailable.size > 0) return { ok: false, error: UNAVAILABLE_IN_CART };
-    if (oos.size > 0) return { ok: false, error: OUT_OF_STOCK_IN_CART };
-    outOfStock = oos;
+    if (oos.promoSoldOut.size > 0) return { ok: false, error: PROMO_SOLD_OUT_IN_CART };
+    if (oos.all.size > 0) return { ok: false, error: OUT_OF_STOCK_IN_CART };
+    outOfStock = oos.all;
   } catch (e) {
     console.error('[dealer enquiry] availability check', e instanceof Error ? e.message : e);
     return { ok: false, error: 'Unable to send. Check your connection and try again.' };
@@ -69,6 +73,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     p_items: parsed.data.map((l) => ({ product_id: l.productId, variant_id: l.variantId, qty: l.qty })),
   });
   if (error) {
+    if (error.message.trim() === 'PROMO_SOLD_OUT') return { ok: false, error: PROMO_SOLD_OUT_IN_CART };
     return { ok: false, error: dbMessage(error, 'Unable to send. Check your connection and try again.', 'dealer enquiry') };
   }
   const r = data as {

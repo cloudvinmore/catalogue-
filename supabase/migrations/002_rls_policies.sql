@@ -5186,6 +5186,11 @@ language sql stable security invoker set search_path = '' as $$
   select c as category, count(*) as products
     from public.dealer_products p, unnest(p.categories) as c
    where p.is_promo
+     and not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
+     and exists (
+       select 1 from public.dealer_variants dv
+        where dv.product_id = p.id and coalesce(dv.promo_in_stock, false)
+     )
    group by c
    order by count(*) desc, c asc
 $$;
@@ -5201,6 +5206,8 @@ language sql stable security invoker set search_path = '' as $$
       from public.dealer_products p
       join public.dealer_variants v on v.product_id = p.id
      where p.is_promo
+       and not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
+       and coalesce(v.promo_in_stock, false)
        and (p_category is null or p.categories @> array[p_category])
        and v.color_name is not null
   ),
@@ -5237,40 +5244,48 @@ language sql stable security invoker set search_path = '' as $$
          end as letter
     from public.dealer_products p
    where p.is_promo
-     and (p_category is null or p.categories @> array[p_category])
-     and (
-       not coalesce(p_in_stock, false)
-       or (
-         not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
-         and exists (
-           select 1 from public.dealer_variants v
-            where v.product_id = p.id and coalesce(v.promo_in_stock, false)
-         )
-       )
+     and not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
+     and exists (
+       select 1 from public.dealer_variants v
+        where v.product_id = p.id and coalesce(v.promo_in_stock, false)
      )
+     and (p_category is null or p.categories @> array[p_category])
      and (
        p_colour is null
        or exists (
          select 1 from public.dealer_variants v
-          where v.product_id = p.id and lower(v.color_name) = lower(p_colour)
+          where v.product_id = p.id
+            and coalesce(v.promo_in_stock, false)
+            and lower(v.color_name) = lower(p_colour)
        )
      )
    order by letter asc
 $$;
 
--- Update my_dealer_catalogue_shape (055 + promo availability metadata; never exposes stock piece counts).
+-- Update my_dealer_catalogue_shape (055 + promo availability metadata; counts ONLY in-stock promo models; never exposes piece counts).
 create or replace function public.my_dealer_catalogue_shape() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'stamp', left(md5(
       o.id::text || ':' || coalesce(o.catalogue_access_updated_at::text, '') || ':' ||
       array_to_string(o.allowed_brands, ',') || ':' ||
-      coalesce((select s.window_open::text || ':' || s.dealer_visible::text || ':' || s.show_dealer_promo_count::text from app.promo_settings() s), '')
+      coalesce((select s.window_open::text || ':' || s.dealer_visible::text || ':' || s.show_dealer_promo_count::text || ':' || coalesce(s.ends_at::text, '') from app.promo_settings() s), '')
     ), 12),
     'brands', coalesce((select jsonb_agg(distinct d.brand order by d.brand) from public.dealer_products d where not d.is_promo), '[]'::jsonb),
     'promo_open', (select app.promo_dealer_open()),
-    'promo_count', (select count(*)::int from public.dealer_products d where d.is_promo),
+    'promo_count', (
+      select count(*)::int
+        from public.dealer_products d
+       where d.is_promo
+         and not (coalesce(d.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
+         and exists (
+           select 1 from public.dealer_variants dv
+            where dv.product_id = d.id and coalesce(dv.promo_in_stock, false)
+         )
+    ),
     'promo_title', coalesce((select s.title from app.promo_settings() s), 'Promotions'),
+    'promo_starts_at', (select s.starts_at from app.promo_settings() s),
+    'promo_ends_at', (select s.ends_at from app.promo_settings() s),
     'promo_show_count', (select app.promo_show_dealer_count())
   )
     from public.dealer_orgs o
@@ -5281,7 +5296,7 @@ $$;
 -- 9. RLS & Grants
 -- ---------------------------------------------------------------------
 
--- promo_stock_ledger: read-only for Owner & manage_products; zero direct client writes.
+-- promo_stock_ledger: read-only for Owner & manage_products managers; zero direct client writes.
 alter table public.promo_stock_ledger enable row level security;
 revoke all on public.promo_stock_ledger from public, anon, authenticated;
 grant select on public.promo_stock_ledger to authenticated;
@@ -5289,7 +5304,7 @@ grant all on public.promo_stock_ledger to service_role;
 
 drop policy if exists promo_stock_ledger_admin_select on public.promo_stock_ledger;
 create policy promo_stock_ledger_admin_select on public.promo_stock_ledger for select to authenticated
-  using ((select app.is_admin()) or (select app.has_permission('manage_products')));
+  using ((select app.can_manage_promotions()));
 
 -- app_settings: internal staff may read promo_catalogue; direct writes restricted (managed via admin_set_promo_settings).
 drop policy if exists settings_promo_catalogue_select on public.app_settings;
@@ -5313,6 +5328,7 @@ create policy settings_promo_catalogue_write_delete on public.app_settings as re
 revoke all on function app.promo_settings() from public, anon, authenticated;
 revoke all on function app.promo_dealer_open() from public, anon, authenticated;
 revoke all on function app.promo_show_dealer_count() from public, anon, authenticated;
+revoke all on function app.can_manage_promotions() from public, anon, authenticated;
 revoke all on function app.apply_promo_stock(uuid, integer, uuid, text, text) from public, anon, authenticated;
 revoke all on function app.sync_order_item_promo_stock() from public, anon, authenticated;
 revoke all on function app.release_order_promo_stock_on_cancel() from public, anon, authenticated;
@@ -5334,6 +5350,9 @@ grant execute on function public.admin_set_promo_settings(jsonb) to authenticate
 
 revoke all on function public.admin_promo_ledger(integer, uuid) from public, anon;
 grant execute on function public.admin_promo_ledger(integer, uuid) to authenticated;
+
+revoke all on function public.promo_in_draft_counts(uuid) from public, anon;
+grant execute on function public.promo_in_draft_counts(uuid) to authenticated;
 
 revoke all on function public.finalize_quotation(uuid) from public, anon;
 grant execute on function public.finalize_quotation(uuid) to authenticated, service_role;

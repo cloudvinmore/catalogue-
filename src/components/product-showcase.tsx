@@ -29,10 +29,11 @@ import { cn } from '@/lib/utils';
 /** Most colours that wrap as a plain row of swatches; one more and a phone gets a single sideways-scrolling row instead. */
 const SWATCH_ROW_MAX = 6;
 
-/** Staff screens carry MRP / DP + live promo stock; the dealer portal carries its one display price + privacy-safe promo flags. */
+/** Staff screens carry MRP / DP + live promo stock (+ staff-only in-draft count); the dealer portal carries its one display price + privacy-safe promo flags. */
 type ShowcaseVariant = Omit<DetailVariant, 'price'> & {
   price?: Price | DisplayPrice;
   promoStock?: number;
+  inDraftQty?: number;
   promoInStock?: boolean;
   promoStockVisible?: number;
 };
@@ -148,6 +149,7 @@ export function ProductShowcase({
   const activeOos = allColoursOos || isVariantOos(active);
   // What decides the sale, in words beside the colour: live remaining stock for Promotions, else availability.
   const activePromoStock = isPromo && promoAudience === 'staff' ? Math.max(0, active?.promoStock ?? 0) : null;
+  const activeInDraft = isPromo && promoAudience === 'staff' && !presenting ? Math.max(0, active?.inDraftQty ?? 0) : 0;
   const activeLowPromo =
     isPromo && !activeOos && ((promoAudience === 'staff' && activePromoStock != null && activePromoStock <= 2) || (promoAudience === 'dealer' && active?.promoStockVisible != null && active.promoStockVisible <= 2));
   const stockWord = isPromo
@@ -269,6 +271,12 @@ export function ProductShowcase({
                     {stockWord}
                   </span>
                 ) : null}
+                {activeInDraft > 0 ? (
+                  <span className="shrink-0 text-[13px] font-medium text-muted tabular-nums">
+                    <span aria-hidden>· </span>
+                    {activeInDraft} in drafts
+                  </span>
+                ) : null}
               </p>
               {/* Rounded-square finish samples in their true unblurred colour; unavailable swatches carry a crisp diagonal slash. */}
               <div
@@ -317,6 +325,7 @@ export function ProductShowcase({
                 <div className="mt-1 flex flex-wrap gap-1.5" aria-label="Stock by colour">
                   {product.variants.map((v, i) => {
                     const count = Math.max(0, v.promoStock ?? 0);
+                    const held = !presenting ? Math.max(0, v.inDraftQty ?? 0) : 0;
                     const vOut = allColoursOos || isVariantOos(v) || count <= 0;
                     const selected = i === index;
                     return (
@@ -338,6 +347,7 @@ export function ProductShowcase({
                         <span className={cn(vOut ? 'text-danger' : count <= 2 ? 'font-semibold text-accent-strong' : 'text-muted')}>
                           {vOut ? 'Sold out' : `${count} left`}
                         </span>
+                        {held > 0 ? <span className="text-muted">({held} held)</span> : null}
                       </button>
                     );
                   })}

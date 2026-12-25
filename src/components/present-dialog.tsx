@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
 import { parseBrandView, type BrandView } from '@/lib/catalogue-shared';
 import { autoKioskOn, setAutoKiosk } from '@/lib/kiosk-shared';
-import { PRESENT_POOL_LABEL, type PresentPrices } from '@/lib/present-shared';
+import { PRESENT_POOL_LABEL, presentHomePath, type PresentPrices } from '@/lib/present-shared';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -82,9 +82,9 @@ export function PresentDialog({
 }: Props & { open: boolean; onClose: () => void; onOpenSlideshowSetup?: () => void }) {
   const pathname = usePathname();
   const params = useSearchParams();
-  // The pool as the person sees it now: the catalogue's own ?brand= (the remembered cookie can lag a tap behind).
-  // During a customer visit, Promotions stays presentable when the salesperson has opened `/catalogue?brand=promotions`.
-  const urlPool = pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null;
+  // The pool as the person sees it now: `/promotions` or the catalogue's own `?brand=`.
+  // During a customer visit, Promotions stays presentable when the salesperson has opened `/promotions`.
+  const urlPool = pathname === '/promotions' ? 'PROMO' : pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null;
   const pool: BrandView = poolFixed ? (urlPool === 'PROMO' ? 'PROMO' : remembered) : (urlPool ?? remembered);
   const [confirm, setConfirm] = useState<PresentPrices | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,7 +113,7 @@ export function PresentDialog({
     try {
       const res = await beginPresenting(pool, prices);
       if (!res.ok) throw new Error(res.error);
-      window.location.replace('/catalogue');
+      window.location.replace(presentHomePath(pool));
     } catch {
       setBusy(false);
       showFlash('Unable to start the presentation. Check your connection and try again.');

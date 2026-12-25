@@ -45,13 +45,17 @@ export const PRESENT_POOL_LABEL: Record<BrandView, string> = {
   PROMO: 'Promotions only',
 };
 
+/** The landing route of a presented screen: `/promotions` when presenting Promotions, `/catalogue` otherwise. */
+export const presentHomePath = (brand: BrandView): '/promotions' | '/catalogue' => (brand === 'PROMO' ? '/promotions' : '/catalogue');
+
 /**
- * The only screens a presented tablet may open: the catalogue, product pages (including a scanned sticker), the search behind
- * the top bar and the page that ends an expired presentation. Everything else (Home, customers, orders, admin, account, scan,
- * kiosk, complaints, pickup) closes. Sign-in doors and the static pictures are public and never reach this rule. The wake-up call
- * is let through because its answer is always empty.
+ * The only screens a presented tablet may open: the active collection's catalogue (`/catalogue` or `/promotions`),
+ * product pages (including a scanned sticker), the search behind the top bar and the page that ends an expired presentation.
+ * Everything else (Home, customers, orders, admin, account, scan, kiosk, complaints, pickup) closes.
  */
-export function presentAllows(pathname: string): boolean {
-  if (pathname === '/catalogue' || pathname === '/api/search' || pathname === WAKE_PATH || pathname === PRESENT_EXPIRED_PATH) return true;
+export function presentAllows(pathname: string, brand?: BrandView): boolean {
+  if (pathname === '/api/search' || pathname === WAKE_PATH || pathname === PRESENT_EXPIRED_PATH) return true;
+  if (pathname === '/promotions') return !brand || brand === 'PROMO';
+  if (pathname === '/catalogue') return !brand || brand !== 'PROMO';
   return pathname.startsWith('/products/') || pathname.startsWith('/p/');
 }

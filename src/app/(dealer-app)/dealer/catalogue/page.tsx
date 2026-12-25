@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { SearchX } from 'lucide-react';
 import { DealerGrid } from '@/components/dealer/dealer-grid';
 import { PriceToggle } from '@/components/dealer/price-toggle';
@@ -9,7 +10,7 @@ import { BrandSwitcher } from '@/components/brand-switcher';
 import { CatalogueSearch } from '@/components/catalogue-search';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
 import { CategoryChipRow } from '@/components/category-chips';
-import { PromoStockRefresher } from '@/components/promo-stock-refresher';
+import { PromoEntryBanner } from '@/components/promo-entry-banner';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { getSessionProfile } from '@/lib/auth/session';
 import { buttonVariants } from '@/components/ui/button';
@@ -19,7 +20,8 @@ import { dealerVisibleIds } from './actions';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { DEALER_MAX_FIRST, DEALER_PAGE, firstBatchSize } from '@/lib/load-more';
-import { CATALOGUE_ALPHA, brandSlug, sortChoices, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { CATALOGUE_ALPHA, brandSlug, parseBrandView, sortChoices, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { formatPromoWindow } from '@/lib/promo-shared';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 export const metadata: Metadata = { title: 'Catalogue' };
@@ -29,8 +31,17 @@ type Params = { brand?: string; q?: string; cat?: string; sort?: string; letter?
 export default async function DealerCataloguePage({ searchParams }: { searchParams: Promise<Params> }) {
   const [params, viewer] = await Promise.all([searchParams, getDealerViewer()]);
   if (!viewer) return null;
+
+  // Legacy links (`/dealer/catalogue?brand=promotions`) redirect cleanly to the standalone `/dealer/promotions` page.
+  if (parseBrandView(params.brand) === 'PROMO') {
+    const keep = new URLSearchParams();
+    for (const [k, v] of Object.entries({ q: params.q, cat: params.cat, sort: params.sort, letter: params.letter, n: params.n, colour: params.colour })) if (v) keep.set(k, v);
+    const rest = keep.toString();
+    redirect(rest ? `/dealer/promotions?${rest}` : '/dealer/promotions');
+  }
+
   const brands = DEALER_BRANDS.filter((b) => viewer.visibleBrands.includes(b.value));
-  const { brand, promo, q, category: cat, sort, letter, colour, inStock, scope } = dealerListing(viewer, {
+  const { brand, q, category: cat, sort, letter, colour, inStock, scope } = dealerListing(viewer, {
     brand: params.brand,
     q: params.q,
     category: params.cat,
@@ -39,58 +50,44 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
     colour: params.colour,
     stock: params.stock,
   });
-  const showPromoTab = (viewer.promoOpen && viewer.promoCount > 0) || promo;
-  // `?n=` is what an earlier "Show more" reached: a reload draws that far.
   const limit = firstBatchSize(params.n, DEALER_PAGE, DEALER_MAX_FIRST);
 
   const [{ cards, hasMore, total }, categories, profile, availableLetters, colours] = await Promise.all([
-    listDealerCatalogue(viewer, { brand, promo, q, category: cat || undefined, sort, letter, colour, inStock, limit, withTotal: true }),
-    dealerCategories(brand, promo),
+    listDealerCatalogue(viewer, { brand, promo: false, q, category: cat || undefined, sort, letter, colour, inStock, limit, withTotal: true }),
+    dealerCategories(brand, false),
     getSessionProfile(),
-    sort === 'name' ? dealerLetters({ brand, promo, q, category: cat || undefined, colour, inStock }) : ([] as CatalogueLetter[]),
-    // Colour names and swatches from the dealer views (no price column), for the Colour filter.
-    dealerColours(viewer, { brand, promo, category: cat || undefined }),
+    sort === 'name' ? dealerLetters({ brand, promo: false, q, category: cat || undefined, colour, inStock }) : ([] as CatalogueLetter[]),
+    dealerColours(viewer, { brand, promo: false, category: cat || undefined }),
   ]);
 
-  // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
-  const current = { brand: promo ? 'promotions' : brand ? brandSlug(brand) : '', q, cat, sort: sort === 'newest' ? '' : sort, letter: letter ?? '', colour: colour ?? '', stock: inStock ? 'in' : '' };
+  const current = { brand: brand ? brandSlug(brand) : '', q, cat, sort: sort === 'newest' ? '' : sort, letter: letter ?? '', colour: colour ?? '', stock: inStock ? 'in' : '' };
   const href = (next: Params) => {
     const merged = { ...current, ...next };
     const query = new URLSearchParams(Object.entries(merged).filter((e): e is [string, string] => !!e[1])).toString();
     return query ? `/dealer/catalogue?${query}` : '/dealer/catalogue';
   };
-  const showBrandTabs = brands.length > 1 || showPromoTab;
-  const switcherItems = [
-    ...(brands.length > 1
-      ? [
-          { view: 'ALL', label: 'All', href: href({ brand: '', cat: '', colour: '', letter: '', n: '' }) },
-          ...brands.map((b) => ({ view: b.value, label: b.label, href: href({ brand: brandSlug(b.value), cat: '', colour: '', letter: '', n: '' }) })),
-        ]
-      : [{ view: 'ALL', label: brands[0]?.label ?? 'Catalogue', href: href({ brand: '', cat: '', colour: '', letter: '', n: '' }) }]),
-    ...(showPromoTab ? [{ view: 'PROMO', label: viewer.promoTitle, href: href({ brand: 'promotions', cat: '', colour: '', letter: '', n: '' }) }] : []),
-  ];
-  const toolbarBrands = showBrandTabs
+  const showBrandTabs = brands.length > 1;
+  const switcherItems = showBrandTabs
     ? [
-        ...(brands.length > 1
-          ? [{ value: '', view: 'ALL', label: 'All brands' }, ...brands.map((b) => ({ value: brandSlug(b.value), view: b.value, label: b.label }))]
-          : [{ value: '', view: 'ALL', label: brands[0]?.label ?? 'Catalogue' }]),
-        ...(showPromoTab ? [{ value: 'promotions', view: 'PROMO', label: viewer.promoTitle }] : []),
+        { view: 'ALL', label: 'All', href: href({ brand: '', cat: '', colour: '', letter: '', n: '' }) },
+        ...brands.map((b) => ({ view: b.value, label: b.label, href: href({ brand: brandSlug(b.value), cat: '', colour: '', letter: '', n: '' }) })),
       ]
+    : [];
+  const toolbarBrands = showBrandTabs
+    ? [{ value: '', view: 'ALL', label: 'All brands' }, ...brands.map((b) => ({ value: brandSlug(b.value), view: b.value, label: b.label }))]
     : null;
   const letterSet = new Set(availableLetters);
   const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
+  const showPromoEntry = viewer.promoOpen && viewer.promoCount > 0 && !q;
+  const promoWindow = formatPromoWindow(viewer.promoStartsAt, viewer.promoEndsAt);
 
   return (
     <div className="flex flex-col gap-5">
       <DealerWatermark viewer={viewer} />
-      {promo ? <PromoStockRefresher /> : null}
       <header className="flex flex-wrap items-end justify-between gap-3">
-        {/* A brand picked: its official wordmark is the title; screen readers hear "VESLA catalogue". */}
         <h1 className="page-title" translate="no">
-          {promo ? (
-            viewer.promoTitle
-          ) : brand && hasWordmark(brand) ? (
+          {brand && hasWordmark(brand) ? (
             <>
               <BrandWordmark brand={brand} decorative className={brand === 'WESTLA' ? 'py-1.5 [--wm-h:28px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:34px] md:[--wm-h:48px]'} />
               <span className="sr-only">{DEALER_BRANDS.find((b) => b.value === brand)?.label} catalogue</span>
@@ -120,8 +117,17 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
 
       {showBrandTabs ? (
         <div className="hidden md:block">
-          <BrandSwitcher current={promo ? 'PROMO' : (brand ?? 'ALL')} items={switcherItems} />
+          <BrandSwitcher current={brand ?? 'ALL'} items={switcherItems} />
         </div>
+      ) : null}
+
+      {showPromoEntry ? (
+        <PromoEntryBanner
+          href="/dealer/promotions"
+          title={viewer.promoTitle}
+          summary={`${viewer.promoCount} ${viewer.promoCount === 1 ? 'clearance model' : 'clearance models'}`}
+          windowLabel={promoWindow}
+        />
       ) : null}
 
       <div className="flex flex-col gap-3">
@@ -174,8 +180,8 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
           cards={cards}
           total={total}
           hasMore={hasMore}
-          params={{ brand: promo ? 'promotions' : (brand ?? undefined), q: q || undefined, category: cat || undefined, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined }}
-          showBrand={(!brand || promo) && brands.length > 1}
+          params={{ brand: brand ?? undefined, q: q || undefined, category: cat || undefined, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined }}
+          showBrand={!brand && brands.length > 1}
         />
       ) : (
         <EmptyState

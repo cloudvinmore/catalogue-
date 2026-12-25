@@ -236,16 +236,17 @@ Check after deploy: a test dealer registers a complaint; the salesperson's phone
    - [ ] Print handover voucher as dispatch: one page, no prices. A salesperson opening `/api/complaints/<id>/voucher` gets 403.
 
 ## Migration 068 (Promotions catalogue & atomic live stock)
-1. Back up, then paste `supabase/migrations/068_promotions_catalogue_and_stock.sql` as one query in the Supabase Cloud SQL Editor (needs `067` first). Verify every `..._expect_*` column in the check row matches (`promo_columns_expect_4 = 4`, `ledger_rls_expect_true = true`, `ledger_direct_write_expect_false = false`, `dealer_variants_raw_stock_expect_0 = 0`, `dealer_variants_in_stock_expect_1 = 1`, `promo_rpcs_expect_10 = 10`, `promo_triggers_expect_2 = 2`, `anon_access_expect_false = false`).
+1. Back up, then paste `supabase/migrations/068_promotions_catalogue_and_stock.sql` as one query in the Supabase Cloud SQL Editor (needs `067` first). Verify every `..._expect_*` column in the check row matches (`product_cols_expect_2 = 2`, `variant_col_expect_1 = 1`, `order_item_col_expect_1 = 1`, `ledger_rls_expect_true = true`, `ledger_direct_write_expect_false = false`, `anon_reads_ledger_expect_false = false`, `dealer_variant_cols_expect_2 = 2`, `dealer_raw_stock_col_expect_0 = 0`, `promo_triggers_expect_2 = 2`, `setting_expect_1 = 1`, `anon_rpcs_expect_false = false`, `apply_engine_open_expect_false = false`, `manage_helper_open_expect_false = false`, `finalize_helper_open_expect_true = true`).
 2. Re-run `068` after any re-run of `002`, `003`, `007`, `008`, `031`, `032`, `054`, `055`, `058`, `062`, or `066`.
 3. Import your clearance sheet safely in dry-run first:
    ```powershell
    npx tsx scripts/import-promo-stock.ts --file ".\promo-area.xlsx" --dry-run
    npx tsx scripts/import-promo-stock.ts --file ".\promo-area.xlsx" --apply
    ```
-4. Configure Promotions in `/admin/products` → **Promotions** → **Settings & activity** (enable live toggle, optional campaign dates, dealer visibility, reservation timing).
-5. Optionally link a Home banner slide in `/admin/products/banners` → **On tap, open** → **Promotions catalogue**.
+4. Configure Promotions & manage live stock in **`/admin/promotions`** (`More` → **Promotions & stock** for Managers with `manage_products`, or **Admin** → **Catalogue** → **Promotions & stock** for Owner): enable live toggle, optional IST campaign dates, dealer visibility, Event Day (`draft`) vs Post-Event (`issued`) stock deduction timing, and `+ Add from catalogue` / inline per-colour stock steppers.
+5. Optionally link a Home banner slide in `/admin/products/banners` → **On tap, open** → **Promotions catalogue** (routes staff to `/promotions` and dealers to `/dealer/promotions`).
 6. Checks:
-   - [ ] Regular tabs (`All brands`, `VESLA`, `Wonderwud`, `General`) show zero promo items; `Promotions` tab shows only promo items with live `N left` / `Sold out` badges.
-   - [ ] Adding a promo item to a draft immediately decrements stock; removing or cancelling immediately restores it; two concurrent taps on the last 1 piece allow only one to succeed.
-   - [ ] Dealer login sees `Promo · Available` / `Sold out` (never raw counts unless Owner enables `Show stock counts to dealers`); `NO_PRICE` dealer and `ops_staff` see zero price keys.
+   - [ ] Regular `/catalogue` & `/dealer/catalogue` (`All brands`, `VESLA`, `Wonderwud`, `General`) show zero promo items; standalone `/promotions` shows only promo items with live `N left` / `Sold out` badges and staff-only `· N in drafts` on product pages.
+   - [ ] Adding a promo item to a draft immediately decrements stock (when `deduct_on = 'draft'`); removing or cancelling immediately restores it; two concurrent taps on the last 1 piece allow only one to succeed.
+   - [ ] Dealer login opens `/dealer/promotions`, auto-hides `0`-stock promo models, never sees raw `promo_stock` or `in_draft_qty`, and gets `"Sold out — remove this item to send your enquiry."` if a carted promo item hits `0`. `NO_PRICE` dealer and `ops_staff` receive zero price keys.
+   - [ ] `sales_staff`, `marketing_staff`, `ops_staff`, and managers without `manage_products` cannot see or open `/admin/promotions`.

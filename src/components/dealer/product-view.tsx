@@ -55,7 +55,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       {profile ? <RecordRecentView userId={profile.id} scope="dealer" id={product.id} sku={product.sku_code} name={product.name} brand={product.brand} /> : null}
       {/* Phones: the row sits closer to the top bar and the photo, so the name, price, status and swatches fit above the fold. */}
       <div className="-mt-3 -mb-5 flex items-center justify-between gap-3 md:m-0">
-        <PageBackLink href={isPromo ? '/dealer/catalogue?brand=promotions' : '/dealer/catalogue'} label={isPromo ? 'Promotions' : 'Catalogue'} preferHistoryBack throughProducts className="mb-0 self-center" />
+        <PageBackLink href={isPromo ? '/dealer/promotions' : '/dealer/catalogue'} label={isPromo ? viewer.promoTitle : 'Catalogue'} preferHistoryBack throughProducts className="mb-0 self-center" />
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </div>
 

@@ -552,3 +552,10 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 - **Allow ChatGPT** (`/account/ai-access/connect`): one centred card, who is signed in, what it can read, Allow, Cancel.
 - **New key**: shown once, full screen on phones, on a `tint` panel with Copy access key as the one filled button beside it. Closing with × or Escape first asks whether the key was copied; a tap outside does nothing.
 - **Setup steps**: one assistant at a time through `RadioPills`, numbered steps, then the value to copy. Settings blocks scroll inside their own frame, never the page. Commands and settings files stay folded under Advanced / desktop setup.
+
+## Promotions & stock (2026-12-25)
+- **Strict visual separation from the 3 brands**: regular `/catalogue` and `/dealer/catalogue` stay strictly 3-brand (`VESLA`, `Wonderwud`, `General`). Promotions is never tucked inside the 3-brand segmented switcher; instead it opens on dedicated `/promotions` and `/dealer/promotions` routes, linked via one quiet warm-gold `PromoEntryBanner` card outside the brand strip, the top-bar `More` menu (and Dealer top bar), and Home banners.
+- **Staff `/promotions` vs Dealer `/dealer/promotions`**:
+  - Staff see live piece balances (`18 left`, warm `gold-ink` `1–2 left`, centered `Sold out` plaque so showroom teams pull cleared G3 floor displays) plus a quiet staff-only `· N in drafts` note on product detail pages (never shown in Present mode or Dealer Portal).
+  - Dealers auto-hide `0`-stock promo models from `/dealer/promotions`, see slashed unavailable swatches only on partially in-stock models, and never see raw stock counts unless the Owner explicitly turns them on.
+- **Manager & Owner workspace (`/admin/promotions`)**: one filled `+ Add from catalogue` button with outline `Settings` and `Activity` buttons beside it, a 4-cell hairline KPI filter strip (`Models`, `Pieces left`, `In drafts`, `Sold out` in `tabular-nums`), horizontal filter rail, and direct inline per-colour `44px` fixed-stock steppers (`− [ qty ] +`) with contextual `Save stock` / `Reset` controls appearing only on edited rows. Light-only Gallery Alabaster tokens throughout.

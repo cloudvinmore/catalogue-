@@ -1,10 +1,10 @@
 import { can } from '@/lib/auth/roles';
 import { canRequestAiAccess } from '@/lib/mcp/access';
-import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsDriver, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManagePromotions, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsDriver, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 import { tempMarketingMediaNav } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 
-export type IconKey = 'home' | 'shades' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account' | 'demand';
+export type IconKey = 'home' | 'shades' | 'catalogue' | 'promotions' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account' | 'demand';
 
 export type NavItem = {
   href: string;
@@ -23,6 +23,8 @@ type NavProfile = Pick<SessionProfile, 'role' | 'department' | 'permissions' | '
 const HOME: NavItem = { href: '/', label: 'Home', icon: 'home', exact: true };
 const PENDING: NavItem = { href: '/pending', label: 'Pending', icon: 'pending', prefixes: ['/pending'] };
 const CATALOGUE: NavItem = { href: '/catalogue', label: 'Catalogue', icon: 'catalogue', prefixes: ['/catalogue', '/products', '/p/'] };
+const PROMOTIONS: NavItem = { href: '/promotions', label: 'Promotions', icon: 'promotions', prefixes: ['/promotions'] };
+const PROMO_ADMIN: NavItem = { href: '/admin/promotions', label: 'Promotions & stock', icon: 'promotions', prefixes: ['/admin/promotions'] };
 const SCAN: NavItem = { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] };
 const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
 const ORDERS: NavItem = { href: '/orders', label: 'Quotations', icon: 'orders', prefixes: ['/orders'] };
@@ -95,7 +97,10 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
   if (isOpsDriver(profile) && can(profile, 'pickup')) return []; // a driver has the dock, and nothing more
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
-  if (can(profile, 'catalogue')) candidates.push(CATALOGUE);
+  if (can(profile, 'catalogue')) {
+    candidates.push(CATALOGUE);
+    candidates.push(PROMOTIONS);
+  }
   if (can(profile, 'scan')) candidates.push(SCAN);
   if (profile.role === 'super_admin') {
     candidates.push(CUSTOMERS); // the owner manages people from /admin/employees
@@ -121,6 +126,7 @@ export function manageNav(profile: NavProfile): NavItem[] {
   const items: NavItem[] = [];
   if (can(profile, 'manageMedia')) {
     items.push({ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] });
+    if (canManagePromotions(profile)) items.push(PROMO_ADMIN);
     if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
     if (can(profile, 'staffPhotos')) items.push(STAFF_MEDIA);
   }
@@ -141,6 +147,7 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
     title: 'Catalogue',
     items: [
       { href: '/admin/products', label: 'Products', icon: 'products', note: 'Edit products, photos, prices and stock' },
+      { href: '/admin/promotions', label: 'Promotions & stock', icon: 'promotions', note: 'Clearance models, fixed stock and schedule' },
       { href: '/admin/products/import', label: 'Update from Excel', icon: 'import', note: 'Add or change many products at once' },
       { href: '/admin/products/shades', label: 'Made-to-order colours', icon: 'shades', note: 'Colours a customer can order' },
       { href: '/admin/products/banners', label: 'Home banners', icon: 'banners', note: 'Home screen photos and videos' },
@@ -174,6 +181,7 @@ export type WorkspaceGroupData = { title: string | null; items: { href: string; 
 const NAV_NOTE: Record<string, string> = {
   ...Object.fromEntries(ADMIN_HUB.flatMap((g) => g.items.map((i) => [i.href, i.note]))),
   '/catalogue': 'Browse the furniture',
+  '/promotions': 'Clearance models and live piece counts',
   '/scan': 'Read a product sticker with the camera',
   '/customers': 'Your customers and their follow-ups',
   '/orders': 'Drafts and quotations sent',
@@ -183,8 +191,8 @@ const NAV_NOTE: Record<string, string> = {
 
 /**
  * Permitted More items, single source of truth for the top-bar 4-box button.
- * Owner sees the `ADMIN_HUB` groups (with `Customers` from `sideExtraNav` folded into `Sales` so nothing is lost when Workspace
- * leaves Settings). Everyone else sees one flat list of their deduped `sideExtraNav` + `manageNav` items. Every single item passes
+ * Owner sees the `ADMIN_HUB` groups (with `/promotions` folded into `Catalogue` and `Customers` folded into `Sales`).
+ * Everyone else sees one flat list of their deduped `sideExtraNav` + `manageNav` items. Every single item passes
  * `canOpen` so a tile can never point at a refused route.
  */
 export function workspaceGroups(profile: NavProfile): WorkspaceGroupData[] {
@@ -193,9 +201,12 @@ export function workspaceGroups(profile: NavProfile): WorkspaceGroupData[] {
     const extra = sideExtraNav(profile).filter((i) => canOpen(profile, i.href));
     const listed = new Set(ADMIN_HUB.flatMap((g) => g.items.map((i) => i.href)));
     const remaining = extra.filter((i) => !listed.has(i.href));
+    const catExtra = remaining.filter((i) => i.href === '/promotions');
+    const salesExtra = remaining.filter((i) => i.href !== '/promotions');
     return ADMIN_HUB.map((group) => {
       const base = group.items.map(({ href, label, icon }) => ({ href, label, icon }));
-      const combined = group.title === 'Sales' && remaining.length ? [...remaining.map(({ href, label, icon }) => ({ href, label, icon })), ...base] : base;
+      const extraForGroup = group.title === 'Catalogue' ? catExtra : group.title === 'Sales' ? salesExtra : [];
+      const combined = extraForGroup.length ? [...extraForGroup.map(({ href, label, icon }) => ({ href, label, icon })), ...base] : base;
       const items = dedupe(combined).filter((i) => canOpen(profile, i.href));
       return { title: group.title, items };
     }).filter((g) => g.items.length > 0);
@@ -237,9 +248,10 @@ export function searchRights(profile: SessionProfile): { canOpenOrders: boolean;
  * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
  */
-export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' | 'ops' | 'pickup' | 'ai' }[] = [
+export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' | 'promotions-admin' | 'ops' | 'pickup' | 'ai' }[] = [
   { prefix: '/catalogue/lookbook', need: 'view_catalogue' },
   { prefix: '/catalogue', need: 'view_catalogue' },
+  { prefix: '/promotions', need: 'view_catalogue' },
   { prefix: '/kiosk', need: 'view_catalogue' },
   { prefix: '/products', need: 'view_catalogue' },
   { prefix: '/p', need: 'view_catalogue' },
@@ -248,6 +260,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/orders', need: 'create_orders' },
   { prefix: '/complaints', need: 'manage_customers' },
   { prefix: '/demand', need: 'manage_customers' },
+  { prefix: '/admin/promotions', need: 'promotions-admin' },
   { prefix: '/admin/products/import', need: MEDIA_ACCESS },
   { prefix: '/admin/products/shades', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
@@ -280,6 +293,7 @@ export function canOpen(profile: NavProfile, href: string): boolean {
   if (rule.need === 'staff-photos') return canManageStaffPhotos(profile);
   if (rule.need === 'pending') return pendingTabs(profile).length > 0;
   if (rule.need === 'dealers') return canApproveDealers(profile);
+  if (rule.need === 'promotions-admin') return canManagePromotions(profile);
   if (rule.need === 'ops') return can(profile, 'ops');
   if (rule.need === 'pickup') return can(profile, 'pickup');
   if (rule.need === 'ai') return profile.role === 'super_admin' || canRequestAiAccess(profile);

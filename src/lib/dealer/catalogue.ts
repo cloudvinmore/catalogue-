@@ -146,8 +146,8 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 export type DealerQuery = { brand?: Brand | null; promo?: boolean; /** Only these (the wishlist). */ ids?: string[]; /** Leave this product out ("Similar products"). */ excludeId?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; inStock?: boolean; limit: number; offset?: number; withTotal?: boolean };
 
 /**
- * What `/dealer/catalogue` lists for its address, for the page and for "Show more". A brand outside the firm's list is dropped.
- * `scope` names the login, whether prices are on, the firm's brands and the filters: loaded batches are kept only while it stays.
+ * What `/dealer/catalogue` lists for its address (regular brands ONLY — Promotions lives at `/dealer/promotions`).
+ * A brand outside the firm's list is dropped. `scope` names the login, whether prices are on, the firm's brands and filters.
  */
 export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string; colour?: string; stock?: string }) {
   const { me } = viewer.context;
@@ -168,6 +168,11 @@ export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?
     .digest('base64url')
     .slice(0, 22);
   return { brand, promo, q, category, sort, letter, colour, inStock, scope };
+}
+
+/** What `/dealer/promotions` lists (exclusively in-stock promo products for this firm). */
+export function dealerPromoListing(viewer: DealerViewer, params: { q?: string; category?: string; sort?: string; letter?: string; colour?: string }) {
+  return dealerListing(viewer, { ...params, brand: 'promotions', stock: 'in' });
 }
 
 /** What a dealer screen may order by: no Recently updated (staff only); price orders only while prices are shown. */
@@ -229,9 +234,10 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
   const offset = query.offset ?? 0;
   // Never ordered by price unless this request shows prices (a caller passing a price order otherwise gets New arrivals).
   const sort: CatalogueSort = query.sort && isPriceSort(query.sort) && !viewer.showPrices ? 'newest' : query.sort === 'updated' ? 'newest' : (query.sort ?? 'newest');
+  // Dealer auto-hide sold-out rule: in `/dealer/promotions` (`query.promo === true`), ALWAYS hide 0-stock promo products.
   const [colourIds, inStockPromoIds] = await Promise.all([
     query.colour ? colourProductIds(supabase, 'dealer_variants', query.colour) : Promise.resolve(null),
-    query.promo && query.inStock
+    query.promo
       ? supabase
           .from('dealer_variants')
           .select('product_id')
@@ -259,7 +265,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
       if (inStockPromoIds) q = q.in('id', inStockPromoIds.length ? inStockPromoIds : [NO_PRODUCT]);
-      if (query.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
+      if (query.inStock || query.promo) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
     };
@@ -497,7 +503,16 @@ export async function dealerProductBriefs(ids: string[]): Promise<Map<string, De
  * `outOfStock`: the product is now "Out of stock" (`specs.availability`), so the cart row is flagged and the enquiry cannot be sent with it.
  * `unavailable`: the product or chosen colour is no longer in this login's catalogue (same wording whether filtered or discontinued).
  */
-export type DealerLineDetail = { brand: Brand | null; colourHex: string | null; thumbUrl: string | null; packQty: number | null; outOfStock: boolean; unavailable: boolean };
+export type DealerLineDetail = {
+  brand: Brand | null;
+  colourHex: string | null;
+  thumbUrl: string | null;
+  packQty: number | null;
+  outOfStock: boolean;
+  unavailable: boolean;
+  /** Pure boolean flag so sold-out Promotions cart lines show "Sold out" without leaking internal stock counts. */
+  isPromo?: boolean;
+};
 
 /** Pieces per carton by product id (057), for the dealer's own catalogue only. A failed read means no carton split. */
 export async function dealerPackQtys(productIds: string[]): Promise<Map<string, number>> {
@@ -530,19 +545,28 @@ export async function dealerLineDetails(lines: { productId: string; variantId: s
     const all = variants.get(l.productId);
     const variant = l.variantId ? (all?.find((v) => v.id === l.variantId) ?? null) : null;
     const unavailable = !brand || (l.variantId !== null && !variant);
-    if (unavailable || !row) return { brand: null, colourHex: null, path: null as string | null, packQty: null as number | null, outOfStock: false, unavailable: true };
+    if (unavailable || !row) return { brand: null, colourHex: null, path: null as string | null, packQty: null as number | null, outOfStock: false, unavailable: true, isPromo: false };
     const specs = { availability: row.availability, out_of_stock_variants: row.out_of_stock_variants };
+    const isPromo = row.is_promo === true;
     const promoOut =
-      row.is_promo === true &&
+      isPromo &&
       (l.variantId ? variant?.promo_in_stock !== true : !(all ?? []).some((v) => v.promo_in_stock === true));
     const outOfStock =
       promoOut ||
       (l.variantId ? isVariantOutOfStock(specs, l.variantId) : stockSummary(specs, (all ?? []).map((v) => v.id)) === 'out_of_stock');
-    return { brand, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all), packQty: packs.get(l.productId) ?? null, outOfStock, unavailable: false };
+    return { brand, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all), packQty: packs.get(l.productId) ?? null, outOfStock, unavailable: false, isPromo };
   });
   const urls = await signDealerThumbs(found.map((f) => f.path).filter((p): p is string => !!p));
   return assertPriceFree(
-    found.map((f): DealerLineDetail => ({ brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null, packQty: f.packQty, outOfStock: f.outOfStock, unavailable: f.unavailable })),
+    found.map((f): DealerLineDetail => ({
+      brand: f.brand,
+      colourHex: f.colourHex,
+      thumbUrl: f.path ? (urls[f.path] ?? null) : null,
+      packQty: f.packQty,
+      outOfStock: f.outOfStock,
+      unavailable: f.unavailable,
+      ...(f.isPromo ? { isPromo: true } : {}),
+    })),
     'dealer cart',
   );
 }
@@ -576,8 +600,17 @@ export async function dealerUnavailableLines(lines: { productId: string; variant
  * colour variant is listed in `specs.out_of_stock_variants`. Throws on read failure so callers fail closed.
  */
 export async function dealerOutOfStockLines(lines: { productId: string; variantId: string | null }[]): Promise<Set<number>> {
-  const out = new Set<number>();
-  if (!lines.length) return out;
+  const { all } = await dealerOutOfStockBreakdown(lines);
+  return all;
+}
+
+/** Splits out-of-stock dealer cart lines into overall OOS vs Promotions sold-out (zero stock counts read). */
+export async function dealerOutOfStockBreakdown(
+  lines: { productId: string; variantId: string | null }[],
+): Promise<{ all: Set<number>; promoSoldOut: Set<number> }> {
+  const all = new Set<number>();
+  const promoSoldOut = new Set<number>();
+  if (!lines.length) return { all, promoSoldOut };
   const ids = [...new Set(lines.map((l) => l.productId))];
   const supabase = await createClient();
   const [{ data, error }, variants] = await Promise.all([
@@ -590,15 +623,18 @@ export async function dealerOutOfStockLines(lines: { productId: string; variantI
     const row = byId.get(l.productId);
     if (!row) return;
     const specs = { availability: row.availability, out_of_stock_variants: row.out_of_stock_variants };
-    const all = variants.get(l.productId) ?? [];
+    const vs = variants.get(l.productId) ?? [];
     const promoOut =
       row.is_promo === true &&
-      (l.variantId ? all.find((v) => v.id === l.variantId)?.promo_in_stock !== true : !all.some((v) => v.promo_in_stock === true));
-    if (promoOut || (l.variantId ? isVariantOutOfStock(specs, l.variantId) : stockSummary(specs, all.map((v) => v.id)) === 'out_of_stock')) {
-      out.add(i);
+      (l.variantId ? vs.find((v) => v.id === l.variantId)?.promo_in_stock !== true : !vs.some((v) => v.promo_in_stock === true));
+    if (promoOut) {
+      all.add(i);
+      promoSoldOut.add(i);
+    } else if (l.variantId ? isVariantOutOfStock(specs, l.variantId) : stockSummary(specs, vs.map((v) => v.id)) === 'out_of_stock') {
+      all.add(i);
     }
   });
-  return out;
+  return { all, promoSoldOut };
 }
 
 /**

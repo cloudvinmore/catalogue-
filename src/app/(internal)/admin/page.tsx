@@ -10,6 +10,8 @@ import { HERO_BANNERS_KEY, BRAND_VIEWS, normalizeHeroBanners } from '@/lib/catal
 import { ADMIN_HUB, canOpen } from '@/lib/nav';
 import { getDeviceOverview } from '@/lib/device/owner-reads';
 import { dealerCounts, getPendingCounts } from '@/lib/pending';
+import { getPromoCatalogueState } from '@/lib/promo';
+import { promoCampaignStatus } from '@/lib/promo-shared';
 import { isOutOfStock, stockSummary } from '@/lib/specs';
 import { getCardScanSummary } from '@/lib/staff-card-scans';
 import { createClient } from '@/lib/supabase/server';
@@ -51,7 +53,7 @@ export default async function AdminHubPage() {
   const profile = await requireRole(['super_admin']);
   const supabase = await createClient();
   const published = () => supabase.from('products').select('id', { count: 'exact', head: true }).eq('publish_status', 'PUBLISHED');
-  const [live, hidden, stock, staff, settings, counts, dealers, devices, owners, scans, jar, aiRequests] = await Promise.all([
+  const [live, hidden, stock, staff, settings, counts, dealers, devices, owners, scans, jar, aiRequests, promoState] = await Promise.all([
     published().eq('is_active', true),
     published().eq('is_active', false),
     stockOut(supabase),
@@ -64,6 +66,7 @@ export default async function AdminHubPage() {
     getCardScanSummary(),
     cookies(),
     supabase.from('ai_access_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    getPromoCatalogueState(),
   ]);
   // The same rule as Home: shown until the person marks that scan as seen.
   const cancelledScan = !!scans?.revoked_7d && !!scans.latest_revoked_at && decodeURIComponent(jar.get(CARD_ALERT_SEEN)?.value ?? '') !== scans.latest_revoked_at;
@@ -75,8 +78,23 @@ export default async function AdminHubPage() {
   const dealersWaiting = dealers ? dealers.approvals + dealers.seats + dealers.staff : 0;
   const outParts = stock ? [stock.full ? `${stock.full} fully out` : '', stock.part ? `${stock.part} partly out` : ''].filter(Boolean) : [];
 
+  const promoStatus = promoCampaignStatus(promoState.settings);
+  const promoSummary =
+    promoState.count === 0
+      ? promoStatus === 'paused'
+        ? 'Off · No models yet'
+        : 'No models yet'
+      : [
+          promoStatus !== 'live' ? { paused: 'Off', scheduled: 'Scheduled', ended: 'Ended' }[promoStatus] : null,
+          count(promoState.count, 'model', 'models'),
+          count(promoState.pieces, 'piece left', 'pieces left'),
+        ]
+          .filter(Boolean)
+          .join(', ');
+
   const now: Record<string, React.ReactNode> = {
     '/admin/products': live.error || live.count === null ? null : [`${live.count} live`, hidden.count ? `${hidden.count} hidden` : '', ...outParts].filter(Boolean).join(', '),
+    '/admin/promotions': promoSummary,
     '/admin/products/banners': settings.error ? null : slideCount ? count(slideCount, 'slide', 'slides') : 'No slides yet',
     '/admin/employees': staff.error || staff.count === null ? null : staffCount(staff.count, owners.count),
     '/admin/staff-media': counts.staffNeedPhoto ? `${count(counts.staffNeedPhoto, 'staff photo', 'staff photos')} missing` : 'Every active person has a photo',

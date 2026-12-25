@@ -86,7 +86,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
       {isPromo ? <PromoStockRefresher /> : null}
       {/* Phones: the row sits closer to the top bar and the photo, so the name, price, status and swatches fit above the fold. */}
       <div className="-mt-3 -mb-5 flex items-center justify-between gap-3 md:m-0">
-        <PageBackLink href={isPromo ? '/catalogue?brand=promotions' : '/catalogue'} label={isPromo ? 'Promotions' : 'Catalogue'} preferHistoryBack throughProducts className="mb-0 self-center" />
+        <PageBackLink href={isPromo ? '/promotions' : '/catalogue'} label={isPromo ? 'Promotions' : 'Catalogue'} preferHistoryBack throughProducts className="mb-0 self-center" />
         {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
         ) : null}

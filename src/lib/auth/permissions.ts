@@ -160,6 +160,11 @@ export function canApproveDealers(profile: WithPermissions): boolean {
   return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_customers));
 }
 
+/** /admin/promotions and all promo stock mutations: Owner or a Manager with manage_products ONLY (SQL: app.can_manage_promotions). */
+export function canManagePromotions(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_products));
+}
+
 /**
  * May download a ticket's handover voucher: dispatch, service and complaint approvers (047). The database checks again in
  * get_complaint_voucher_data, which also wants a dispatch or service task on that ticket.

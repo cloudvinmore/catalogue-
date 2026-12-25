@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
-import { FileUp, ImageIcon, PackageOpen, Palette, Plus, QrCode } from 'lucide-react';
+import { FileUp, ImageIcon, PackageOpen, Palette, Plus, QrCode, Tag } from 'lucide-react';
 import { PageBackLink } from '@/components/page-back-link';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requirePermission } from '@/lib/auth/session';
-import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManagePromotions } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
-import { getPromoSettings } from '@/lib/promo';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { loadProductRows } from './product-list-rows';
@@ -24,7 +23,8 @@ export const dynamic = 'force-dynamic';
 export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
-  const [rows, promoSettings] = await Promise.all([loadProductRows(full), full ? getPromoSettings() : Promise.resolve(undefined)]);
+  const canManagePromo = canManagePromotions(profile);
+  const rows = await loadProductRows(full);
   // The same three numbers the Admin page counts from, with the overall total when hidden or waiting rows exist.
   const live = rows.filter((r) => r.publish_status === 'PUBLISHED' && r.is_active).length;
   const hidden = rows.filter((r) => r.publish_status === 'PUBLISHED' && !r.is_active).length;
@@ -33,8 +33,9 @@ export default async function ProductsPage() {
   const breakdown = [`${live} live`, hidden && `${hidden} hidden`, waiting && `${waiting} waiting`, rejected && `${rejected} rejected`].filter(Boolean).join(', ');
   const summary = rows.length === live ? `${live} live` : `${rows.length} total (${breakdown})`;
   const owner = profile.role === 'super_admin';
-  // Secondary tools: the bulk sheet always; Home banners and QR stickers unless the dock already has them (Graphics).
+  // Secondary tools: Promotions & stock (for Owner & manage_products managers), bulk sheet, shades, banners, QR stickers.
   const secondary = [
+    ...(canManagePromo ? [{ key: 'promotions', href: '/admin/promotions', label: 'Promotions & stock', icon: <Tag aria-hidden /> }] : []),
     { key: 'bulk', href: '/admin/products/import', label: full ? 'Update many in Excel' : 'Suggest many in Excel', icon: <FileUp aria-hidden /> },
     ...(full ? [{ key: 'shades', href: '/admin/products/shades', label: 'Made-to-order colours', icon: <Palette aria-hidden /> }] : []),
     ...(navPlacement(profile, '/admin/products/banners') !== 'bar' ? [{ key: 'banners', href: '/admin/products/banners', label: 'Home banners', icon: <ImageIcon aria-hidden /> }] : []),
@@ -98,7 +99,7 @@ export default async function ProductsPage() {
           {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Add the photos and details. A manager approves it before it goes live.'}
         </EmptyState>
       ) : (
-        <ProductsManagerView rows={rows} full={full} initialPromoSettings={promoSettings} isOwner={owner} />
+        <ProductsManagerView rows={rows} full={full} canManagePromo={canManagePromo} />
       )}
     </div>
   );

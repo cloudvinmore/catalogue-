@@ -29,6 +29,11 @@ export async function loadMoreDealerProducts(raw: z.input<typeof input>): Promis
   if (!parsed.success) return { ok: false, error: 'Unable to load more products. Please reload the page.' };
   const { offset, limit, ...params } = parsed.data;
 
+  // If loading more on `/dealer/promotions`, stay strictly inside promo items (never leak regular brands when paused/empty).
+  if (params.brand === 'promotions' && (!auth.viewer.promoOpen || auth.viewer.promoCount === 0)) {
+    return { ok: true, scope: 'promo-closed', items: [], hasMore: false, total: 0 };
+  }
+
   // The order is cut again here: a price order only while this login is shown prices (never NO_PRICE or Hide prices).
   const { brand, promo, q, category, sort, letter, colour, inStock, scope } = dealerListing(auth.viewer, params);
   const { cards, hasMore, total } = await listDealerCatalogue(auth.viewer, { brand, promo, q, category: category || undefined, sort, letter, colour, inStock, limit, offset, withTotal: true });

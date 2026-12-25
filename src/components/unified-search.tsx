@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
 
 /** Screens with a search of their own: the top bar leaves its icon out there, so no screen offers two. */
-const OWN_SEARCH = ['/', '/customers', '/orders', '/pending', '/admin/products', '/demand', '/ops'];
+const OWN_SEARCH = ['/', '/promotions', '/customers', '/orders', '/pending', '/admin/products', '/admin/promotions', '/demand', '/ops'];
 
 type Props = {
   categories?: CategoryChip[];

@@ -6,6 +6,7 @@ import {
   PROMO_SETTING_KEY,
   isPromoLiveForStaff,
   normalizePromoSettings,
+  promoVariantStock,
   type PromoLedgerEntry,
   type PromoSettings,
 } from '@/lib/promo-shared';
@@ -19,20 +20,55 @@ export const getPromoSettings = cache(async (): Promise<PromoSettings> => {
   return normalizePromoSettings(raw);
 });
 
-/** Staff-side availability summary: settings, whether campaign is currently live, and how many published promo models exist. */
-export const getPromoCatalogueState = cache(async (): Promise<{ settings: PromoSettings; live: boolean; count: number }> => {
-  const supabase = await createClient();
-  const [settings, countRes] = await Promise.all([
-    getPromoSettings(),
-    supabase.from('products_public').select('id', { count: 'exact', head: true }).eq('is_promo', true),
-  ]);
-  // Gracefully fall back if migration 068 has not been pasted yet (42703 / PGRST204).
-  const count = countRes.error ? 0 : (countRes.count ?? 0);
-  const live = isPromoLiveForStaff(settings);
-  return { settings, live, count };
-});
+/** Staff-side availability summary: settings, whether campaign is currently live, published promo model count & total pieces remaining. */
+export const getPromoCatalogueState = cache(
+  async (): Promise<{ settings: PromoSettings; live: boolean; count: number; pieces: number }> => {
+    const supabase = await createClient();
+    const [settings, promoProds] = await Promise.all([
+      getPromoSettings(),
+      supabase.from('products_public').select('id').eq('is_promo', true).limit(2000),
+    ]);
+    // Gracefully fall back if migration 068 has not been pasted yet (42703 / PGRST204).
+    const prodRows = promoProds.error ? [] : ((promoProds.data ?? []) as { id: string }[]);
+    const count = prodRows.length;
+    let pieces = 0;
+    if (count > 0) {
+      const ids = prodRows.map((p) => p.id);
+      const { data: vRows } = await supabase
+        .from('product_variants_public')
+        .select('promo_stock')
+        .in('product_id', ids)
+        .limit(10000);
+      for (const v of (vRows ?? []) as { promo_stock?: number | null }[]) {
+        pieces += promoVariantStock(v.promo_stock);
+      }
+    }
+    const live = isPromoLiveForStaff(settings);
+    return { settings, live, count, pieces };
+  },
+);
 
-/** Recent promo stock ledger entries (Owner & manage_products ONLY — enforced by Postgres RPC). */
+/**
+ * Staff-only per-variant piece counts currently sitting in open `DRAFT` quotations (price-free).
+ * Calls `public.promo_in_draft_counts` (internal staff only; returns empty map gracefully before 068 is applied).
+ * NEVER call for dealer routes or Present mode.
+ */
+export async function getPromoInDraftCounts(productId?: string): Promise<Map<string, number>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('promo_in_draft_counts', {
+    p_product_id: productId ?? null,
+  });
+  const out = new Map<string, number>();
+  if (error || !Array.isArray(data)) return out;
+  for (const row of data as { variant_id?: string; in_draft_qty?: number | string }[]) {
+    if (!row.variant_id) continue;
+    const qty = Math.max(0, Math.floor(Number(row.in_draft_qty ?? 0)));
+    if (qty > 0) out.set(row.variant_id, qty);
+  }
+  return out;
+}
+
+/** Recent promo stock ledger entries (Owner & manage_products managers ONLY — enforced by Postgres RPC). */
 export async function loadPromoLedger(limit = 50, productId?: string): Promise<PromoLedgerEntry[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('admin_promo_ledger', {

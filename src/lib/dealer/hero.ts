@@ -12,7 +12,7 @@ import type { DealerViewer } from './viewer';
 
 /**
  * Where each slide's tap goes for THIS dealer. A linked product counts only when the dealer's own view returns it (their brands and
- * every catalogue access rule of 055 are inside that view, read with their session); a Promotions link opens `/dealer/catalogue?brand=promotions`
+ * every catalogue access rule of 055 are inside that view, read with their session); a Promotions link opens `/dealer/promotions`
  * when Promotions is enabled and visible to dealers; otherwise the slide opens the catalogue. Names only, never a price.
  */
 async function dealerLinks(picked: HeroSlideMeta[], viewer: DealerViewer): Promise<(HeroSlide['link'] | undefined)[]> {

@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { getCatalogueListing, getShortlistDetails, getViewer, listCatalogue } from '@/lib/catalogue';
+import { getPromoCatalogueState } from '@/lib/promo';
 import { CATALOGUE_LETTERS, CATALOGUE_SORTS, type CatalogueCard, type ShortlistDetails } from '@/lib/catalogue-shared';
 import { CATALOGUE_PAGE, type NextBatch } from '@/lib/load-more';
 import { isShowroomClosed } from '@/lib/auth/permissions';
@@ -34,6 +35,15 @@ export async function loadMoreCatalogueProducts(raw: z.input<typeof input>): Pro
   const { offset, limit, brandParam, q, category, sort, letter, colour, stock } = parsed.data;
   const viewer = await getViewer();
   if (!viewer) return { ok: false, error: SIGNED_OUT_ERROR };
+
+  // If loading more on `/promotions`, stay strictly inside the promo pool (never fall back to regular brands if paused).
+  if (brandParam === 'promotions') {
+    if (viewer.present && viewer.present.brand !== 'PROMO') {
+      return { ok: true, scope: 'promo-locked', items: [], hasMore: false, total: 0 };
+    }
+    const promo = await getPromoCatalogueState();
+    if (!promo.live) return { ok: true, scope: 'promo-closed', items: [], hasMore: false, total: 0 };
+  }
 
   // The order is cut to what this viewer may use again here (a price order needs a price on this request).
   const listing = await getCatalogueListing(viewer, { brand: brandParam, q, category, sort, letter, colour, stock });

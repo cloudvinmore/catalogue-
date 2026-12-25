@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PageBackLink } from '@/components/page-back-link';
 import { loadEditExtras } from '@/lib/product-extras';
 import { requirePermission } from '@/lib/auth/session';
-import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManagePromotions } from '@/lib/auth/permissions';
 import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
 import { outOfStockVariantIds } from '@/lib/specs';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
@@ -116,21 +116,23 @@ export default async function EditProductPage({
                   thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
                 }))}
             />
-            <PromoStockCard
-              productId={product.id}
-              productName={product.name}
-              initialIsPromo={product.is_promo === true}
-              initialDisplayFloor={product.promo_display_floor !== false}
-              variants={product.product_variants
-                .filter((v) => v.is_active)
-                .map((v) => ({
-                  id: v.id,
-                  variant_sku: v.variant_sku,
-                  color_name: v.color_name,
-                  color_hex: v.color_hex,
-                  promo_stock: typeof v.promo_stock === 'number' ? v.promo_stock : null,
-                }))}
-            />
+            {canManagePromotions(profile) ? (
+              <PromoStockCard
+                productId={product.id}
+                productName={product.name}
+                initialIsPromo={product.is_promo === true}
+                initialDisplayFloor={product.promo_display_floor !== false}
+                variants={product.product_variants
+                  .filter((v) => v.is_active)
+                  .map((v) => ({
+                    id: v.id,
+                    variant_sku: v.variant_sku,
+                    color_name: v.color_name,
+                    color_hex: v.color_hex,
+                    promo_stock: typeof v.promo_stock === 'number' ? v.promo_stock : null,
+                  }))}
+              />
+            ) : null}
           </div>
         }
         tools={
