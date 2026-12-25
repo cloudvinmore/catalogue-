@@ -1,6 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { mayReplaceTemporaryPassword } from '@/lib/auth/temporary-password';
@@ -24,7 +25,7 @@ export async function changePassword(_prev: ChangeState, formData: FormData): Pr
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: /different/i.test(error.message) ? 'Choose a password different from your recent one.' : 'Unable to change the password. Please try again.' };
+  if (error) return { error: formatAuthPasswordError(error, 'self', 'change-password') };
 
   const { error: flagError } = await createAdminClient().from('profiles').update({ must_change_password: false }).eq('id', profile.id).eq('must_change_password', true);
   if (flagError) return { error: 'Your password was changed, but your account was not updated. Please try again.' };

@@ -18,6 +18,8 @@ import { Expand } from '@/components/motion/expand';
 import { Field, Input, Select } from '@/components/ui/form';
 import { DateInput } from '@/components/ui/date-input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
+import { suggestTemporaryPassword } from '@/lib/auth/password-strength';
 import { Switch } from '@/components/ui/switch';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
@@ -208,9 +210,11 @@ function AddMember({
 }) {
   const router = useRouter();
   const formId = useId();
+  const initialPasswordId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
@@ -235,6 +239,7 @@ function AddMember({
   const role = watch('role') ?? firstRole;
   const fullName = watch('full_name') ?? '';
   const chosenOrganisation = watch('organisation');
+  const initialPassword = watch('password') ?? '';
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(firstRole, department, holder));
   useEffect(() => setFlags(startingFlags(role, department, holder)), [role, department, holder]);
   useEffect(() => {
@@ -296,6 +301,7 @@ function AddMember({
               }
 
               clearPhoto();
+              setShowInitialPassword(false);
               reset();
               refreshPendingCounts();
               onDone();
@@ -333,8 +339,40 @@ function AddMember({
           <Field label="Phone (optional)" error={err.phone?.message}>
             <Input {...register('phone')} inputMode="tel" autoComplete="off" />
           </Field>
-          <Field label="Initial password" error={err.password?.message} hint="8+ characters with a letter and a number">
-            <PasswordInput autoComplete="new-password" {...register('password')} />
+          <Field
+            label="Initial password"
+            htmlFor={initialPasswordId}
+            error={err.password?.message}
+            hint={initialPassword ? undefined : '8+ characters with a letter and a number'}
+          >
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <PasswordInput
+                    id={initialPasswordId}
+                    autoComplete="new-password"
+                    revealed={showInitialPassword}
+                    onRevealedChange={setShowInitialPassword}
+                    aria-invalid={Boolean(err.password) || undefined}
+                    {...register('password')}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    setValue('password', suggestTemporaryPassword(), { shouldValidate: true, shouldDirty: true });
+                    setShowInitialPassword(true);
+                    setError(null);
+                  }}
+                  className="shrink-0 px-3.5"
+                >
+                  Suggest
+                </Button>
+              </div>
+              <PasswordStrengthMeter value={initialPassword} minLength={8} hideWeakHint={Boolean(err.password)} />
+            </div>
           </Field>
           <p className="text-sm text-muted sm:col-span-2">They choose their own password when they first sign in.</p>
           <div className="rounded-panel border border-line bg-tint/45 p-4 sm:col-span-2">

@@ -6,7 +6,8 @@ import { authorize } from '@/lib/auth/session';
 import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
-import { authResetMessage, parseResetPassword } from '@/lib/auth/password-reset';
+import { parseResetPassword, sanitizeResetPassword } from '@/lib/auth/password-reset';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { writeCardChange } from '@/lib/staff-card-write';
 import { resetPersonalDevice } from '@/lib/device/team';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -56,7 +57,11 @@ async function loadMember(id: unknown, leaderId: string) {
 const addSchema = teamMemberSchema.extend({ permissions: permissionsSchema.optional(), leaderId: z.string().optional() });
 
 export async function addTeamMember(input: unknown): Promise<ActionResult<{ id: string }>> {
-  const parsed = addSchema.safeParse(input);
+  const sanitized =
+    input && typeof input === 'object' && 'password' in input
+      ? { ...(input as Record<string, unknown>), password: sanitizeResetPassword((input as Record<string, unknown>).password) }
+      : input;
+  const parsed = addSchema.safeParse(sanitized);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const g = await gate(parsed.data.leaderId);
   if (!g.ok) return g;
@@ -79,7 +84,7 @@ export async function addTeamMember(input: unknown): Promise<ActionResult<{ id: 
     email_confirm: true,
     user_metadata: { employee_code: e.employee_code },
   });
-  if (error || !created.user) return { ok: false, error: error?.message ?? 'Unable to create the login.' };
+  if (error || !created.user) return { ok: false, error: formatAuthPasswordError(error, 'reset', 'team-add') };
 
   // The caller's session writes the profile, so RLS and the guard trigger decide (a manager cannot hand out a flag they lack).
   const { error: profileError } = await supabase.from('profiles').insert({
@@ -183,7 +188,7 @@ export async function resetMemberPassword(id: string, newPassword: string, leade
 
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.updateUserById(id, { password: pw.password });
-  if (error) return { ok: false, error: authResetMessage(error) };
+  if (error) return { ok: false, error: formatAuthPasswordError(error, 'reset', 'team-reset') };
   // Service role, only after loadMember proved the person is on this team.
   const { data: person, error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id).select('employee_code').maybeSingle();
   if (flagError) return { ok: false, error: 'The password was reset, but a new-password prompt was not set. Please try again.' };

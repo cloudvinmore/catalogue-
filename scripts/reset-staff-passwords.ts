@@ -1,24 +1,27 @@
 /**
  * Bulk temporary-password reset for internal staff on the Supabase Cloud project.
- *   npx tsx scripts/reset-staff-passwords.ts [--exclude IN1015,IN1008] [--only IN1001,IN1002]     dry run (default): writes nothing
- *   npx tsx scripts/reset-staff-passwords.ts [...] --yes                                         executes
- *   [--password <value>]                                                                         default pass@123
+ *   npx tsx scripts/reset-staff-passwords.ts --random [--exclude IN1015,IN1008] [--only IN1001,IN1002]          dry run (default): writes nothing
+ *   npx tsx scripts/reset-staff-passwords.ts --password <value> [--exclude ...] [--only ...] --yes               executes with one strong temporary password
+ *   npx tsx scripts/reset-staff-passwords.ts --random [--exclude ...] [--only ...] --yes                         executes with a unique strong password per person
  *
  * For each selected person: Auth password = the temporary one, profiles.must_change_password = true (first sign-in goes to
  * /change-password), and the sign-in lockout rows for signin:<CODE> are cleared. Staff ID, profile details, permissions,
  * device bindings and the ID card token are not touched.
  * super_admin (owner) and dealer_owner / dealer_staff accounts are ALWAYS skipped, even when named in --only.
- * Reads NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from .env.local; never prints a key or the password.
+ * Reads NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from .env.local; never prints service keys.
  */
 import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+import { sanitizeResetPassword } from '../src/lib/auth/password-reset';
+import { evaluatePasswordStrength, formatAuthPasswordError, suggestTemporaryPassword } from '../src/lib/auth/password-strength';
 import { password as staffPasswordSchema } from '../src/lib/validation/employee';
 
 config({ path: '.env.local', quiet: true });
 
 const PROTECTED_ROLES = ['super_admin', 'dealer_owner', 'dealer_staff'];
-const DEFAULT_PASSWORD = 'pass@123';
 const CODE_RE = /^[A-Z]{2}\d{4}$|^EMP-\d{3}$/;
+const USAGE =
+  'Usage: npx tsx scripts/reset-staff-passwords.ts (--password <value> | --random) [--dry-run | --yes] [--exclude <codes>] [--only <codes>]';
 // Same as src/lib/auth/attempts.ts (that file is server-only and cannot be imported here).
 const signInKey = (code: string) => `signin:${code.trim().toUpperCase()}`.slice(0, 120);
 
@@ -36,25 +39,42 @@ function parseCodes(flag: string, value: string | undefined): string[] {
 function parseArgs(argv: readonly string[]) {
   let execute = false;
   let dryRun = false;
-  let password = DEFAULT_PASSWORD;
+  let random = false;
+  let password: string | null = null;
   let exclude: string[] = [];
   let only: string[] | null = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--yes') execute = true;
     else if (a === '--dry-run') dryRun = true;
+    else if (a === '--random') random = true;
     else if (a === '--password') {
       const v = argv[++i];
       if (!v || v.startsWith('--')) throw new Error('--password needs a value.');
       password = v;
     } else if (a === '--exclude') exclude = parseCodes(a, argv[++i]);
     else if (a === '--only') only = parseCodes(a, argv[++i]);
-    else throw new Error(`Unknown option "${a}". Usage: npx tsx scripts/reset-staff-passwords.ts [--dry-run | --yes] [--password <value>] [--exclude <codes>] [--only <codes>]`);
+    else throw new Error(`Unknown option "${a}". ${USAGE}`);
   }
   if (execute && dryRun) throw new Error('Use --dry-run or --yes, not both.');
-  const ok = staffPasswordSchema.safeParse(password);
-  if (!ok.success) throw new Error(`--password: ${ok.error.issues[0]?.message ?? 'not accepted'}`);
-  return { execute, password: ok.data, exclude, only };
+  if (random && password !== null) throw new Error('Use --password <value> or --random, not both.');
+  if (!random && password === null) {
+    throw new Error(`Provide --password <value> or --random (weak defaults are no longer allowed). ${USAGE}`);
+  }
+
+  let validatedPassword: string | null = null;
+  if (password !== null) {
+    const cleaned = sanitizeResetPassword(password);
+    const ok = staffPasswordSchema.safeParse(cleaned);
+    if (!ok.success) throw new Error(`--password: ${ok.error.issues[0]?.message ?? 'not accepted'}`);
+    const strength = evaluatePasswordStrength(ok.data, 8);
+    if (strength.isCommon) {
+      throw new Error('--password: This password is too common and will be rejected by Supabase Auth. Choose a stronger password or use --random.');
+    }
+    validatedPassword = ok.data;
+  }
+
+  return { execute, random, password: validatedPassword, exclude, only };
 }
 
 async function main() {
@@ -66,8 +86,9 @@ async function main() {
   if (!host.endsWith('.supabase.co')) throw new Error(`.env.local points at ${host}, which is not a Supabase Cloud project. Nothing was touched.`);
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  console.log(`Project: ${host}`);
-  console.log(opts.execute ? 'Mode:    RESET PASSWORDS (--yes)' : 'Mode:    dry run. Nothing will be written.');
+  console.log(`Project:  ${host}`);
+  console.log(`Mode:     ${opts.execute ? 'RESET PASSWORDS (--yes)' : 'dry run. Nothing will be written.'}`);
+  console.log(`Password: ${opts.random ? 'unique random temporary password per account (--random)' : 'supplied via --password (not printed)'}`);
 
   const profiles: Profile[] = [];
   for (;;) {
@@ -113,16 +134,24 @@ async function main() {
   const failed: string[] = [];
   for (const p of selected) {
     const code = (p.employee_code ?? '').toUpperCase();
+    const nextPassword = opts.random ? suggestTemporaryPassword() : opts.password!;
     try {
-      const auth = await db.auth.admin.updateUserById(p.id, { password: opts.password });
-      if (auth.error) throw new Error(auth.error.message);
+      const auth = await db.auth.admin.updateUserById(p.id, { password: nextPassword });
+      if (auth.error) {
+        const friendly = formatAuthPasswordError(auth.error, 'reset', 'cli-reset');
+        const isWeak =
+          auth.error.code === 'weak_password' ||
+          /weak|easy\s+to\s+guess|leaked|pwned/i.test(auth.error.message ?? '');
+        const hint = isWeak ? ' Hint: choose a stronger --password or rerun with --random.' : '';
+        throw new Error(`${friendly}${hint}`);
+      }
       // Re-checking the role in the filter keeps an owner or dealer safe even if a role changed since the read.
       const flag = await db.from('profiles').update({ must_change_password: true }).eq('id', p.id).not('role', 'in', `(${PROTECTED_ROLES.join(',')})`).select('id');
       if (flag.error) throw new Error(`password set but account not marked: ${flag.error.message}`);
       const cleared = await db.rpc('auth_fail_clear', { p_key: signInKey(code) });
       if (cleared.error) console.log(`  warning: ${code} lockout not cleared (${cleared.error.message})`);
       done++;
-      console.log(`  ${String(done).padStart(2)}/${selected.length}  ${code}`);
+      console.log(opts.random ? `  ${String(done).padStart(2)}/${selected.length}  ${code.padEnd(8)}  ${nextPassword}` : `  ${String(done).padStart(2)}/${selected.length}  ${code}`);
     } catch (e) {
       failed.push(code);
       console.log(`  FAILED ${code}: ${e instanceof Error ? e.message : e}`);

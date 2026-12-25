@@ -1,19 +1,21 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
-import { Check, CircleCheck, Copy, KeyRound, Loader2, RefreshCw, X } from 'lucide-react';
+import { Check, CircleCheck, Copy, KeyRound, Loader2, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
-import { generateTemporaryPassword, parseResetPassword, resetPasswordChecks } from '@/lib/auth/password-reset';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
+import { hasOuterWhitespace, parseResetPassword } from '@/lib/auth/password-reset';
+import { suggestTemporaryPassword } from '@/lib/auth/password-strength';
 import { runSafeAction } from '@/lib/net-action';
-import { cn, type ActionResult } from '@/lib/utils';
+import type { ActionResult } from '@/lib/utils';
 
 type Props = {
   /** Calls the server action with the sanitized (outer-trimmed) password. */
   onReset: (newPassword: string) => Promise<ActionResult>;
-  /** True when the owner is resetting their own password rather than a staff member's temporary one. */
+  /** True when the owner is setting their own password rather than a staff member's temporary one. */
   isSelf?: boolean;
   /** Disables the controls while another mutation on the same row is running. */
   disabled?: boolean;
@@ -51,12 +53,13 @@ async function copyText(text: string): Promise<boolean> {
 
 /**
  * Focused inline password reset control shared by `/team` and `/admin/employees`.
- * Submits via a real `<form>` (phone Done/Enter works), shows validation and Auth errors directly under
- * the input, offers 1-tap readable temporary password generation, and keeps the newly set password visible
- * in an inline confirmation card with 1-tap Copy until dismissed or the row closes.
+ * Submits via a real `<form>` (mobile Done/Enter works), shows live strength feedback and inline errors
+ * directly beneath the input, offers 1-tap readable temporary password suggestion, and displays a clean
+ * inline confirmation bar with Copy until dismissed or the row closes.
  */
 export function ResetPasswordBox({ onReset, isSelf = false, disabled = false, onSuccess }: Props) {
   const inputId = useId();
+  const meterId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pending, start] = useTransition();
@@ -74,12 +77,12 @@ export function ResetPasswordBox({ onReset, isSelf = false, disabled = false, on
   }, []);
 
   const busy = pending || disabled;
-  const checks = resetPasswordChecks(value);
+  const outerSpace = hasOuterWhitespace(value);
 
-  function handleGenerate() {
-    let next = generateTemporaryPassword();
+  function handleSuggest() {
+    let next = suggestTemporaryPassword();
     if (next === value || next === savedPassword) {
-      next = generateTemporaryPassword();
+      next = suggestTemporaryPassword();
     }
     setValue(next);
     setRevealed(true);
@@ -101,7 +104,7 @@ export function ResetPasswordBox({ onReset, isSelf = false, disabled = false, on
     start(async () => {
       const res = await runSafeAction(() => onReset(parsed.password));
       if (!res.ok) {
-        setError(res.error || 'Could not update the password right now. Please try again.');
+        setError(res.error || 'Unable to update the password right now. Please try again.');
         inputRef.current?.focus({ preventScroll: true });
         return;
       }
@@ -130,58 +133,54 @@ export function ResetPasswordBox({ onReset, isSelf = false, disabled = false, on
   }
 
   const hint =
-    value.length > 0 ? (
-      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={cn('inline-flex items-center gap-1', checks.minLength && 'font-medium text-ok')}>
-          {checks.minLength ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
-          8+ characters
-        </span>
-        <span className={cn('inline-flex items-center gap-1', checks.hasLetter && 'font-medium text-ok')}>
-          {checks.hasLetter ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
-          Letter
-        </span>
-        <span className={cn('inline-flex items-center gap-1', checks.hasNumber && 'font-medium text-ok')}>
-          {checks.hasNumber ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
-          Number
-        </span>
-        {checks.outerSpace ? <span className="text-muted">Outer spaces trimmed</span> : null}
-      </span>
-    ) : (
-      'At least 8 characters with a letter and a number.'
-    );
+    value.length === 0
+      ? 'At least 8 characters with a letter and a number.'
+      : outerSpace
+        ? 'Outer spaces are trimmed when saved.'
+        : undefined;
+
+  const describedBy = [
+    error ? `${inputId}-error` : hint ? `${inputId}-hint` : null,
+    value.length > 0 ? meterId : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
       <Field label="New password" htmlFor={inputId} error={error ?? undefined} hint={hint}>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <PasswordInput
-              ref={inputRef}
-              id={inputId}
-              name="new_password"
-              autoComplete="new-password"
-              enterKeyHint="done"
-              value={value}
-              revealed={revealed}
-              onRevealedChange={setRevealed}
-              disabled={busy}
-              aria-invalid={Boolean(error) || undefined}
-              aria-describedby={error ? `${inputId}-error` : `${inputId}-hint`}
-              onChange={(ev) => {
-                setValue(ev.target.value);
-                if (error) setError(null);
-              }}
-            />
+        <div className="flex flex-col">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <PasswordInput
+                ref={inputRef}
+                id={inputId}
+                name="new_password"
+                autoComplete="new-password"
+                enterKeyHint="done"
+                value={value}
+                revealed={revealed}
+                onRevealedChange={setRevealed}
+                disabled={busy}
+                aria-invalid={Boolean(error) || undefined}
+                aria-describedby={describedBy || undefined}
+                onChange={(ev) => {
+                  setValue(ev.target.value);
+                  if (error) setError(null);
+                }}
+              />
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button type="button" variant="outline" disabled={busy} onClick={handleSuggest} className="flex-1 px-4 sm:flex-none">
+                Suggest
+              </Button>
+              <Button type="submit" variant="default" disabled={busy || value.length === 0} className="flex-1 px-4 sm:flex-none">
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
+                {pending ? (isSelf ? 'Saving…' : 'Resetting…') : isSelf ? 'Set password' : 'Reset'}
+              </Button>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={handleGenerate} className="flex-1 px-4 sm:flex-none">
-              <RefreshCw aria-hidden /> Generate
-            </Button>
-            <Button type="submit" variant="default" disabled={busy || value.length === 0} className="flex-1 px-4 sm:flex-none">
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
-              {pending ? 'Resetting…' : 'Reset'}
-            </Button>
-          </div>
+          <PasswordStrengthMeter id={meterId} value={value} minLength={8} hideHint={Boolean(error)} />
         </div>
       </Field>
 
@@ -218,7 +217,7 @@ export function ResetPasswordBox({ onReset, isSelf = false, disabled = false, on
 
           {copyNote ? <p className="mt-1.5 text-xs text-muted">{copyNote}</p> : null}
           <p className="mt-2 text-[13px] text-ink-2">
-            {isSelf ? 'Use this password next time you sign in.' : 'They will set their own password on next sign-in.'}
+            {isSelf ? 'Use this password next time you sign in.' : 'They will set a personal password on next sign-in.'}
           </p>
         </div>
       ) : null}

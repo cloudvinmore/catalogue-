@@ -10,6 +10,7 @@ import { authorizeDealer, readSession } from '@/lib/auth/session';
 import { DEALER_LOGIN_PATH } from '@/lib/auth/portal';
 import { DEALER_REVEAL_MAX_FAILURES, accountLocked, clearFailures, countAttempt, dealerRevealKey, recordFailure } from '@/lib/auth/attempts';
 import { dealerEmail } from '@/lib/auth/employee';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { endDeviceSession } from '@/lib/device/lock';
 import { setPricesHidden } from '@/lib/dealer/hide-prices';
 import { dealerAttemptKey } from '@/lib/dealer/registration';
@@ -170,6 +171,6 @@ export async function changeDealerPassword(_prev: OwnPasswordState, formData: Fo
   await check.auth.signOut({ scope: 'local' });
 
   const { error } = await (await createClient()).auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: /different/i.test(error.message) ? 'Choose a password different from your recent one.' : 'Unable to change the password. Please try again.' };
+  if (error) return { error: formatAuthPasswordError(error, 'self', 'dealer-password') };
   return { done: true };
 }

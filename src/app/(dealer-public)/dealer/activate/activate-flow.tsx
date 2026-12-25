@@ -10,6 +10,7 @@ import { LegalConsent } from '@/components/dealer/terms-agreement';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
 import { DeviceHintField } from '@/components/device-hint-field';
 import { Alert } from '@/components/ui/card';
 import { passwordChecks } from '@/lib/validation/password';
@@ -49,6 +50,8 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [revealed, setRevealed] = useState(false);
+  const [typedAfter, setTypedAfter] = useState<ActivateState | null>(null);
+  const answer = typedAfter === state ? {} : state;
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const done = activated || state.done === true;
@@ -126,11 +129,38 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
                 </span>
               </p>
             </div>
-            <Field label="Password" error={state.field === 'password' ? state.error : undefined}>
-              <PasswordInput name="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} revealed={revealed} onRevealedChange={setRevealed} className="h-12 text-base" />
-            </Field>
-            <Field label="Confirm password" error={state.field === 'confirm' ? state.error : undefined}>
-              <PasswordInput name="confirm" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} revealed={revealed} onRevealedChange={setRevealed} className="h-12 text-base" />
+            <div className="flex flex-col">
+              <Field label="Password" error={answer.field === 'password' ? answer.error : undefined}>
+                <PasswordInput
+                  name="password"
+                  autoComplete="new-password"
+                  required
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setTypedAfter(state);
+                  }}
+                  revealed={revealed}
+                  onRevealedChange={setRevealed}
+                  className="h-12 text-base"
+                />
+              </Field>
+              <PasswordStrengthMeter value={password} minLength={10} hideHint={Boolean(answer.field === 'password' && answer.error)} />
+            </div>
+            <Field label="Confirm password" error={answer.field === 'confirm' ? answer.error : undefined}>
+              <PasswordInput
+                name="confirm"
+                autoComplete="new-password"
+                required
+                value={confirm}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  setTypedAfter(state);
+                }}
+                revealed={revealed}
+                onRevealedChange={setRevealed}
+                className="h-12 text-base"
+              />
             </Field>
             <ul id="password-rules" className="flex flex-col gap-1.5">
               {checks.map((c) => (
@@ -141,7 +171,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
                 </li>
               ))}
             </ul>
-            {state.error && state.field !== 'password' && state.field !== 'confirm' ? <Alert tone="error">{state.error}</Alert> : null}
+            {answer.error && answer.field !== 'password' && answer.field !== 'confirm' ? <Alert tone="error">{answer.error}</Alert> : null}
             <Button type="submit" size="lg" aria-describedby="password-rules" disabled={busy || checks.some((c) => !c.met)}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Activate access
             </Button>

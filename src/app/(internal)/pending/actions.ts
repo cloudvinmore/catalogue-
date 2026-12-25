@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { employeeEmail } from '@/lib/auth/employee';
+import { sanitizeResetPassword } from '@/lib/auth/password-reset';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { canAddMarketing, canManageTeam, canSubmitStaffRequests } from '@/lib/auth/permissions';
 import { authorize, authorizeStaffPhotos } from '@/lib/auth/session';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
@@ -48,7 +50,11 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
   const auth = await authorize(['super_admin', 'manager']);
   if (!auth.ok) return auth;
   if (!canManageTeam(auth.profile)) return { ok: false, error: 'Your account cannot manage a team.' };
-  const parsed = approveStaffRequestSchema.safeParse(input);
+  const sanitized =
+    input && typeof input === 'object' && 'password' in input
+      ? { ...(input as Record<string, unknown>), password: sanitizeResetPassword((input as Record<string, unknown>).password) }
+      : input;
+  const parsed = approveStaffRequestSchema.safeParse(sanitized);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const { id, role, password, permissions } = parsed.data;
   const asManager = auth.profile.role === 'manager';
@@ -68,7 +74,7 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
 
   const admin = createAdminClient();
   const { data: created, error } = await admin.auth.admin.createUser({ email: employeeEmail(code), password, email_confirm: true, user_metadata: { employee_code: code } });
-  if (error || !created.user) return { ok: false, error: error?.message ?? 'Unable to create the login.' };
+  if (error || !created.user) return { ok: false, error: formatAuthPasswordError(error, 'reset', 'staff-request-approve') };
   const uid = created.user.id;
   const undo = async (message: string) => {
     await admin.auth.admin.deleteUser(uid);

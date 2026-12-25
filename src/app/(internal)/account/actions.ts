@@ -9,6 +9,7 @@ import { headers } from 'next/headers';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { employeeEmail } from '@/lib/auth/employee';
 import { accountLocked, recordFailure, signInKey } from '@/lib/auth/attempts';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { newPasswordSchema, type OwnPasswordState } from '@/lib/validation/password';
 import { mobile } from '@/lib/validation/employee';
@@ -88,6 +89,6 @@ export async function changeOwnPassword(_prev: OwnPasswordState, formData: FormD
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: /different/i.test(error.message) ? 'Choose a password different from your recent one.' : 'Unable to change the password. Please try again.' };
+  if (error) return { error: formatAuthPasswordError(error, 'self', 'account-password') };
   return { done: true };
 }

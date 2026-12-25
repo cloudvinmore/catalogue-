@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/form';
 import { DateInput } from '@/components/ui/date-input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
+import { suggestTemporaryPassword } from '@/lib/auth/password-strength';
 import { Switch } from '@/components/ui/switch';
 import { CHOICE, CHOICE_OFF } from '@/components/ui/date-range-field';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -556,6 +558,8 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
+  const initialPasswordId = useId();
   const isManager = adding.mode === 'manager';
   const lead = adding.mode === 'staff' ? adding.manager : undefined;
   const firstRole: InternalRole = isManager ? 'manager' : lead ? DEFAULT_TEAM_ROLE : 'sales_staff';
@@ -582,6 +586,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
   const department = watch('department') ?? '';
   const managerId = watch('manager_id') ?? '';
   const organisation = watch('organisation');
+  const initialPassword = watch('password') ?? '';
   const [flags, setFlags] = useState<PermissionSet>(() => effectivePermissions(firstRole, lead?.department ?? '', defaultPermissions(firstRole)));
   // Once the owner has chosen who this person reports to ("Direct to Owner" included), it is not suggested again.
   const choseManager = useRef(Boolean(lead));
@@ -688,8 +693,40 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
           <Field label="Phone (optional)" error={err.phone?.message}>
             <Input {...register('phone')} type="tel" inputMode="tel" autoComplete="off" />
           </Field>
-          <Field label="Initial password" error={err.password?.message} hint="8+ characters with a letter and a number">
-            <PasswordInput autoComplete="new-password" {...register('password')} />
+          <Field
+            label="Initial password"
+            htmlFor={initialPasswordId}
+            error={err.password?.message}
+            hint={initialPassword ? undefined : '8+ characters with a letter and a number'}
+          >
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <PasswordInput
+                    id={initialPasswordId}
+                    autoComplete="new-password"
+                    revealed={showInitialPassword}
+                    onRevealedChange={setShowInitialPassword}
+                    aria-invalid={Boolean(err.password) || undefined}
+                    {...register('password')}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    setValue('password', suggestTemporaryPassword(), { shouldValidate: true, shouldDirty: true });
+                    setShowInitialPassword(true);
+                    setError(null);
+                  }}
+                  className="shrink-0 px-3.5"
+                >
+                  Suggest
+                </Button>
+              </div>
+              <PasswordStrengthMeter value={initialPassword} minLength={8} hideWeakHint={Boolean(err.password)} />
+            </div>
           </Field>
           <p className="text-sm text-muted sm:col-span-2">{FIRST_SIGN_IN_NOTE}</p>
 

@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
-import { authResetMessage, parseResetPassword } from '@/lib/auth/password-reset';
+import { parseResetPassword, sanitizeResetPassword } from '@/lib/auth/password-reset';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { CARD_REPLACE_REASONS, type CardReplaceReason } from '@/lib/staff-cards-shared';
 import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -24,7 +25,11 @@ const createSchema = employeeSchema.extend({ permissions: permissionsSchema.opti
 export async function createEmployee(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  const parsed = createSchema.safeParse(input);
+  const sanitized =
+    input && typeof input === 'object' && 'password' in input
+      ? { ...(input as Record<string, unknown>), password: sanitizeResetPassword((input as Record<string, unknown>).password) }
+      : input;
+  const parsed = createSchema.safeParse(sanitized);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const e = parsed.data;
 
@@ -38,7 +43,7 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     email_confirm: true,
     user_metadata: { employee_code: e.employee_code },
   });
-  if (error || !created.user) return { ok: false, error: error?.message ?? 'Unable to create the login.' };
+  if (error || !created.user) return { ok: false, error: formatAuthPasswordError(error, 'reset', 'admin-create') };
 
   const { error: profileError } = await admin.from('profiles').insert({
     id: created.user.id,
@@ -256,7 +261,11 @@ const activateSchema = z.object({
 export async function activateAsTeam(input: unknown): Promise<ActionResult<{ warning: string | null }>> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  const parsed = activateSchema.safeParse(input);
+  const sanitized =
+    input && typeof input === 'object' && 'password' in input
+      ? { ...(input as Record<string, unknown>), password: sanitizeResetPassword((input as Record<string, unknown>).password) }
+      : input;
+  const parsed = activateSchema.safeParse(sanitized);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const { id, duties, password: temporary } = parsed.data;
 
@@ -268,15 +277,21 @@ export async function activateAsTeam(input: unknown): Promise<ActionResult<{ war
 
   const admin = createAdminClient();
   let warning: string | null = null;
-  if (temporary) {
+  const { error: unbanError } = await admin.auth.admin.updateUserById(id, { ban_duration: 'none' });
+  if (unbanError) {
+    console.error('[staff] activate sign-in', unbanError.message);
+    warning = 'They are active, but their sign-in could not be opened. Switch them off and on again, then set a password.';
+  } else if (temporary) {
     // Marked temporary first: if the password call then fails, nobody is left with an unmarked new password.
     const { error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id);
-    if (flagError) warning = 'They are active, but the password was not changed. Set it from their row.';
-  }
-  const { error: authError } = await admin.auth.admin.updateUserById(id, { ban_duration: 'none', ...(temporary && !warning ? { password: temporary } : {}) });
-  if (authError) {
-    console.error('[staff] activate sign-in', authError.message);
-    warning = 'They are active, but their sign-in could not be opened. Switch them off and on again, then set a password.';
+    if (flagError) {
+      warning = 'They are active, but the password was not changed. Set it from their row.';
+    } else {
+      const { error: pwError } = await admin.auth.admin.updateUserById(id, { password: temporary });
+      if (pwError) {
+        warning = `They are active, but the password was not changed. ${formatAuthPasswordError(pwError, 'reset', 'admin-activate')}`;
+      }
+    }
   }
   if (typeof code === 'string') await clearFailures(signInKey(code));
 
@@ -326,7 +341,7 @@ export async function resetEmployeePassword(id: string, newPassword: string): Pr
 
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.updateUserById(id, { password: pw.password });
-  if (error) return { ok: false, error: authResetMessage(error) };
+  if (error) return { ok: false, error: formatAuthPasswordError(error, 'reset', 'admin-reset') };
   const { data: person, error: flagError } = await admin
     .from('profiles')
     // Resetting your own password is choosing it; anyone else's is temporary.

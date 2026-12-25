@@ -12,9 +12,11 @@ import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Field, Select, Textarea } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
+import { parseResetPassword } from '@/lib/auth/password-reset';
+import { suggestTemporaryPassword } from '@/lib/auth/password-strength';
 import { PERMISSIONS, TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, type PermissionSet, type RequestRole } from '@/lib/auth/permissions';
 import { ROLE_LABEL } from '@/lib/types';
-import { password as passwordRule } from '@/lib/validation/employee';
 import { Portrait } from '../admin/staff-media/portrait';
 import { approveStaffRequest, rejectStaffRequest } from './actions';
 
@@ -92,12 +94,14 @@ function Review({ open, request: r, holder, onClose, onDone }: { open: boolean; 
   const [role, setRole] = useState<RequestRole>(first);
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(first, r.department, holder));
   const [password, setPassword] = useState('');
+  const [revealed, setRevealed] = useState(false);
   const [passwordError, setPasswordError] = useState<string>();
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const formId = useId();
+  const passwordId = useId();
 
   const facts = [
     ['Designation', r.designation],
@@ -109,13 +113,13 @@ function Review({ open, request: r, holder, onClose, onDone }: { open: boolean; 
 
   function approve(event: React.FormEvent) {
     event.preventDefault();
-    const checked = passwordRule.safeParse(password);
-    if (!checked.success) return setPasswordError(checked.error.issues[0]?.message);
+    const checked = parseResetPassword(password);
+    if (!checked.ok) return setPasswordError(checked.error);
     setPasswordError(undefined);
     setError(null);
     start(async () => {
       try {
-        const res = await approveStaffRequest({ id: r.id, role, password, permissions: flags });
+        const res = await approveStaffRequest({ id: r.id, role, password: checked.password, permissions: flags });
         if (!res.ok) return setError(res.error);
         onDone(res.data.warning ?? `${r.full_name} can sign in now`);
       } catch {
@@ -197,8 +201,46 @@ function Review({ open, request: r, holder, onClose, onDone }: { open: boolean; 
           <Disclosure label="Customise permissions">
             <PermissionSwitches role={role} department={r.department} stored={flags} holder={holder} onChange={setFlags} />
           </Disclosure>
-          <Field label="Initial password" error={passwordError} hint="8+ characters with a letter and a number. They change it at first sign-in.">
-            <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Field
+            label="Initial password"
+            htmlFor={passwordId}
+            error={passwordError}
+            hint={password ? 'They change it at first sign-in.' : '8+ characters with a letter and a number. They change it at first sign-in.'}
+          >
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <PasswordInput
+                    id={passwordId}
+                    autoComplete="new-password"
+                    value={password}
+                    revealed={revealed}
+                    onRevealedChange={setRevealed}
+                    aria-invalid={Boolean(passwordError) || undefined}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (passwordError) setPasswordError(undefined);
+                      if (error) setError(null);
+                    }}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setPassword(suggestTemporaryPassword());
+                    setRevealed(true);
+                    setPasswordError(undefined);
+                    setError(null);
+                  }}
+                  className="shrink-0 px-3.5"
+                >
+                  Suggest
+                </Button>
+              </div>
+              <PasswordStrengthMeter value={password} minLength={8} hideWeakHint={Boolean(passwordError)} />
+            </div>
           </Field>
         </form>
       </div>

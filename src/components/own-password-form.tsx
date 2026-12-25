@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
 import { DialogFooterActions, useOptionalSettingsDialog } from '@/components/ui/settings-dialog';
 import { newPasswordSchema, type OwnPasswordState } from '@/lib/validation/password';
 
@@ -77,9 +78,12 @@ export function OwnPasswordForm({
       <Field label="Current password" error={answer.field === 'current' ? answer.error : undefined}>
         <PasswordInput name="current" autoComplete="current-password" required value={values.current} onChange={type('current')} />
       </Field>
-      <Field label="New password" hint="At least 10 characters, with a letter and a number" error={passwordIssue}>
-        <PasswordInput name="password" autoComplete="new-password" required value={values.password} onChange={type('password')} revealed={showNew} onRevealedChange={setShowNew} />
-      </Field>
+      <div className="flex flex-col">
+        <Field label="New password" hint={values.password ? undefined : 'At least 10 characters, with a letter and a number'} error={passwordIssue}>
+          <PasswordInput name="password" autoComplete="new-password" required value={values.password} onChange={type('password')} revealed={showNew} onRevealedChange={setShowNew} />
+        </Field>
+        <PasswordStrengthMeter value={values.password} minLength={10} hideWeakHint={Boolean(passwordIssue)} />
+      </div>
       <Field label="Confirm new password" error={confirmIssue}>
         <PasswordInput name="confirm" autoComplete="new-password" required value={values.confirm} onChange={type('confirm')} revealed={showNew} onRevealedChange={setShowNew} />
       </Field>

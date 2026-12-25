@@ -9,6 +9,8 @@ import { Alert } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Field, Input } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
+import { suggestTemporaryPassword } from '@/lib/auth/password-strength';
 import { OPS_DUTIES, PERMISSION_LABEL, type OpsDuty } from '@/lib/auth/permissions';
 import { ROLE_LABEL, type UserRole } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -130,9 +132,11 @@ function ActivateDialog({
   const [driver, setDriver] = useState(false);
   const [duties, setDuties] = useState<OpsDuty[]>([]);
   const [password, setPassword] = useState('');
+  const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const formId = useId();
+  const passwordId = useId();
 
   return (
     <FloatingDialog
@@ -230,15 +234,46 @@ function ActivateDialog({
         ) : null}
         <Field
           label="Temporary password (optional)"
-          hint="Leave empty if they still know their password. Otherwise 8+ characters with a letter and a number; they choose their own at first sign-in."
+          htmlFor={passwordId}
+          hint={
+            password
+              ? 'They choose their own password at first sign-in.'
+              : 'Leave empty if they still know their password. Otherwise 8+ characters with a letter and a number.'
+          }
         >
-          <PasswordInput
-            name="temporary-password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={pending}
-          />
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <PasswordInput
+                  id={passwordId}
+                  name="temporary-password"
+                  autoComplete="new-password"
+                  value={password}
+                  revealed={revealed}
+                  onRevealedChange={setRevealed}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={pending}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  setPassword(suggestTemporaryPassword());
+                  setRevealed(true);
+                  setError(null);
+                }}
+                className="shrink-0 px-3.5"
+              >
+                Suggest
+              </Button>
+            </div>
+            <PasswordStrengthMeter value={password} minLength={8} />
+          </div>
         </Field>
       </form>
     </FloatingDialog>

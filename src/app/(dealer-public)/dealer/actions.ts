@@ -11,6 +11,7 @@ import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { signInKey } from '@/lib/auth/attempts';
 import { passwordSignIn, type SignInProfile } from '@/lib/auth/password-sign-in';
 import { DEALER_CODE_RE, dealerEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
+import { formatAuthPasswordError } from '@/lib/auth/password-strength';
 import { readSession } from '@/lib/auth/session';
 import { deactivateVisit } from '@/lib/customer-session';
 import { clearPresentMode } from '@/lib/present';
@@ -144,8 +145,7 @@ export async function activateDealer(_prev: ActivateState, formData: FormData): 
   if (formData.get('documentHash') !== agreementHash(step.code)) return { error: AGREEMENT_CHANGED };
   const { error } = await createAdminClient().auth.admin.updateUserById(step.userId, { password: passwords.data.password });
   if (error) {
-    console.error('[dealer] activation password', error.message);
-    return { error: 'Unable to save your password. Please choose a different one and try again.' };
+    return { field: 'password', error: formatAuthPasswordError(error, 'self', 'dealer-activate') };
   }
   const deviceHint = typeof formData.get('device_hint') === 'string' ? (formData.get('device_hint') as string).slice(0, 120) : undefined;
   const result = await dealerPassword(step.code, passwords.data.password, deviceHint, firmIsActive);

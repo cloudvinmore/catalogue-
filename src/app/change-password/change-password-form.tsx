@@ -4,6 +4,7 @@ import { useActionState, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
 import { focusFirstInvalid, issuesByField } from '@/lib/form-focus';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { newPasswordSchema } from '@/lib/validation/password';
@@ -37,23 +38,26 @@ export function ChangePasswordForm({ username }: { username: string }) {
     >
       {/* Lets a password manager file the new password under the right account. */}
       <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
-      <Field label="New password" hint="At least 10 characters, with a letter and a number" error={fieldErrors.password || undefined}>
-        <PasswordInput
-          name="password"
-          revealed={show}
-          onRevealedChange={setShow}
-          autoComplete="new-password"
-          required
-          minLength={10}
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            setFieldErrors((f) => ({ ...f, password: '' }));
-            setTypedAfter(state);
-          }}
-          className="h-12 text-base"
-        />
-      </Field>
+      <div className="flex flex-col">
+        <Field label="New password" hint={password ? undefined : 'At least 10 characters, with a letter and a number'} error={fieldErrors.password || undefined}>
+          <PasswordInput
+            name="password"
+            revealed={show}
+            onRevealedChange={setShow}
+            autoComplete="new-password"
+            required
+            minLength={10}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setFieldErrors((f) => ({ ...f, password: '' }));
+              setTypedAfter(state);
+            }}
+            className="h-12 text-base"
+          />
+        </Field>
+        <PasswordStrengthMeter value={password} minLength={10} hideWeakHint={Boolean(fieldErrors.password)} />
+      </div>
       <Field label="Confirm new password" error={fieldErrors.confirm || serverError || undefined}>
         <PasswordInput
           name="confirm"
