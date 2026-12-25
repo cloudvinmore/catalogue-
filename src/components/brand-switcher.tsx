@@ -54,6 +54,11 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
               ) : v.view === 'GENERAL' ? (
                 // General: its own display face, sized up because it runs small at 13px. All brands: the UI face, like the pill around it.
                 <span className="face-general text-[15px] leading-none font-bold md:text-base">{v.label}</span>
+              ) : v.view === 'PROMO' ? (
+                <span className="inline-flex items-center gap-1.5 leading-none">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand-promo" />
+                  <span>{v.label}</span>
+                </span>
               ) : (
                 <span className="leading-none">{v.label}</span>
               )}

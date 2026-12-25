@@ -3,11 +3,13 @@ import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { PackageOpen, ScanLine, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { getBrandStripArt, getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess } from '@/lib/catalogue';
+import { getBrandStripArt, getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess, type BrandArt } from '@/lib/catalogue';
+import type { Brand } from '@/lib/types';
+import { getPromoCatalogueState } from '@/lib/promo';
 import { canAccess } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_TAGLINE, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_SWITCH_PROMO, BRAND_TAGLINE, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, parseBrandView, sortChoices, themeForView, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
@@ -20,6 +22,7 @@ import { CategoryChipRow } from '@/components/category-chips';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
 import { PresentButton } from '@/components/present-dialog';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
+import { PromoStockRefresher } from '@/components/promo-stock-refresher';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
@@ -30,14 +33,19 @@ export const dynamic = 'force-dynamic';
 type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string; letter?: string; colour?: string; stock?: string };
 
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
-  const sp = await searchParams;
-  const viewer = await getViewer();
+  const [sp, viewer, promoState] = await Promise.all([searchParams, getViewer(), getPromoCatalogueState()]);
   if (!viewer) redirect('/login');
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
-  // An open customer visit or Present mode locks the catalogue (the listing already holds that pool). No brand rail,
-  // and a ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
-  if (lockedBrandView(viewer) && sp.brand) {
+  const promoLive = promoState.live && promoState.count > 0;
+  const promoTitle = promoState.settings.title || BRAND_VIEW_LABEL.PROMO;
+  const lockedView = lockedBrandView(viewer);
+  const wantsPromo = parseBrandView(sp.brand) === 'PROMO';
+  // During an open customer visit (not Present mode), salespeople can access Promotions without ending the visit.
+  const visitPromoAllowed = Boolean(lockedView && !viewer.present && wantsPromo && promoLive);
+
+  // An open customer visit or Present mode locks the catalogue (except visiting Promotions during a live customer visit).
+  if (lockedView && sp.brand && !visitPromoAllowed) {
     const keep = new URLSearchParams();
     for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort, letter: sp.letter, colour: sp.colour, stock: sp.stock })) if (v) keep.set(k, v);
     const rest = keep.toString();
@@ -65,24 +73,28 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
     sort === 'name' ? getCatalogueLetters(viewer, { view: listView, q, category: cat, colour, inStock }) : ([] as CatalogueLetter[]),
     // Colour names and swatches only (price-free views), for the Colour filter of this pool and category.
     getCatalogueColours(viewer, { view: listView, category: cat }),
-    showBrandStrip ? getBrandStripArt(viewer) : {},
+    showBrandStrip ? getBrandStripArt(viewer) : ({} as Partial<Record<Brand | 'PROMO', BrandArt>>),
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   // "All brands" is what the brand picker says; the page itself is the catalogue.
-  const heading = listView === 'BOTH' ? (locked ? 'All products' : 'Catalogue') : BRAND_VIEW_LABEL[listView];
+  const heading = listView === 'BOTH' ? (locked ? 'All products' : 'Catalogue') : listView === 'PROMO' ? promoTitle : BRAND_VIEW_LABEL[listView];
   const codes = !presenting && !viewer.priced;
   const customerName = viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null;
 
   // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
   // `brand` is carried only when the address already names one, so clearing a filter brings the brand pictures back.
-  const current = { brand: locked || !sp.brand ? undefined : (listView as string), q, cat, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined };
+  const currentBrand = listView === 'PROMO' ? 'promotions' : locked || !sp.brand ? undefined : (listView as string);
+  const current = { brand: currentBrand, q, cat, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined };
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...current, ...patch })) if (v) next.set(k, String(v));
     const query = next.toString();
     return query ? `/catalogue?${query}` : '/catalogue';
   };
-  const brandHref = (brand: string) => href({ brand, letter: undefined, colour: undefined, show: undefined });
+  const brandHref = (brand: string | undefined) => href({ brand, cat: undefined, letter: undefined, colour: undefined, show: undefined });
+  const switchItems = promoLive || listView === 'PROMO' ? [...BRAND_SWITCH_ITEMS, BRAND_SWITCH_PROMO] : BRAND_SWITCH_ITEMS;
+  const labelForView = (v: (typeof switchItems)[number]['view']) => (v === 'PROMO' ? promoTitle : BRAND_VIEW_LABEL[v]);
+  const paramForView = (v: (typeof switchItems)[number]['view']) => (v === 'PROMO' ? 'promotions' : v);
   const letterSet = new Set(availableLetters);
   const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
@@ -90,6 +102,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   return (
     <div className="flex flex-col gap-3 md:gap-6">
       <BrandThemeSync theme={themeForView(listView)} override />
+      {listView === 'PROMO' ? <PromoStockRefresher /> : null}
       <div className="-mt-2 flex items-start justify-between gap-3 md:mt-0 md:items-end md:gap-4">
         <div className="min-w-0">
           {/* One brand on screen: its official wordmark is the title (the heading still reads "VESLA" / "Wonderwud" to screen readers). */}
@@ -117,12 +130,45 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       </div>
 
       {locked ? (
-        customerName && !presenting ? <BrandLockBadge brand={locked} /> : null
+        customerName && !presenting ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <BrandLockBadge brand={locked} />
+            {promoLive ? (
+              listView === 'PROMO' ? (
+                <Link
+                  href={brandHref(undefined)}
+                  replace
+                  scroll={false}
+                  className="press-sm inline-flex h-10 items-center rounded-full border border-line bg-surface px-4 text-[13px] font-medium text-ink hover:border-line-strong"
+                >
+                  Back to {BRAND_VIEW_LABEL[locked]}
+                </Link>
+              ) : (
+                <Link
+                  href={brandHref('promotions')}
+                  replace
+                  scroll={false}
+                  className="press-sm inline-flex h-10 items-center gap-1.5 rounded-full border border-gold/45 bg-gold-soft/60 px-4 text-[13px] font-semibold text-gold-ink hover:bg-gold-soft"
+                >
+                  <span aria-hidden className="size-1.5 rounded-full bg-brand-promo" />
+                  {promoTitle}
+                </Link>
+              )
+            ) : null}
+          </div>
+        ) : null
       ) : showBrandStrip ? (
-        <CatalogueBrandStrip art={brandArt} hrefs={{ WESTLA: brandHref('WESTLA'), WONDERWOOD: brandHref('WONDERWOOD'), GENERAL: brandHref('GENERAL') }} />
+        <CatalogueBrandStrip
+          art={brandArt}
+          hrefs={{ WESTLA: brandHref('WESTLA'), WONDERWOOD: brandHref('WONDERWOOD'), GENERAL: brandHref('GENERAL') }}
+          promo={promoLive ? { href: brandHref('promotions'), count: promoState.count, title: promoTitle, art: brandArt.PROMO } : null}
+        />
       ) : (
         <div className="hidden md:block">
-          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: brandHref(v.view), dot: v.dot }))} />
+          <BrandSwitcher
+            current={listView}
+            items={switchItems.map((v) => ({ view: v.view, label: labelForView(v.view), href: brandHref(paramForView(v.view)), dot: v.dot }))}
+          />
         </div>
       )}
 
@@ -143,8 +189,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           colours={colours}
           colour={colour}
           inStock={inStock}
-          brands={locked || showBrandStrip ? null : BRAND_SWITCH_ITEMS.map((v) => ({ value: v.view, view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
-          brandValue={listView}
+          brands={locked || showBrandStrip ? null : switchItems.map((v) => ({ value: paramForView(v.view), view: v.view, label: labelForView(v.view) }))}
+          brandValue={paramForView(listView)}
           showSearch
           stockFirst={codes}
         />
@@ -255,8 +301,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           cards={cards}
           total={total}
           hasMore={hasMore}
-          params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined, letter, colour, stock: inStock ? 'in' : undefined }}
-          showBrand={listView === 'BOTH'}
+          params={{ brandParam: listView === 'PROMO' ? 'promotions' : sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined, letter, colour, stock: inStock ? 'in' : undefined }}
+          showBrand={listView === 'BOTH' || listView === 'PROMO'}
           showCode={codes}
         />
       )}

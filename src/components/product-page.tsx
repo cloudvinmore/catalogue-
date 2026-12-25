@@ -9,6 +9,7 @@ import { RecordRecentView } from '@/components/recently-viewed';
 import type { QuoteTarget } from '@/components/add-to-quote';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
+import { PromoStockRefresher } from '@/components/promo-stock-refresher';
 import { ProductShowcase } from '@/components/product-showcase';
 import { ExtrasActions } from '@/components/product-extras';
 import { StaffWatermark } from '@/components/staff/watermark';
@@ -58,7 +59,10 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const oosIds = detail.outOfStockVariantIds ?? [];
-  const soldOut = stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
+  const isPromo = detail.isPromo === true;
+  const soldOut = isPromo
+    ? detail.variants.every((v) => (v.promoStock ?? 0) <= 0)
+    : stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
   const unavailableColours = soldOut ? [] : detail.variants.filter((v) => oosIds.some((id) => id.toLowerCase() === v.id.toLowerCase())).map((v) => v.color_name);
   // Digital Marketing and Operations do not sell: they read that measurements are missing, with nobody to call.
   const audience = presenting ? 'present' : isShowroomClosed(viewer.profile) ? 'internal' : 'staff';
@@ -79,9 +83,10 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
       <OpenAtTop key={`top-${detail.id}`} />
+      {isPromo ? <PromoStockRefresher /> : null}
       {/* Phones: the row sits closer to the top bar and the photo, so the name, price, status and swatches fit above the fold. */}
       <div className="-mt-3 -mb-5 flex items-center justify-between gap-3 md:m-0">
-        <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack throughProducts className="mb-0 self-center" />
+        <PageBackLink href={isPromo ? '/catalogue?brand=promotions' : '/catalogue'} label={isPromo ? 'Promotions' : 'Catalogue'} preferHistoryBack throughProducts className="mb-0 self-center" />
         {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
         ) : null}
@@ -101,6 +106,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         initialSku={initialSku}
         mode={mode}
         outOfStock={soldOut}
+        {...(isPromo ? { isPromo: true, promoAudience: 'staff' as const } : {})}
         {...(typeof detail.specs.availability === 'string' ? { availability: detail.specs.availability } : {})}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         {...(quote ? { quote } : {})}
@@ -168,7 +174,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
       {/* Below everything, and streamed: the product itself never waits for it. */}
       <Suspense key={detail.id} fallback={<SimilarSkeleton />}>
-        <SimilarProducts viewer={viewer} productId={detail.id} brand={detail.brand} category={detail.categories[0]} />
+        <SimilarProducts viewer={viewer} productId={detail.id} brand={detail.brand} category={detail.categories[0]} isPromo={isPromo} />
       </Suspense>
     </div>
   );

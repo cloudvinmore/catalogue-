@@ -234,3 +234,18 @@ Check after deploy: a test dealer registers a complaint; the salesperson's phone
    - [ ] Receiving recommends a bucket: the warehouse manager gets "Return to confirm". Confirm it: the dealer's ticket reads "Received at warehouse" and nothing about the bucket.
    - [ ] On a ticket with a credit note required, Accounts gets "Credit note to record". Enter the number: the ticket closes and the dealer reads "Credit note issued · Closed".
    - [ ] Print handover voucher as dispatch: one page, no prices. A salesperson opening `/api/complaints/<id>/voucher` gets 403.
+
+## Migration 068 (Promotions catalogue & atomic live stock)
+1. Back up, then paste `supabase/migrations/068_promotions_catalogue_and_stock.sql` as one query in the Supabase Cloud SQL Editor (needs `067` first). Verify every `..._expect_*` column in the check row matches (`promo_columns_expect_4 = 4`, `ledger_rls_expect_true = true`, `ledger_direct_write_expect_false = false`, `dealer_variants_raw_stock_expect_0 = 0`, `dealer_variants_in_stock_expect_1 = 1`, `promo_rpcs_expect_10 = 10`, `promo_triggers_expect_2 = 2`, `anon_access_expect_false = false`).
+2. Re-run `068` after any re-run of `002`, `003`, `007`, `008`, `031`, `032`, `054`, `055`, `058`, `062`, or `066`.
+3. Import your clearance sheet safely in dry-run first:
+   ```powershell
+   npx tsx scripts/import-promo-stock.ts --file ".\promo-area.xlsx" --dry-run
+   npx tsx scripts/import-promo-stock.ts --file ".\promo-area.xlsx" --apply
+   ```
+4. Configure Promotions in `/admin/products` → **Promotions** → **Settings & activity** (enable live toggle, optional campaign dates, dealer visibility, reservation timing).
+5. Optionally link a Home banner slide in `/admin/products/banners` → **On tap, open** → **Promotions catalogue**.
+6. Checks:
+   - [ ] Regular tabs (`All brands`, `VESLA`, `Wonderwud`, `General`) show zero promo items; `Promotions` tab shows only promo items with live `N left` / `Sold out` badges.
+   - [ ] Adding a promo item to a draft immediately decrements stock; removing or cancelling immediately restores it; two concurrent taps on the last 1 piece allow only one to succeed.
+   - [ ] Dealer login sees `Promo · Available` / `Sold out` (never raw counts unless Owner enables `Show stock counts to dealers`); `NO_PRICE` dealer and `ops_staff` see zero price keys.

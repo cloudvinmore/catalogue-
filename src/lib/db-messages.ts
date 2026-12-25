@@ -52,6 +52,12 @@ const REWORDED: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^This visit has ended\.?$/, 'You are no longer attending this customer.'],
   [/^That visit is no longer yours\.?$/, 'This customer is no longer with you.'],
   [/^(CUSTOMER_LOCKED_OTHER_DEVICE|CUSTOMER_LOCKED):(.*)$/, (m) => (m[1] === 'CUSTOMER_LOCKED' ? `This customer is currently with ${m[2]}.` : m[2])],
+  [/^PROMO_SOLD_OUT$/, 'This colour is sold out.'],
+  [/^PROMO_INSUFFICIENT_STOCK:(\d+)$/, (m) => (Number(m[1]) <= 0 ? 'This colour is sold out.' : `Only ${m[1]} left in stock.`)],
+  [
+    /^PROMO_DEALER_EXCEEDS_STOCK:(.*)$/,
+    (m) => `Requested quantity${m[1]?.trim() ? ` for ${m[1].trim()}` : ''} exceeds current promotional stock. Lower the quantity or contact your salesperson.`,
+  ],
 ];
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);

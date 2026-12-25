@@ -38,6 +38,7 @@ const TABS: { view: BrandView; label: string }[] = [
   { view: 'WESTLA', label: BRAND_VIEW_LABEL.WESTLA },
   { view: 'WONDERWOOD', label: BRAND_VIEW_LABEL.WONDERWOOD },
   { view: 'GENERAL', label: BRAND_VIEW_LABEL.GENERAL },
+  { view: 'PROMO', label: BRAND_VIEW_LABEL.PROMO },
 ];
 const DELAY_PRESETS: { ms: number; label: string }[] = [
   { ms: 4500, label: '4.5 seconds' },
@@ -218,7 +219,9 @@ export function BannerManager({
       setSlidesByView((prev) => ({
         ...prev,
         [at]: prev[at].map((s) =>
-          s.path === oldPath ? { ...meta, url, productSku: s.productSku, productLabel: s.productLabel, productThumbUrl: s.productThumbUrl } : s,
+          s.path === oldPath
+            ? { ...meta, url, productSku: s.productSku, productLabel: s.productLabel, productThumbUrl: s.productThumbUrl, linkTarget: s.linkTarget }
+            : s,
         ),
       }));
       setSelected((prev) => ({ ...prev, [at]: slide.path }));
@@ -351,10 +354,15 @@ export function BannerManager({
     return res;
   }
 
-  /** Links the chosen slide to a product, or clears it (null). Returns the refusal, so the picker can say it where the person is. */
-  async function linkProduct(path: string, sku: string | null, thumbUrl?: string | null): Promise<string | null> {
+  /** Sets a slide's tap destination: default brand catalogue, Promotions catalogue, or a specific product. */
+  async function linkSlide(
+    path: string,
+    target: 'brand' | 'promotions' | 'product',
+    sku: string | null,
+    thumbUrl?: string | null,
+  ): Promise<string | null> {
     const at = view;
-    const res = await setBannerProduct({ view: at, path, sku }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
+    const res = await setBannerProduct({ view: at, path, target, sku }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
     if (!res.ok) return res.error;
     setSlidesByView((prev) => ({
       ...prev,
@@ -362,9 +370,10 @@ export function BannerManager({
         s.path === path
           ? {
               ...s,
+              linkTarget: res.data?.linkTarget,
               productSku: res.data?.productSku,
               productLabel: res.data?.productLabel,
-              productThumbUrl: sku ? (thumbUrl ?? null) : null,
+              productThumbUrl: target === 'product' && sku ? (thumbUrl ?? null) : null,
             }
           : s,
       ),
@@ -432,7 +441,11 @@ export function BannerManager({
           <BannerPreview key={current.path} slide={current} index={selectedIndex} total={slides.length} onSave={saveFocus} />
         ) : (
           <p className="rounded-panel bg-tint px-4 py-6 text-center text-sm text-ink-2">
-            {view === 'BOTH' ? 'No slides added. The VESLA and Wonderwud banners alternate instead.' : 'No slides added. The brand panel is shown instead.'}
+            {view === 'BOTH'
+              ? 'No slides added. The VESLA and Wonderwud banners alternate instead.'
+              : view === 'PROMO'
+                ? 'No slides added. The Promotions panel is shown instead.'
+                : 'No slides added. The brand panel is shown instead.'}
           </p>
         )}
 
@@ -482,7 +495,15 @@ export function BannerManager({
           </div>
         ) : null}
 
-        {current ? <BannerProductLink key={`link-${current.path}`} view={view} slide={current} disabled={!!busy} onLink={(sku, thumbUrl) => linkProduct(current.path, sku, thumbUrl)} /> : null}
+        {current ? (
+          <BannerProductLink
+            key={`link-${current.path}`}
+            view={view}
+            slide={current}
+            disabled={!!busy}
+            onLink={(target, sku, thumbUrl) => linkSlide(current.path, target, sku, thumbUrl)}
+          />
+        ) : null}
 
         {/* Filmstrip: tap a slide to frame it; the last tile adds one (tap or drop). */}
         <ScrollRail label={`${label} slides`} className="-mx-1 flex snap-x scroll-px-1 gap-3 px-1 pt-1 pb-2">

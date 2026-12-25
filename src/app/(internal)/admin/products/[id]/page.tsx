@@ -11,6 +11,7 @@ import { outOfStockVariantIds } from '@/lib/specs';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { createClient } from '@/lib/supabase/server';
 import { AvailabilityCard } from '../availability-card';
+import { PromoStockCard } from '../promo-stock-card';
 import { ProductLifecycleCard } from '../product-lifecycle-card';
 import { MediaForm } from '../media-form';
 import { UpdateRequest, type OwnRequest } from '../update-request';
@@ -98,22 +99,39 @@ export default async function EditProductPage({
         backHref={backHref}
         extras={extras}
         stock={
-          <AvailabilityCard
-            key={String(product.is_active)}
-            productId={product.id}
-            productName={product.name}
-            initial={initial.specs?.availability ?? ''}
-            initialOutOfStockVariantIds={outOfStockVariantIds(product.specs)}
-            variants={product.product_variants
-              .filter((v) => v.is_active)
-              .map((v) => ({
-                id: v.id,
-                variant_sku: v.variant_sku,
-                color_name: v.color_name,
-                color_hex: v.color_hex,
-                thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
-              }))}
-          />
+          <div className="flex flex-col gap-4">
+            <AvailabilityCard
+              key={String(product.is_active)}
+              productId={product.id}
+              productName={product.name}
+              initial={initial.specs?.availability ?? ''}
+              initialOutOfStockVariantIds={outOfStockVariantIds(product.specs)}
+              variants={product.product_variants
+                .filter((v) => v.is_active)
+                .map((v) => ({
+                  id: v.id,
+                  variant_sku: v.variant_sku,
+                  color_name: v.color_name,
+                  color_hex: v.color_hex,
+                  thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
+                }))}
+            />
+            <PromoStockCard
+              productId={product.id}
+              productName={product.name}
+              initialIsPromo={product.is_promo === true}
+              initialDisplayFloor={product.promo_display_floor !== false}
+              variants={product.product_variants
+                .filter((v) => v.is_active)
+                .map((v) => ({
+                  id: v.id,
+                  variant_sku: v.variant_sku,
+                  color_name: v.color_name,
+                  color_hex: v.color_hex,
+                  promo_stock: typeof v.promo_stock === 'number' ? v.promo_stock : null,
+                }))}
+            />
+          </div>
         }
         tools={
           <>

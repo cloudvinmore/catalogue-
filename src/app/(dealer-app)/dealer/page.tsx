@@ -50,6 +50,7 @@ export default async function DealerHomePage() {
   ]);
 
   const portalBrands = brands.length > 1 ? brands.filter((b) => (counts?.[b.value] ?? 0) > 0) : [];
+  const showPromoCard = viewer.promoOpen && viewer.promoCount > 0;
   const view: BrandView = brands.length === 1 ? brands[0].value : 'BOTH';
   const twoBrands = brands.length === 2 ? brandLine(brands.map((b) => b.label)) : undefined;
   const ownerName = (firmOwner?.data as { full_name: string | null } | null | undefined)?.full_name ?? null;
@@ -76,15 +77,30 @@ export default async function DealerHomePage() {
 
       <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel={twoBrands ? `Open the ${twoBrands} catalogue` : undefined} />
 
-      {portalBrands.length > 1 || categories.length ? (
+      {portalBrands.length > 1 || showPromoCard || categories.length ? (
         <div className="flex flex-col gap-3">
-          {portalBrands.length > 1 ? (
-            <nav aria-label="Your brands" className={cn('grid grid-cols-2 gap-3', portalBrands.length === 3 && 'sm:grid-cols-3')}>
+          {portalBrands.length > 1 || showPromoCard ? (
+            <nav
+              aria-label="Your collections"
+              className={cn(
+                'grid gap-3',
+                portalBrands.length + (showPromoCard ? 1 : 0) === 1
+                  ? 'grid-cols-1'
+                  : portalBrands.length + (showPromoCard ? 1 : 0) === 4
+                    ? 'grid-cols-2 lg:grid-cols-4'
+                    : portalBrands.length + (showPromoCard ? 1 : 0) === 3
+                      ? 'grid-cols-2 sm:grid-cols-3'
+                      : 'grid-cols-2',
+              )}
+            >
               {portalBrands.map((b) => (
                 <Link
                   key={b.value}
                   href={`/dealer/catalogue?brand=${b.value}`}
-                  className="press flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-panel border border-line bg-surface p-4 shadow-contact hover:border-line-strong sm:p-5 [&:nth-child(3)]:col-span-2 sm:[&:nth-child(3)]:col-span-1"
+                  className={cn(
+                    'press flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-panel border border-line bg-surface p-4 shadow-contact hover:border-line-strong sm:p-5',
+                    portalBrands.length === 3 && !showPromoCard && '[&:nth-child(3)]:col-span-2 sm:[&:nth-child(3)]:col-span-1',
+                  )}
                 >
                   <span className="flex min-w-0 flex-col gap-2">
                     {b.value === 'GENERAL' ? (
@@ -102,6 +118,23 @@ export default async function DealerHomePage() {
                   </span>
                 </Link>
               ))}
+              {showPromoCard ? (
+                <Link
+                  href="/dealer/catalogue?brand=promotions"
+                  className={cn(
+                    'press flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-panel border border-gold/45 bg-gold-soft/50 p-4 shadow-contact hover:border-gold/70 sm:p-5',
+                    portalBrands.length === 2 && 'col-span-2 sm:col-span-1',
+                  )}
+                >
+                  <span className="flex min-w-0 flex-col gap-2">
+                    <span className="font-display text-[22px] leading-none text-ink min-[390px]:text-[26px] md:text-[30px]">{viewer.promoTitle}</span>
+                    <span className="text-xs leading-snug text-pretty text-gold-ink md:text-sm">Limited-stock clearance pieces</span>
+                  </span>
+                  <span className="text-sm font-semibold text-ink-2 tabular-nums">
+                    {viewer.promoCount} {viewer.promoCount === 1 ? 'model' : 'models'}
+                  </span>
+                </Link>
+              ) : null}
             </nav>
           ) : null}
 

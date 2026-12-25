@@ -78,6 +78,10 @@ export type OrderLine = {
   unavailable?: boolean;
   /** On such a line: the product's other colours that can be ordered now and are not on this draft yet. */
   otherColours?: LineColour[];
+  /** 068: present ONLY on Promotions clearance lines (tracks reserved pieces & remaining shelf stock). */
+  isPromo?: boolean;
+  promoReservedQty?: number;
+  promoRemainingStock?: number;
 };
 
 export type OrderCustomer = {

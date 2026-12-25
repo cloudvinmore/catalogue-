@@ -29,8 +29,13 @@ import { cn } from '@/lib/utils';
 /** Most colours that wrap as a plain row of swatches; one more and a phone gets a single sideways-scrolling row instead. */
 const SWATCH_ROW_MAX = 6;
 
-/** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
-type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
+/** Staff screens carry MRP / DP + live promo stock; the dealer portal carries its one display price + privacy-safe promo flags. */
+type ShowcaseVariant = Omit<DetailVariant, 'price'> & {
+  price?: Price | DisplayPrice;
+  promoStock?: number;
+  promoInStock?: boolean;
+  promoStockVisible?: number;
+};
 
 /** The product's actions: the one bar on the bottom edge of a phone (the dock steps aside), drawn in the page from 768px. */
 export const PINNED_ACTIONS = `${PINNED_ON_PHONE} flex w-full flex-wrap items-center gap-2 md:gap-2.5`;
@@ -58,6 +63,10 @@ type Props = {
   outOfStockVariantIds?: readonly string[];
   /** `specs.availability` as stored ("Ready stock", "Made to order"…): said beside the colour name. */
   availability?: string;
+  /** Product belongs to the Promotions (clearance) catalogue with live stock tracking. */
+  isPromo?: boolean;
+  /** Audience for promo stock copy ('staff' sees exact remaining counts; 'dealer' sees Available/Sold out unless Owner enabled counts). */
+  promoAudience?: 'staff' | 'dealer';
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
   actions?: ReactNode;
   /** Drawn over the full-screen photos (the dealer watermark and reference): a modal dialog sits above anything on the page. */
@@ -104,6 +113,8 @@ export function ProductShowcase({
   outOfStock = false,
   outOfStockVariantIds = [],
   availability,
+  isPromo = false,
+  promoAudience = 'staff',
   actions,
   overlay,
   photoTag,
@@ -135,8 +146,27 @@ export function ProductShowcase({
   const active: ShowcaseVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
   const activeOos = allColoursOos || isVariantOos(active);
-  // What decides the sale, in words beside the colour: can it be had, and how.
-  const stockWord = activeOos ? 'Unavailable' : availability ? (isOutOfStock(availability) ? 'In stock' : availability) : null;
+  // What decides the sale, in words beside the colour: live remaining stock for Promotions, else availability.
+  const activePromoStock = isPromo && promoAudience === 'staff' ? Math.max(0, active?.promoStock ?? 0) : null;
+  const activeLowPromo =
+    isPromo && !activeOos && ((promoAudience === 'staff' && activePromoStock != null && activePromoStock <= 2) || (promoAudience === 'dealer' && active?.promoStockVisible != null && active.promoStockVisible <= 2));
+  const stockWord = isPromo
+    ? promoAudience === 'dealer'
+      ? activeOos || active?.promoInStock === false
+        ? 'Sold out'
+        : active?.promoStockVisible != null
+          ? `${active.promoStockVisible} left`
+          : 'Available'
+      : activeOos || (activePromoStock ?? 0) <= 0
+        ? 'Sold out'
+        : `${activePromoStock} left`
+    : activeOos
+      ? 'Unavailable'
+      : availability
+        ? isOutOfStock(availability)
+          ? 'In stock'
+          : availability
+        : null;
 
   // One stand-in colour ("Standard", no finish): nothing to choose and nothing to show, only whether the product can be had.
   const standIn = product.variants.length === 1 && isStandInColour(product.variants[0].color_hex, product.variants[0].color_name);
@@ -200,6 +230,12 @@ export function ProductShowcase({
           <div className="flex flex-col gap-1 md:gap-2.5">
             <p className="text-[12px] leading-4 font-medium text-muted tabular-nums md:text-[13px] md:leading-normal">
               <span translate="no">{formatBrandLabel(product.brand)}</span>
+              {isPromo ? (
+                <>
+                  <span aria-hidden className="mx-2 inline-block h-3 w-px bg-line-strong align-[-1px]" />
+                  <span className="font-semibold text-gold-ink">Promotions</span>
+                </>
+              ) : null}
               {presenting ? null : (
                 <>
                   <span aria-hidden className="mx-2 inline-block h-3 w-px bg-line-strong align-[-1px]" />
@@ -228,7 +264,7 @@ export function ProductShowcase({
                   </>
                 )}
                 {stockWord ? (
-                  <span className={cn('shrink-0', activeOos ? 'font-medium text-danger' : 'text-ink-2')}>
+                  <span className={cn('shrink-0 tabular-nums', activeOos ? 'font-medium text-danger' : activeLowPromo ? 'font-semibold text-accent-strong' : 'text-ink-2')}>
                     {standIn ? null : <span aria-hidden>· </span>}
                     {stockWord}
                   </span>
@@ -276,6 +312,37 @@ export function ProductShowcase({
                   );
                 })}
               </div>
+              {/* Per-colour live stock breakdown for multi-colour Promotions items (staff only — never raw counts for dealers). */}
+              {isPromo && promoAudience === 'staff' && !standIn && product.variants.length > 1 ? (
+                <div className="mt-1 flex flex-wrap gap-1.5" aria-label="Stock by colour">
+                  {product.variants.map((v, i) => {
+                    const count = Math.max(0, v.promoStock ?? 0);
+                    const vOut = allColoursOos || isVariantOos(v) || count <= 0;
+                    const selected = i === index;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => pick(i)}
+                        className={cn(
+                          'press-sm hit-44 inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs tabular-nums transition-colors',
+                          selected ? 'border-primary bg-tint font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong',
+                          vOut && 'opacity-70',
+                        )}
+                      >
+                        <ColourSwatch hex={v.color_hex} name={v.color_name} size="dot" unavailable={vOut} />
+                        <span className="max-w-24 truncate">{v.color_name}</span>
+                        <span aria-hidden className="text-muted">
+                          ·
+                        </span>
+                        <span className={cn(vOut ? 'text-danger' : count <= 2 ? 'font-semibold text-accent-strong' : 'text-muted')}>
+                          {vOut ? 'Sold out' : `${count} left`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -303,7 +370,16 @@ export function ProductShowcase({
                       heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
                       variantId: active?.id,
                     }}
-                    quote={quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
+                    quote={
+                      quote && active ? (
+                        <AddToQuote
+                          key={active.id}
+                          target={quote}
+                          variantId={active.id}
+                          maxPromoQty={isPromo && promoAudience === 'staff' ? Math.max(0, active.promoStock ?? 0) : undefined}
+                        />
+                      ) : null
+                    }
                   />
                 )}
                 {mode === 'admin' ? (

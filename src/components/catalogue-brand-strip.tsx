@@ -5,14 +5,23 @@ import type { BrandArt } from '@/lib/catalogue';
 import type { Brand } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+export type PromoStripTile = { href: string; count: number; title?: string; art?: BrandArt };
+
 /**
- * The three brands as pictures, on the unfiltered All brands catalogue only: tap one to see that brand. It stands in for the
- * brand rail and the phone brand menu while it is on screen. A brand with no banner is its mark on a plain tile. The page
- * decides when it shows; it is never rendered while a visit or Present mode locks the catalogue.
+ * The brand collections as pictures, on the unfiltered All brands catalogue only: tap one to see that collection.
+ * When Promotions is live, a 4th editorial tile sits beside VESLA, Wonderwud and General. Never rendered while locked.
  */
-export function CatalogueBrandStrip({ art, hrefs }: { art: Partial<Record<Brand, BrandArt>>; hrefs: Record<Brand, string> }) {
+export function CatalogueBrandStrip({
+  art,
+  hrefs,
+  promo,
+}: {
+  art: Partial<Record<Brand, BrandArt>>;
+  hrefs: Record<Brand, string>;
+  promo?: PromoStripTile | null;
+}) {
   return (
-    <nav aria-label="Brands" translate="no" className="grid grid-cols-3 gap-2 md:gap-3">
+    <nav aria-label="Collections" translate="no" className={cn('grid gap-2 md:gap-3', promo ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-3')}>
       {brandsForView('BOTH').map((brand) => {
         const picture = art[brand];
         return (
@@ -45,6 +54,33 @@ export function CatalogueBrandStrip({ art, hrefs }: { art: Partial<Record<Brand,
           </Link>
         );
       })}
+      {promo ? (
+        <Link
+          href={promo.href}
+          replace
+          scroll={false}
+          className={cn(
+            'press relative isolate flex h-[88px] min-w-0 flex-col justify-center overflow-hidden rounded-card px-3 text-center md:h-[140px]',
+            promo.art
+              ? 'items-center justify-end bg-scrim pb-2.5 text-on-scrim md:pb-4'
+              : 'items-center border border-gold/40 bg-gold-soft/55 text-ink shadow-contact hover:border-gold/65',
+          )}
+        >
+          {promo.art ? (
+            <>
+              <picture className="contents">
+                {promo.art.wideUrl !== promo.art.url ? <source media="(min-width: 768px)" srcSet={promo.art.wideUrl} /> : null}
+                <img src={promo.art.url} alt="" decoding="async" fetchPriority="low" className="absolute inset-0 -z-20 size-full object-cover" style={{ objectPosition: focalPosition(promo.art) }} />
+              </picture>
+              <span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-scrim/75 via-scrim/20 to-transparent" />
+            </>
+          ) : null}
+          <span className="font-display text-[17px] leading-none md:text-[23px]">{promo.title || BRAND_VIEW_LABEL.PROMO}</span>
+          <span className={cn('mt-1 text-[11px] font-medium tabular-nums md:text-xs', promo.art ? 'text-on-scrim/85' : 'text-gold-ink')}>
+            {promo.count} {promo.count === 1 ? 'model' : 'models'}
+          </span>
+        </Link>
+      ) : null}
     </nav>
   );
 }

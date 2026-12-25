@@ -10,13 +10,28 @@ import { pickSimilar } from '@/lib/similar';
  * so the brand lock, Present mode, the reference codes and this viewer's price rules apply as on the catalogue. A failed read
  * hides the strip and leaves the product page standing.
  */
-export async function SimilarProducts({ viewer, productId, brand, category }: { viewer: Viewer; productId: string; brand: Brand; category?: string }) {
+export async function SimilarProducts({
+  viewer,
+  productId,
+  brand,
+  category,
+  isPromo = false,
+}: {
+  viewer: Viewer;
+  productId: string;
+  brand: Brand;
+  category?: string;
+  isPromo?: boolean;
+}) {
   let cards: CatalogueCard[];
   try {
-    cards = await pickSimilar((opts) => listCatalogueInStock(viewer, { view: brand, brand, excludeId: productId, ...opts }), category);
+    cards = await pickSimilar(
+      (opts) => listCatalogueInStock(viewer, isPromo ? { view: 'PROMO', excludeId: productId, ...opts } : { view: brand, brand, excludeId: productId, ...opts }),
+      category,
+    );
   } catch (e) {
     console.error('similar products', e);
     return null;
   }
-  return <SimilarStrip items={cards.map((c) => ({ id: c.id, card: <ProductCard card={c} virtualize={false} prefetch={false} /> }))} />;
+  return <SimilarStrip items={cards.map((c) => ({ id: c.id, card: <ProductCard card={c} showBrand={isPromo} virtualize={false} prefetch={false} /> }))} />;
 }

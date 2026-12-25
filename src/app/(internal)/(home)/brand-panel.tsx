@@ -10,7 +10,7 @@ import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
 import { runSafeAction } from '@/lib/net-action';
 import { cn } from '@/lib/utils';
 
-const CHOICES: BrandView[] = ['BOTH', 'WESTLA', 'WONDERWOOD'];
+const BASE_CHOICES: BrandView[] = ['BOTH', 'WESTLA', 'WONDERWOOD'];
 
 /** Waits (at most 1.5 s) until a deck's first picture can be drawn, so the change of collection never shows an empty frame. */
 async function firstPictureReady(slides: HeroSlide[]): Promise<void> {
@@ -33,12 +33,17 @@ export function BrandPanel({
   slidesByView: initialSlides,
   delayMs: initialDelay,
   locked,
+  showPromo = false,
+  promoTitle,
 }: {
   initialView?: BrandView;
   slidesByView: Partial<Record<BrandView, HeroSlide[]>>;
   delayMs?: number;
   locked: boolean;
+  showPromo?: boolean;
+  promoTitle?: string;
 }) {
+  const choices: BrandView[] = showPromo ? [...BASE_CHOICES, 'PROMO'] : BASE_CHOICES;
   const [chosen, setChosen] = useState<BrandView>(initialView);
   const [cache, setCache] = useState<Partial<Record<BrandView, HeroSlide[]>>>(initialSlides);
   const [delayMs, setDelayMs] = useState(initialDelay);
@@ -79,10 +84,10 @@ export function BrandPanel({
   const caption = locked ? (
     <BrandLockBadge brand={view} />
   ) : (
-    <div role="group" aria-label="Collection shown" className="-mx-1 flex min-w-0 items-center gap-2 sm:gap-4">
-      {CHOICES.map((v) => {
+    <div role="group" aria-label="Collection shown" className="no-scrollbar -mx-1 flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-4">
+      {choices.map((v) => {
         const active = v === marked;
-        const label = BRAND_VIEW_LABEL[v];
+        const label = v === 'PROMO' ? (promoTitle || BRAND_VIEW_LABEL.PROMO) : BRAND_VIEW_LABEL[v];
         return (
           <button
             key={v}
@@ -92,10 +97,11 @@ export function BrandPanel({
             aria-busy={waiting === v || undefined}
             onClick={() => void pick(v)}
             className={cn(
-              'relative flex h-11 min-w-11 items-center px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:rounded-tag focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+              'relative flex h-11 min-w-11 shrink-0 items-center gap-1.5 px-1.5 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:rounded-tag focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
               active ? 'text-ink' : 'text-muted hover:text-ink',
             )}
           >
+            {v === 'PROMO' ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand-promo" /> : null}
             {hasWordmark(v) ? <BrandWordmark brand={v} className={v === 'WESTLA' ? '[--wm-h:10px]' : '[--wm-h:13px]'} decorative /> : label}
             <span aria-hidden className={cn('absolute inset-x-1.5 bottom-2 h-px bg-ink transition-opacity duration-300 motion-reduce:transition-none', waiting === v ? 'animate-pulse opacity-60 motion-reduce:animate-none' : active ? 'opacity-60' : 'opacity-0')} />
           </button>

@@ -90,6 +90,10 @@ export interface ProductRow {
   publish_status: PublishStatus;
   submitted_by: string | null;
   review_note: string | null;
+  /** 068: dedicated Promotions / clearance catalogue pool flag (preserves underlying brand). */
+  is_promo?: boolean;
+  /** 068: distinguishes physical display floor pieces vs. warehouse clearance stock. */
+  promo_display_floor?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -104,6 +108,8 @@ export interface VariantRow {
   images: string[];
   is_hero: boolean;
   is_active: boolean;
+  /** 068: live promo stock count (used ONLY when parent product has is_promo = true). */
+  promo_stock?: number | null;
 }
 
 /** Price-free shapes from products_public / product_variants_public. */

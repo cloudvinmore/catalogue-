@@ -30,8 +30,8 @@ export async function loadMoreDealerProducts(raw: z.input<typeof input>): Promis
   const { offset, limit, ...params } = parsed.data;
 
   // The order is cut again here: a price order only while this login is shown prices (never NO_PRICE or Hide prices).
-  const { brand, q, category, sort, letter, colour, inStock, scope } = dealerListing(auth.viewer, params);
-  const { cards, hasMore, total } = await listDealerCatalogue(auth.viewer, { brand, q, category: category || undefined, sort, letter, colour, inStock, limit, offset, withTotal: true });
+  const { brand, promo, q, category, sort, letter, colour, inStock, scope } = dealerListing(auth.viewer, params);
+  const { cards, hasMore, total } = await listDealerCatalogue(auth.viewer, { brand, promo, q, category: category || undefined, sort, letter, colour, inStock, limit, offset, withTotal: true });
   return { ok: true, scope, items: cards, hasMore, total };
 }
 

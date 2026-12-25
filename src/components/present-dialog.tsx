@@ -83,7 +83,9 @@ export function PresentDialog({
   const pathname = usePathname();
   const params = useSearchParams();
   // The pool as the person sees it now: the catalogue's own ?brand= (the remembered cookie can lag a tap behind).
-  const pool: BrandView = poolFixed ? remembered : (pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null) ?? remembered;
+  // During a customer visit, Promotions stays presentable when the salesperson has opened `/catalogue?brand=promotions`.
+  const urlPool = pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null;
+  const pool: BrandView = poolFixed ? (urlPool === 'PROMO' ? 'PROMO' : remembered) : (urlPool ?? remembered);
   const [confirm, setConfirm] = useState<PresentPrices | null>(null);
   const [busy, setBusy] = useState(false);
   const [fallbackSetupOpen, setFallbackSetupOpen] = useState(false);

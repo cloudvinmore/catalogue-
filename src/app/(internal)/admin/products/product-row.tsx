@@ -15,7 +15,7 @@ import { ANGLE_TARGET } from './angles';
 import type { LifecycleKind } from './lifecycle-dialog';
 import type { ProductListRow } from './product-list-rows';
 import { withAdminProductsReturn } from './return-href';
-import { rowOosSet, rowStockSummary } from './row-stock';
+import { rowOosSet, rowPromoTotal, rowStockSummary } from './row-stock';
 import { useRowGestures } from './use-row-gestures';
 
 /** What a row can ask of the list. One object for the list's whole life, so a row re-renders only when its own state moves. */
@@ -129,6 +129,8 @@ function ProductRowView({
   const hidden = actionable && !p.is_active;
   const pickable = actionable && selecting;
   const variants = p.variants ?? [];
+  const isPromo = full && p.is_promo;
+  const promoTotal = isPromo ? rowPromoTotal(p) : 0;
   const summary = full ? rowStockSummary(p) : 'in_stock';
   const fullOut = summary === 'out_of_stock';
   const partialOut = summary === 'partial';
@@ -236,6 +238,10 @@ function ProductRowView({
                     ) : !p.is_active ? (
                       <span className="shrink-0 rounded-full bg-soft px-2 py-1 text-xs leading-none font-medium text-ink-2">
                         Hidden
+                      </span>
+                    ) : isPromo ? (
+                      <span className="shrink-0 rounded-full bg-gold-soft px-2 py-0.5 text-[11px] leading-tight font-semibold text-gold-ink">
+                        Promo
                       </span>
                     ) : null}
                   </span>
@@ -351,6 +357,24 @@ function ProductRowView({
                     className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full border border-line bg-surface px-1 text-center text-xs leading-tight font-semibold text-ink transition-colors hover:bg-tint disabled:text-muted"
                   >
                     Restore
+                  </button>
+                ) : isPromo ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => api.openStock(p.id)}
+                    aria-label={`Edit promotional stock for ${p.name} (${promoTotal === 0 ? 'Sold out' : `${promoTotal} left`})`}
+                    className={cn(
+                      'press-sm inline-flex min-h-11 w-full flex-col items-center justify-center rounded-field border px-1.5 py-1 text-center text-xs leading-tight font-semibold tabular-nums transition-colors disabled:opacity-50',
+                      promoTotal === 0
+                        ? 'border-danger/35 bg-danger/[0.06] text-danger hover:bg-danger/10'
+                        : promoTotal <= 2
+                          ? 'border-gold/45 bg-gold-soft/75 text-gold-ink hover:bg-gold-soft'
+                          : 'border-line bg-surface text-ink hover:bg-tint',
+                    )}
+                  >
+                    <span>{promoTotal === 0 ? 'Sold out' : `${promoTotal} left`}</span>
+                    <span className="text-[11px] font-medium text-muted">Edit qty</span>
                   </button>
                 ) : (
                   <RowStockControl

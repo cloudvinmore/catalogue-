@@ -1610,3 +1610,12 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Small photo links are signed 24 at a time, and the next window's links are signed in the background before the changeover.
 - [x] `scripts/check-speed-b.ts`.
 - [ ] A day after deploy: repeat the idle log query (`getUser` / `my_profile` by seconds of quiet before the call) and compare with 18 / 34 ms warm and 224 / 304 ms after 25 to 60 s.
+
+### Promotions (Clearance / Promo Area) Catalogue & Atomic Live Stock (2026-12-25, migration 068)
+- [x] `068_promotions_catalogue_and_stock.sql` (+ verbatim `001`/`002` mirrors & regenerated `supabase/cloud_setup/`): non-destructive `is_promo` / `promo_display_floor` / `promo_stock` / `order_items.promo_reserved_qty`, append-only `promo_stock_ledger`, row-locked `FOR UPDATE` reservation/admin RPCs, draft/cancel triggers, strict pool isolation on all views & RPCs, dealer privacy (`promo_in_stock` only by default).
+- [x] Order lifecycle integration (`orders.ts`, `orders/actions.ts`, `order-lines.tsx`): immediate atomic reservation on add/qty change, automatic release on qty drop/remove/colour swap/cancel, self-reservation-safe quote validation, and clamped promo quantity steppers.
+- [x] Dedicated **Promotions** 4th collection tab (`/catalogue?brand=promotions` & `/dealer/catalogue?brand=promotions`), `CatalogueBrandStrip` 4th tile, active customer visit access + Present mode support, Home banner 3-way tap target (`Brand catalogue` | `Promotions catalogue` | `Specific product`), live stock badges (`N left`, amber `1–2 left`, `Sold out`), per-colour stock chips on product pages, and focus/visibility `PromoStockRefresher`.
+- [x] Admin Promotions & Stock Manager (`/admin/products` Promotions pill, live command bar, `PromoSettingsSheet` with Settings + Stock activity ledger, inline per-colour `− [ qty ] +` editor in `StockOverlay` & `/admin/products/[id]` `PromoStockCard`), strictly limited to Owner & `manage_products`.
+- [x] Bulk clearance sheet CLI importer (`scripts/import-promo-stock.ts`, `npm run import:promo`, `--dry-run` default + `--apply`) and offline verification suite (`scripts/check-promo-stock.ts`).
+- [ ] Paste `supabase/migrations/068_promotions_catalogue_and_stock.sql` in Supabase Cloud SQL Editor and verify the check row.
+- [ ] Run `npx tsx scripts/import-promo-stock.ts --file <54-item-sheet.xlsx> --dry-run` to review matches, then `--apply`.

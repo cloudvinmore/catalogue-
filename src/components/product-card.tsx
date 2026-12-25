@@ -43,7 +43,9 @@ export function ProductCard({
 }) {
   const price = card.price;
   const href = card.openColour ? `/products/${card.id}?color=${encodeURIComponent(card.openColour)}` : `/products/${card.id}`;
-  const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
+  const isPromo = card.isPromo === true;
+  const promoStock = isPromo ? Math.max(0, card.promoStockTotal ?? 0) : null;
+  const soldOut = isPromo ? promoStock === 0 : card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
 
   return (
     <div
@@ -81,11 +83,20 @@ export function ProductCard({
                 <ImageOff className="size-6" aria-label="No photo yet" />
               </span>
             )}
-            {/* Full-product out of stock: light blur veil + hairline mark (tiles only); corner chrome stays crisp at z-20. */}
-            {soldOut ? <OutOfStockCardOverlay /> : null}
+            {/* Full-product out of stock / promo sold out: hairline mark; corner chrome stays crisp at z-20. */}
+            {soldOut ? <OutOfStockCardOverlay label={isPromo ? 'Sold out' : undefined} /> : null}
             {/* Everyone but the owner: the photo mark stays crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
-            {!soldOut && showRecency && card.recency ? (
+            {!soldOut && isPromo && promoStock != null ? (
+              <span
+                className={cn(
+                  'absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-xs font-semibold tabular-nums',
+                  promoStock <= 2 ? 'bg-gold-soft/95 text-gold-ink ring-1 ring-gold/40' : 'glass text-ink',
+                )}
+              >
+                {promoStock} left
+              </span>
+            ) : !soldOut && showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-xs font-semibold text-ink">{card.recency}</span>
             ) : null}
           </span>

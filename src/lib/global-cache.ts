@@ -55,3 +55,4 @@ export async function sharedSetting(
 
 export const HERO_BANNERS_CACHE_TAG = 'hero-banners';
 export const LOOSE_PIECE_RULE_CACHE_TAG = 'loose-piece-rule';
+export const PROMO_CATALOGUE_CACHE_TAG = 'promo-catalogue';

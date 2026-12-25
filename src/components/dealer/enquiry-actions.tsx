@@ -19,7 +19,7 @@ import { runSafeAction } from '@/lib/net-action';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  product: { id: string; sku_code: string; name: string; variants: { id: string; variant_sku: string; color_name: string; image: string | null }[] };
+  product: { id: string; sku_code: string; name: string; variants: { id: string; variant_sku: string; color_name: string; image: string | null; maxQty?: number }[] };
   initialSku: string | null;
   outOfStockVariantIds?: readonly string[];
   /** The whole product is out of stock. */
@@ -92,7 +92,8 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
   const add = () => {
     if (blocked) return;
     setError(null);
-    if (!addToEnquiry({ ...line(), qty: inCart?.qty ?? Math.min(MAX_ENQUIRY_QTY, defaultQty) })) {
+    const cap = variant?.maxQty != null ? Math.min(MAX_ENQUIRY_QTY, Math.max(1, variant.maxQty)) : MAX_ENQUIRY_QTY;
+    if (!addToEnquiry({ ...line(), qty: inCart?.qty ?? Math.min(cap, defaultQty) })) {
       setError('Your cart is full (20 products). Send your enquiry to continue.');
       return;
     }
@@ -132,7 +133,14 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
             ) : null}
             {inCart && !flashing ? (
               <>
-                <QtyStepper qty={inCart.qty} name={product.name} onChange={(n) => setCartQty(key, n)} onRemove={() => removeCartLine(key)} plusRef={plus} />
+                <QtyStepper
+                  qty={inCart.qty}
+                  max={variant?.maxQty}
+                  name={product.name}
+                  onChange={(n) => setCartQty(key, n)}
+                  onRemove={() => removeCartLine(key)}
+                  plusRef={plus}
+                />
                 <ViewCartLink count={lines.length} />
               </>
             ) : (

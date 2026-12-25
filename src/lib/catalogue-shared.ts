@@ -3,8 +3,8 @@ import type { Brand } from '@/lib/types';
 import type { ProductExtras } from '@/lib/product-extras-shared';
 import type { StockSummary } from '@/lib/specs';
 
-/** Brand views. Each single view (WESTLA, WONDERWOOD, GENERAL) shows only its own brand; BOTH is all three (see `brandsForView`). */
-export const BRAND_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'] as const;
+/** Brand views. Each single view (WESTLA, WONDERWOOD, GENERAL) shows only its own non-promo brand; BOTH is all three non-promo; PROMO is the dedicated Promotions clearance pool. */
+export const BRAND_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL', 'PROMO'] as const;
 export type BrandView = (typeof BRAND_VIEWS)[number];
 export const DEFAULT_BRAND_VIEW: BrandView = 'BOTH';
 export const BRAND_COOKIE = 'indfurn_brand';
@@ -44,8 +44,8 @@ export function brandSlug(brand: Brand): string {
   return brand === 'WESTLA' ? 'vesla' : brand === 'WONDERWOOD' ? 'wonderwud' : 'general';
 }
 
-/** The same for a catalogue view: "all" for All brands. */
-export const viewSlug = (view: BrandView): string => (view === 'BOTH' ? 'all' : brandSlug(view));
+/** The same for a catalogue view: "all" for All brands, "promotions" for Promotions. */
+export const viewSlug = (view: BrandView): string => (view === 'BOTH' ? 'all' : view === 'PROMO' ? 'promotions' : brandSlug(view));
 
 /** Display name for a stored (or typed) brand. Unknown text is returned unchanged rather than hidden. */
 export function formatBrandLabel(brand: Brand | string | null | undefined): string {
@@ -53,12 +53,13 @@ export function formatBrandLabel(brand: Brand | string | null | undefined): stri
   return parsed ? BRAND_DISPLAY[parsed].name : (brand ?? '');
 }
 
-/** Labels for the four catalogue views (the brand pool a salesperson or customer is looking at). */
+/** Labels for the five catalogue views (the brand pool a salesperson or customer is looking at). */
 export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
   WESTLA: BRAND_DISPLAY.WESTLA.name,
   WONDERWOOD: BRAND_DISPLAY.WONDERWOOD.name,
   BOTH: 'All brands',
   GENERAL: 'General',
+  PROMO: 'Promotions',
 };
 
 /** The brand switcher on Home and the catalogue: one order, one set of labels. */
@@ -68,6 +69,9 @@ export const BRAND_SWITCH_ITEMS: readonly { view: BrandView; dot?: string }[] = 
   { view: 'WONDERWOOD', dot: 'bg-brand-wonderwud' },
   { view: 'GENERAL', dot: 'bg-brand-general' },
 ];
+
+/** Optional 4th collection tab appended beside General whenever Promotions is live and has models. */
+export const BRAND_SWITCH_PROMO: { view: 'PROMO'; dot: string } = { view: 'PROMO', dot: 'bg-brand-promo' };
 
 /**
  * The only screens that wear a brand palette: the catalogue and product pages (`/catalogue`, `/products/*`, `/p/*`).
@@ -88,6 +92,7 @@ export const BRAND_VIEW_HERO: Record<BrandView, { badge: string; headline: strin
   WONDERWOOD: { badge: BRAND_DISPLAY.WONDERWOOD.name, headline: 'Furniture with natural character', tagline: null },
   BOTH: { badge: BRAND_VIEW_LABEL.BOTH, headline: 'The INDFURN Collection', tagline: null },
   GENERAL: { badge: BRAND_DISPLAY.GENERAL.name, headline: 'The INDFURN Collection', tagline: null },
+  PROMO: { badge: BRAND_VIEW_LABEL.PROMO, headline: 'Limited-stock clearance', tagline: 'Display floor and clearance stock' },
 };
 
 /**
@@ -107,10 +112,11 @@ export function brandsForView(view: BrandView): Brand[] {
   }
 }
 
-/** Accepts the stored values and the new spellings (?brand=vesla works), plus BOTH and "all". */
+/** Accepts the stored values and the new spellings (?brand=vesla, ?brand=promotions work), plus BOTH and "all". */
 export function parseBrandView(value: unknown): BrandView | null {
   const v = typeof value === 'string' ? value.trim().toUpperCase() : '';
   if (v === 'BOTH' || v === 'ALL') return 'BOTH';
+  if (v === 'PROMO' || v === 'PROMOTIONS' || v === 'PROMOTION') return 'PROMO';
   return parseBrand(v);
 }
 
@@ -127,7 +133,7 @@ export const MAX_BANNER_DELAY_MS = 10000;
  * `productSku` (optional): the product a tap opens, with its name when it was linked (`productLabel`, for the banner manager only).
  * It is a wish, not a right: each Home links it only when that person may open the product now, else the catalogue.
  */
-export type HeroSlideMeta = { path: string; kind?: 'image' | 'video'; posterPath?: string; w: number; h: number; fx: number; fy: number; productSku?: string; productLabel?: string };
+export type HeroSlideMeta = { path: string; kind?: 'image' | 'video'; posterPath?: string; w: number; h: number; fx: number; fy: number; productSku?: string; productLabel?: string; linkTarget?: 'promotions' };
 /** A product code as a slide may carry it (same characters as `SKU_RE` in lib/qr/payload.ts). */
 export const HERO_PRODUCT_SKU_RE = /^[A-Z0-9][A-Z0-9._-]{1,49}$/;
 export const HERO_PRODUCT_LABEL_MAX = 120;
@@ -207,15 +213,15 @@ export function heroFrameVars(headroom = 0): Record<string, string> {
 export const focalPosition = (s: { fx: number; fy: number }) => `${s.fx}% ${s.fy}%`;
 
 /** Storage path of an uploaded banner: `banners/<view>-<stamp>.webp` (a new name per upload, so cached copies never go stale). */
-export const HERO_BANNER_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.webp$/;
+export const HERO_BANNER_PATH_RE = /^banners\/(westla|wonderwood|both|general|promo)-[a-z0-9]{4,16}\.webp$/;
 /** Storage path of an uploaded banner video in hero-videos: `banners/<view>-<stamp>.mp4|webm`. */
-export const HERO_VIDEO_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.(mp4|webm)$/;
+export const HERO_VIDEO_PATH_RE = /^banners\/(westla|wonderwood|both|general|promo)-[a-z0-9]{4,16}\.(mp4|webm)$/;
 /** Any stored slide path (image or video). */
 export const isHeroSlidePath = (p: unknown): p is string => typeof p === 'string' && (HERO_BANNER_PATH_RE.test(p) || HERO_VIDEO_PATH_RE.test(p));
 
 /** Which pool a stored banner was uploaded for, read from its file name (`banners/<view>-…`). */
 export function bannerBrand(path: string): BrandView | undefined {
-  const name = /^banners\/(westla|wonderwood|both|general)-/.exec(path)?.[1];
+  const name = /^banners\/(westla|wonderwood|both|general|promo)-/.exec(path)?.[1];
   return name ? (name.toUpperCase() as BrandView) : undefined;
 }
 
@@ -229,7 +235,7 @@ export function clampBannerDelay(value: unknown): number {
 function readHeroSlide(item: unknown): HeroSlideMeta | null {
   if (typeof item === 'string') return HERO_BANNER_PATH_RE.test(item) ? { path: item, w: 1600, h: 900, fx: 50, fy: 50 } : null;
   if (!item || typeof item !== 'object') return null;
-  const { path, kind, posterPath, w, h, fx, fy, productSku, productLabel } = item as Record<string, unknown>;
+  const { path, kind, posterPath, w, h, fx, fy, productSku, productLabel, linkTarget } = item as Record<string, unknown>;
   const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
   const { minSide, maxSide, minRatio, maxRatio } = HERO_LIMITS;
   const video = kind === 'video';
@@ -238,14 +244,16 @@ function readHeroSlide(item: unknown): HeroSlideMeta | null {
   if (!int(w, minSide, maxSide) || !int(h, minSide, maxSide) || !int(fx, 0, 100) || !int(fy, 0, 100)) return null;
   if (w / h < minRatio || w / h > maxRatio) return null;
   // A malformed link is dropped, never the slide.
-  const product: Pick<HeroSlideMeta, 'productSku' | 'productLabel'> = {};
+  const link: Pick<HeroSlideMeta, 'productSku' | 'productLabel' | 'linkTarget'> = {};
   if (typeof productSku === 'string' && HERO_PRODUCT_SKU_RE.test(productSku)) {
-    product.productSku = productSku;
-    if (typeof productLabel === 'string' && productLabel.trim()) product.productLabel = productLabel.trim().slice(0, HERO_PRODUCT_LABEL_MAX);
+    link.productSku = productSku;
+    if (typeof productLabel === 'string' && productLabel.trim()) link.productLabel = productLabel.trim().slice(0, HERO_PRODUCT_LABEL_MAX);
+  } else if (linkTarget === 'promotions') {
+    link.linkTarget = 'promotions';
   }
-  if (!video) return { path, w, h, fx, fy, ...product };
+  if (!video) return { path, w, h, fx, fy, ...link };
   const poster = typeof posterPath === 'string' && HERO_BANNER_PATH_RE.test(posterPath) ? posterPath : undefined;
-  return { path, kind: 'video', ...(poster ? { posterPath: poster } : {}), w, h, fx, fy, ...product };
+  return { path, kind: 'video', ...(poster ? { posterPath: poster } : {}), w, h, fx, fy, ...link };
 }
 
 /** Normalizes both legacy single-string and array hero_banners entries, filtering out invalid/hostile paths. */
@@ -256,6 +264,7 @@ export function normalizeHeroBanners(raw: unknown): NormalizedHeroBanners {
     WONDERWOOD: [] as HeroSlideMeta[],
     BOTH: [] as HeroSlideMeta[],
     GENERAL: [] as HeroSlideMeta[],
+    PROMO: [] as HeroSlideMeta[],
     delayMs: clampBannerDelay(obj.delayMs),
   } satisfies NormalizedHeroBanners;
 
@@ -314,6 +323,10 @@ export type CatalogueCard = {
   recency?: string;
   /** Anti-leak reference for this person and this product (`Ref · XXXXXX-YYYY`): every internal login except the owner, never the owner. */
   ref?: string;
+  /** 068: present ONLY for Promotions clearance products; omitted on regular brand products. */
+  isPromo?: boolean;
+  /** 068: total remaining live promo pieces across active variants (staff only, omitted on regular products). */
+  promoStockTotal?: number;
 };
 
 /**
@@ -409,7 +422,7 @@ export type ShortlistDetail = {
   id: string;
   /** Where the quantity starts: the minimum order, else one carton, else one (B2B view); one otherwise. */
   startQty: number;
-  colours: { id: string; name: string; hex: string | null; image: string | null; unavailable: boolean; price?: number }[];
+  colours: { id: string; name: string; hex: string | null; image: string | null; unavailable: boolean; price?: number; promoStock?: number }[];
 };
 export type ShortlistDetails = { basis: 'B2B' | 'MRP' | null; items: ShortlistDetail[] };
 
@@ -457,6 +470,8 @@ export type DetailVariant = {
   is_hero: boolean;
   images: string[]; // signed URLs, main angle first
   price?: Price;
+  /** 068: live promo stock for this colour (staff only; omitted for non-promo products). */
+  promoStock?: number;
 };
 
 export type ProductDetail = {
@@ -476,6 +491,9 @@ export type ProductDetail = {
   ref?: string;
   /** Active variant UUIDs individually marked out of stock (`specs.out_of_stock_variants`), omitted when empty. */
   outOfStockVariantIds?: string[];
+  /** 068: Promotions clearance flags (omitted on regular products). */
+  isPromo?: boolean;
+  promoDisplayFloor?: boolean;
   variants: DetailVariant[];
   /** Order quantities, made-to-order shades, video and guide (057). Absent when nothing is recorded. */
   extras?: ProductExtras;
@@ -492,6 +510,8 @@ export type SearchHit = {
   stock?: string;
   /** The unified search only, and only for a viewer who is shown prices right now. */
   price?: Price;
+  /** 068: present ONLY when this hit belongs to the Promotions clearance catalogue. */
+  isPromo?: boolean;
   /** Only when asked for (`/api/search?colours=1`, the claim picker): the product's active colours, price-free. */
   colours?: SearchColour[];
 };

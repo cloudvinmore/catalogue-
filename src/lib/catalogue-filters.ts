@@ -34,17 +34,21 @@ export async function colourProductIds(supabase: Client, variants: CatalogueTabl
  * as most products spell them, with that spelling's swatch. Uses the `062` SECURITY INVOKER RPC (single SQL aggregation, no
  * 1,000-row PostgREST truncation) and the table scan whenever that gives no answer, so the filter never vanishes over one failed call.
  */
-export async function listColourOptions(supabase: Client, tables: CatalogueTables, scope: { brands?: readonly string[]; category?: string }): Promise<ColourOption[]> {
+export async function listColourOptions(supabase: Client, tables: CatalogueTables, scope: { brands?: readonly string[]; category?: string; promo?: boolean }): Promise<ColourOption[]> {
   const rpcRes =
     tables.products === 'dealer_products'
-      ? await supabase.rpc('dealer_catalogue_colours', {
-          p_brand: scope.brands?.length === 1 ? scope.brands[0] : null,
-          p_category: scope.category ?? null,
-        })
-      : await supabase.rpc('catalogue_colours', {
-          p_brands: scope.brands?.length ? [...scope.brands] : null,
-          p_category: scope.category ?? null,
-        });
+      ? scope.promo
+        ? await supabase.rpc('dealer_promo_colours', { p_category: scope.category ?? null })
+        : await supabase.rpc('dealer_catalogue_colours', {
+            p_brand: scope.brands?.length === 1 ? scope.brands[0] : null,
+            p_category: scope.category ?? null,
+          })
+      : scope.promo
+        ? await supabase.rpc('promo_catalogue_colours', { p_category: scope.category ?? null })
+        : await supabase.rpc('catalogue_colours', {
+            p_brands: scope.brands?.length ? [...scope.brands] : null,
+            p_category: scope.category ?? null,
+          });
   if (!rpcRes.error && Array.isArray(rpcRes.data)) {
     return (rpcRes.data as { name: string; hex: string | null; products: number | string }[]).map((r) => ({
       name: r.name,
@@ -55,7 +59,11 @@ export async function listColourOptions(supabase: Client, tables: CatalogueTable
   noteRpcFallback('catalogue colours', rpcRes.error);
 
   let products = supabase.from(tables.products).select('id');
-  if (scope.brands) products = products.in('brand', [...scope.brands]);
+  if (scope.promo) products = products.eq('is_promo', true);
+  else {
+    products = products.eq('is_promo', false);
+    if (scope.brands) products = products.in('brand', [...scope.brands]);
+  }
   if (scope.category) products = products.contains('categories', [scope.category]);
   const [{ data: ids, error: idError }, { data: rows, error: rowError }] = await Promise.all([
     products.limit(5000),

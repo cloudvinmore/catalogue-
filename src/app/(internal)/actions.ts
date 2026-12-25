@@ -14,6 +14,7 @@ import { PRESENT_EXIT_MAX_FAILURES, clearFailures, presentExitFailures, presentE
 import { BRAND_VIEWS, PRICE_MODE_COOKIE, type BrandView, type PriceMode } from '@/lib/catalogue-shared';
 import { isB2B } from '@/lib/customer-shared';
 import { getHeroBannerSlides, getViewer, lockedBrandView, type HeroSlide } from '@/lib/catalogue';
+import { getPromoCatalogueState } from '@/lib/promo';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { logPriceAudit } from '@/lib/price-audit';
 import { clearPresentMode, getPresentMode, startPresentMode } from '@/lib/present';
@@ -66,7 +67,13 @@ export async function beginPresenting(brand: BrandView, prices: PresentPrices = 
   if (!canAccess(auth.profile, 'view_mrp') || isShowroomClosed(auth.profile)) return { ok: false, error: 'Presentations are not available for your account.' };
   const viewer = await getViewer();
   if (viewer?.present) return { ok: false, error: 'A presentation is already active. End it first.' };
-  const pool: BrandView = viewer?.customer ? viewer.customer.brand : parsed.data.brand;
+  let pool: BrandView = viewer?.customer ? viewer.customer.brand : parsed.data.brand;
+  // Allow presenting the live Promotions catalogue during a customer visit without ending the visit.
+  if (parsed.data.brand === 'PROMO') {
+    const promo = await getPromoCatalogueState();
+    if (!promo.live || promo.count <= 0) return { ok: false, error: 'Promotions catalogue is not currently live.' };
+    pool = 'PROMO';
+  }
 
   await startPresentMode({ uid: auth.profile.id, brand: pool, prices: parsed.data.prices });
   (await cookies()).set(PRICE_MODE_COOKIE, 'mrp', { httpOnly: true, sameSite: 'lax', secure: await isHttpsRequest(), path: '/', maxAge: 12 * 60 * 60 });
@@ -145,9 +152,11 @@ export async function loadHeroSlides(view: BrandView): Promise<ActionResult<{ sl
   if (!parsed.success) return { ok: false, error: 'This collection could not be found.' };
   const viewer = await getViewer();
   const locked = lockedBrandView(viewer);
-  if (locked && locked !== parsed.data) return { ok: false, error: 'Your screen is locked to another collection.' };
+  // Promotions banners may be viewed while attending a customer (not during a locked presentation) when Promotions are live.
+  const promoAllowed = parsed.data === 'PROMO' && !viewer?.present && (await getPromoCatalogueState()).live;
+  if (locked && locked !== parsed.data && !promoAllowed) return { ok: false, error: 'Your screen is locked to another collection.' };
   try {
-    return { ok: true, data: await getHeroBannerSlides(locked ?? parsed.data) };
+    return { ok: true, data: await getHeroBannerSlides(promoAllowed ? 'PROMO' : (locked ?? parsed.data)) };
   } catch (e) {
     console.error('[home] hero slides', e instanceof Error ? e.message : e);
     return { ok: false, error: 'Unable to load banners right now.' };

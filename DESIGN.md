@@ -91,7 +91,8 @@ All three palettes were checked: `ink`, `ink-2`, `muted` and `gold-ink` reach 4.
 `surface`, `tint` and `accent-soft`; `field` 3:1 on `paper` and `surface`.
 
 ### Fixed tokens (never theme-dependent)
-- Brand identity dots: `brand-vesla` `#B03F1F`, `brand-wonderwud` `#163C2B`, `brand-general` `#6B6E62`.
+- Brand identity dots: `brand-vesla` `#B03F1F`, `brand-wonderwud` `#163C2B`, `brand-general` `#6B6E62`, `brand-promo` `#9E622B` (Promotions clearance collection dot; warm ochre matching `accent`, zero discount starbursts).
+- Promotions live stock badges: calm hairline/glass pills in `tabular-nums` (`6 left` in `glass text-ink`, low stock `1–2 left` in `bg-gold-soft/95 text-gold-ink ring-1 ring-gold/40`, `Sold out` using the standard alabaster `OutOfStockCardOverlay`). Dealer cards show `Promo · Available` or `Sold out` (never raw counts unless Owner enables it).
 - `scrim` `#111214` and `on-scrim` `#F5F5F2`: captions over photos and the camera viewport, which stay dark in every palette.
   Glass controls over photos or video use the `glass-scrim` utility (scrim at 62%, 78% without backdrop-filter): `on-scrim` text
   stays at 4.5:1 even over a white banner; blur adds no contrast. Indicators on it are `on-scrim` (gold failed 3:1 there).

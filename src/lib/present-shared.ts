@@ -42,6 +42,7 @@ export const PRESENT_POOL_LABEL: Record<BrandView, string> = {
   WONDERWOOD: 'Wonderwud only',
   BOTH: 'All brands',
   GENERAL: 'General only',
+  PROMO: 'Promotions only',
 };
 
 /**

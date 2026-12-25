@@ -29,7 +29,8 @@ export function DealerProductCard({
   /** Defaults false: avoid prefetching 24+ dynamic product routes while scrolling a grid. `TapLink` fetches the skeleton on touch. */
   prefetch?: boolean;
 }) {
-  const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
+  const isPromo = card.isPromo === true;
+  const soldOut = isPromo ? card.promoInStock === false : card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
   return (
     // The heart sits on the photo's corner as a sibling of the link: a button is never nested in a link.
     <div
@@ -45,7 +46,17 @@ export function DealerProductCard({
             <ImageOff className="size-6" aria-label="No photo yet" />
           </span>
         )}
-        {soldOut ? <OutOfStockCardOverlay /> : null}
+        {soldOut ? <OutOfStockCardOverlay label={isPromo ? 'Sold out' : undefined} /> : null}
+        {!soldOut && isPromo ? (
+          <span
+            className={cn(
+              'absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-xs font-semibold tabular-nums',
+              card.promoStockVisible != null && card.promoStockVisible <= 2 ? 'bg-gold-soft/95 text-gold-ink ring-1 ring-gold/40' : 'glass text-ink',
+            )}
+          >
+            {card.promoStockVisible != null ? `${card.promoStockVisible} left` : 'Promo · Available'}
+          </span>
+        ) : null}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">

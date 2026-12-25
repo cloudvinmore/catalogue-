@@ -91,16 +91,38 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   const lines = ((items ?? []) as { product_id: string | null; variant_id: string | null; requested_qty: number }[]).filter((l) => l.product_id && l.variant_id);
   if (!lines.length) return { ok: false, error: 'That quotation has no products that can be repeated.' };
   // (054) What can still be ordered is known before anything changes: no visit is switched for an order that cannot repeat.
-  const [{ data: liveProducts, error: liveError }, { data: liveVariants }] = await Promise.all([
-    supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', [...new Set(lines.map((l) => l.product_id!))]),
-    supabase.from('product_variants_public').select('id').in('id', [...new Set(lines.map((l) => l.variant_id!))]),
+  const [prodRes, varRes] = await Promise.all([
+    (async () => {
+      const r = await supabase
+        .from('products_public')
+        .select('id, is_active, is_promo, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+        .in('id', [...new Set(lines.map((l) => l.product_id!))]);
+      return r.error && (r.error.code === '42703' || r.error.code === 'PGRST204')
+        ? supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', [...new Set(lines.map((l) => l.product_id!))])
+        : r;
+    })(),
+    (async () => {
+      const r = await supabase
+        .from('product_variants_public')
+        .select('id, promo_stock')
+        .in('id', [...new Set(lines.map((l) => l.variant_id!))]);
+      return r.error && (r.error.code === '42703' || r.error.code === 'PGRST204')
+        ? supabase.from('product_variants_public').select('id').in('id', [...new Set(lines.map((l) => l.variant_id!))])
+        : r;
+    })(),
   ]);
-  if (liveError) return { ok: false, error: 'Unable to check stock. Please try again.' };
-  const productSpecs = new Map(((liveProducts ?? []) as { id: string; is_active: boolean; availability: string | null; out_of_stock_variants: unknown }[]).filter((p) => p.is_active).map((p) => [p.id, p]));
-  const liveColours = new Set(((liveVariants ?? []) as { id: string }[]).map((v) => v.id));
+  if (prodRes.error || varRes.error) return { ok: false, error: 'Unable to check stock. Please try again.' };
+  const productSpecs = new Map(
+    ((prodRes.data ?? []) as { id: string; is_active: boolean; is_promo?: boolean; availability: string | null; out_of_stock_variants: unknown }[])
+      .filter((p) => p.is_active)
+      .map((p) => [p.id, p]),
+  );
+  const liveColours = new Map(((varRes.data ?? []) as { id: string; promo_stock?: number | null }[]).map((v) => [v.id, v.promo_stock ?? null]));
   const repeatable = lines.filter((l) => {
     const p = productSpecs.get(l.product_id!);
-    return Boolean(p && liveColours.has(l.variant_id!));
+    if (!p || !liveColours.has(l.variant_id!)) return false;
+    if (p.is_promo === true) return Math.max(0, Number(liveColours.get(l.variant_id!) ?? 0)) > 0;
+    return true;
   });
   if (!repeatable.length) return { ok: false, error: 'None of those products can be ordered today.' };
 
@@ -180,23 +202,35 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   const supabase = await createClient();
   // Products that went out of stock after they were shortlisted (the shortlist lives in the browser): the price-free view says so.
   // If this read fails the quote is not made: addItemToDraft re-checks every line, but a failed read must not look like "in stock".
-  const [{ data: stockRows, error: stockError }, { data: variantRows, error: variantError }] = await Promise.all([
-    supabase
-      .from('products_public')
-      .select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
-      .in('id', items.map((i) => i.productId)),
-    // The price-free view: only the ids of live colours are needed here.
-    supabase
-      .from('product_variants_public')
-      .select('id, product_id, is_hero')
-      .in('product_id', items.map((i) => i.productId))
-      .order('is_hero', { ascending: false })
-      .order('variant_sku', { ascending: true }),
+  const [stockRes, variantRes] = await Promise.all([
+    (async () => {
+      const r = await supabase
+        .from('products_public')
+        .select('id, is_active, is_promo, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+        .in('id', items.map((i) => i.productId));
+      return r.error && (r.error.code === '42703' || r.error.code === 'PGRST204')
+        ? supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', items.map((i) => i.productId))
+        : r;
+    })(),
+    // The price-free view: only the ids and promo stock of live colours are needed here.
+    (async () => {
+      const r = await supabase
+        .from('product_variants_public')
+        .select('id, product_id, is_hero, promo_stock')
+        .in('product_id', items.map((i) => i.productId))
+        .order('is_hero', { ascending: false })
+        .order('variant_sku', { ascending: true });
+      return r.error && (r.error.code === '42703' || r.error.code === 'PGRST204')
+        ? supabase.from('product_variants_public').select('id, product_id, is_hero').in('product_id', items.map((i) => i.productId)).order('is_hero', { ascending: false }).order('variant_sku', { ascending: true })
+        : r;
+    })(),
   ]);
-  if (stockError || variantError) return { ok: false, error: 'Unable to check stock. Please try again.' };
-  const stock = (stockRows ?? []) as { id: string; is_active: boolean; availability: string | null; out_of_stock_variants: unknown }[];
+  if (stockRes.error || variantRes.error) return { ok: false, error: 'Unable to check stock. Please try again.' };
+  const stock = (stockRes.data ?? []) as { id: string; is_active: boolean; is_promo?: boolean; availability: string | null; out_of_stock_variants: unknown }[];
   const stockById = new Map(stock.map((p) => [p.id, p]));
-  const variants = (variantRows ?? []) as { id: string; product_id: string }[];
+  const variants = (variantRes.data ?? []) as { id: string; product_id: string; promo_stock?: number | null }[];
+  const isOos = (prod: (typeof stock)[number], v: (typeof variants)[number]) =>
+    prod.is_promo === true ? Math.max(0, Number(v.promo_stock ?? 0)) <= 0 : isVariantOutOfStock(prod, v.id);
   const resolveItem = (item: { productId: string; variantId?: string }) => {
     const prod = stockById.get(item.productId);
     if (!prod || !prod.is_active) return { state: 'gone' as const };
@@ -205,11 +239,11 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
     if (item.variantId) {
       const chosen = live.find((v) => v.id === item.variantId);
       if (chosen) {
-        return { state: 'ok' as const, variantId: chosen.id, picked: true, oos: isVariantOutOfStock(prod, chosen.id) };
+        return { state: 'ok' as const, variantId: chosen.id, picked: true, oos: isOos(prod, chosen) };
       }
     }
-    const chosen = live.find((v) => !isVariantOutOfStock(prod, v.id)) ?? live[0];
-    return { state: 'ok' as const, variantId: chosen.id, picked: false, oos: isVariantOutOfStock(prod, chosen.id) };
+    const chosen = live.find((v) => !isOos(prod, v)) ?? live[0];
+    return { state: 'ok' as const, variantId: chosen.id, picked: false, oos: isOos(prod, chosen) };
   };
   const resolved = items.map(resolveItem);
   const quotableCount = resolved.filter((r) => r.state === 'ok').length;

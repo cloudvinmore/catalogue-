@@ -29,6 +29,13 @@ export type DealerViewer = {
   visibleBrands: Brand[];
   /** Opaque salted per-firm stamp for the catalogue "Show more" scope hash (`''` on error / pre-055). */
   catalogueStamp: string;
+  /** 068: Promotions catalogue visibility for this dealer firm (never exposes raw inventory piece counts). */
+  promoOpen: boolean;
+  /** Number of visible promo models for this dealer (0 when disabled or none visible). */
+  promoCount: number;
+  promoTitle: string;
+  /** True ONLY when the Owner explicitly turned on dealer promo stock count visibility. */
+  promoShowCount: boolean;
   /**
    * The login part of this login's catalogue reference (`trace-code.ts`), priced or not. A product screen prints it with the
    * product's four characters (`dealerProductRef`). It says nothing about prices: ask `showPrices` for that.
@@ -47,14 +54,31 @@ async function build(context: DealerContext): Promise<DealerViewer> {
   if (error) console.error('[dealer] price check', error.message);
   if (shapeError && shapeError.code !== 'PGRST202') console.error('[dealer] catalogue shape', shapeError.message);
   const allowed = DEALER_BRANDS.map((b) => b.value).filter((b) => context.org.allowed_brands.includes(b));
-  const shapeObj = !shapeError && shape && typeof shape === 'object' ? (shape as { stamp?: unknown; brands?: unknown }) : null;
+  const shapeObj = !shapeError && shape && typeof shape === 'object' ? (shape as Record<string, unknown>) : null;
   const shapeBrands = Array.isArray(shapeObj?.brands) ? shapeObj.brands.filter((b): b is string => typeof b === 'string') : null;
   const visibleBrands = shapeBrands ? allowed.filter((b) => shapeBrands.includes(b)) : allowed;
   const catalogueStamp = typeof shapeObj?.stamp === 'string' ? shapeObj.stamp : '';
+  const promoOpen = shapeObj?.promo_open === true;
+  const promoCount = typeof shapeObj?.promo_count === 'number' && Number.isFinite(shapeObj.promo_count) ? Math.max(0, Math.floor(shapeObj.promo_count)) : 0;
+  const promoTitle = typeof shapeObj?.promo_title === 'string' && shapeObj.promo_title.trim() ? shapeObj.promo_title.trim() : 'Promotions';
+  const promoShowCount = shapeObj?.promo_show_count === true;
   const hasPrices = Boolean(data?.length);
   const showPrices = hasPrices && !hidden;
   const rawLabel = showPrices && typeof data?.[0]?.price_label === 'string' ? data[0].price_label : '';
-  return { context, hasPrices, hidden, showPrices, priceLabel: rawLabel, visibleBrands, catalogueStamp, traceRef: dealerTraceCode(context.me.code) };
+  return {
+    context,
+    hasPrices,
+    hidden,
+    showPrices,
+    priceLabel: rawLabel,
+    visibleBrands,
+    catalogueStamp,
+    promoOpen,
+    promoCount,
+    promoTitle,
+    promoShowCount,
+    traceRef: dealerTraceCode(context.me.code),
+  };
 }
 
 /** Pages. Null when the firm's access is not available (the layout says so). */

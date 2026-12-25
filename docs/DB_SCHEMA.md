@@ -932,3 +932,24 @@ Run after 066, as one query, **before** deploying the matching app. Idempotent. 
 | `app.mcp_product`, `mcp_catalogue_search`, `mcp_sales_briefing`, `mcp_pending_summary`, `mcp_demand_summary` | Replaced: second photo and photo count, several categories in one search, brand and category figures, a manager's view without staff requests. Same signatures, still price-free |
 
 The check row expects: `tables_with_rls_expect_3 = 3`, `policies_expect_… = ai_access_requests:INSERT,ai_access_requests:SELECT,ai_access_requests:UPDATE,ai_activity_logs:SELECT`, `anything_left_open_expect_false = false`, `server_functions_expect_11 = 11`, and 0 in the last four columns.
+
+## 068_promotions_catalogue_and_stock.sql
+
+Run after 067, as one query. Idempotent. Run again after re-running 002, 003, 007, 008, 031, 032, 054, 055, 058, 062, or 066. `001` carries the `068:schema` block and `002` the `068:access` block, verbatim. Does **not** alter `brand_pool` or `brand_view`.
+
+| Object | What it is |
+| --- | --- |
+| `public.products.is_promo`, `promo_display_floor` | Boolean flags (`is_promo default false`, `promo_display_floor default true`) + partial index `products_is_promo_active_idx` |
+| `public.product_variants.promo_stock` | Nullable non-negative integer (`check (promo_stock is null or promo_stock >= 0)`) + partial index `product_variants_promo_stock_idx`; ignored for non-promo products |
+| `public.order_items.promo_reserved_qty` | Non-negative integer tracking how many promo pieces this line currently holds (prevents double-deduction and false self-OOS when shelf hits `0`) |
+| `public.promo_stock_ledger` | Append-only audit table (`variant_id`, `product_id`, `delta`, `balance_after`, `reason`, `order_id` → `orders_quotes`, `actor_id` → `profiles`, `note`, `created_at`). RLS: readable ONLY by `super_admin` and `manage_products` managers; zero direct client writes |
+| `public.app_settings` (`'promo_catalogue'`) | Campaign settings JSON: `{ enabled, title, starts_at, ends_at, dealer_visible, show_dealer_promo_count, deduct_on }` |
+| `app.apply_promo_stock` / `public.reserve_promo_stock` | Row-locked (`SELECT ... FOR UPDATE`) atomic stock delta + ledger insert; no-op for non-promo products; raises `PROMO_SOLD_OUT` / `PROMO_INSUFFICIENT_STOCK:<rem>` on oversell |
+| `public.admin_set_promo_product` | Atomic toggle of `is_promo`/`promo_display_floor` + per-variant `promo_stock` updates (consistent `ORDER BY id FOR UPDATE`, clears stale manual OOS specs on positive stock, writes `MANUAL_ADJUST` or `BULK_IMPORT` ledger entries) |
+| `public.admin_set_promo_settings`, `public.admin_promo_ledger` | Campaign settings writer (Owner-only `show_dealer_promo_count`) and recent ledger reader (Owner + `manage_products`) |
+| `order_items_zzz_promo_stock`, `orders_zzz_promo_cancel` | Triggers atomically reserving/updating/restoring promo stock on draft add/qty change/colour swap/delete and restoring on `CANCELLED` (locks multiple variants in ascending ID order). `guard_locked_items` allows internal trigger zeroing of `promo_reserved_qty` on cancel only |
+| `finalize_quotation`, `app.quote_blockers`, `log_dealer_enquiry` | Reserves any unreserved promo lines on quote finalisation (`deduct_on = 'issued'`), excludes already-reserved qty from blockers, and blocks dealer enquiries exceeding available promo stock without leaking raw counts |
+| Catalogue views (`products_public`, `products_mrp`, `product_variants_public`, `dealer_products`, `dealer_variants`) | Append `is_promo` / `promo_display_floor` / `promo_stock` (staff) and dealer-safe `promo_in_stock` + gated `promo_stock_visible` (never raw `promo_stock` on `dealer_variants`). `dealer_products` includes promo rows only while `app.promo_dealer_open()` is true |
+| Regular vs. Promo RPCs | Existing `catalogue_categories`, `catalogue_colours`, `catalogue_letters`, `dealer_*` RPCs exclude `is_promo = true`; new `promo_catalogue_*`, `dealer_promo_*` RPCs serve the Promotions pool exclusively; `my_dealer_catalogue_shape` includes `promo_open`, `promo_count`, `promo_title`, `promo_show_count` |
+
+The check row expects: `promo_columns_expect_4 = 4`, `ledger_rls_expect_true = true`, `ledger_direct_write_expect_false = false`, `dealer_variants_raw_stock_expect_0 = 0`, `dealer_variants_in_stock_expect_1 = 1`, `promo_rpcs_expect_10 = 10`, `promo_triggers_expect_2 = 2`, `anon_access_expect_false = false`.

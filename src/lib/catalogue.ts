@@ -59,6 +59,8 @@ import type { Brand, SessionProfile } from '@/lib/types';
 import { loadStaffExtras } from '@/lib/product-extras';
 import { noteRpcFallback } from '@/lib/rpc-fallback';
 import { HERO_BANNERS_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
+import { getPromoCatalogueState } from '@/lib/promo';
+import { promoProductStockState, promoStockLabel, promoVariantStock, resolveBannerSlideHref } from '@/lib/promo-shared';
 
 /*
  * Permission-aware catalogue reads (flags from profiles.permissions with the SQL ceilings applied).
@@ -139,10 +141,11 @@ export function lockedBrandView(viewer: Viewer | null): BrandView | null {
   return viewer?.present?.brand ?? viewer?.customer?.brand ?? null;
 }
 
-/** The brands a locked screen may show, or undefined when nothing is locked. The one filter every list, search and detail read applies. */
+/** The brands a locked screen may show, or undefined when nothing is locked or locked to Promotions. */
 export function lockedBrands(viewer: Viewer | null): Brand[] | undefined {
   const view = lockedBrandView(viewer);
-  return view ? brandsForView(view) : undefined;
+  if (!view || view === 'PROMO') return undefined;
+  return brandsForView(view);
 }
 
 /** Brand switchers (rail, menu, Home doors) are offered only while nothing is locked. */
@@ -168,6 +171,7 @@ export async function getBrandView(param?: string): Promise<BrandView> {
  */
 export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string; colour?: string; stock?: string }) {
   const locked = lockedBrandView(viewer);
+  const askedBrand = parseBrandView(params.brand);
   const q = params.q?.trim().slice(0, 60) || undefined;
   const category = params.category?.trim().slice(0, 60) || undefined;
   // Price orders only while this request carries a price (payloadAccess); a price-free screen asking for one gets New arrivals.
@@ -175,8 +179,9 @@ export async function getCatalogueListing(viewer: Viewer, params: { brand?: stri
   const letter = sort === 'name' ? parseCatalogueLetter(params.letter) : undefined;
   const colour = parseColourParam(params.colour);
   const inStock = parseStockParam(params.stock);
-  // With nothing locked the address decides: no ?brand= means All brands, so a remembered pool never hides new stock.
-  const listView: BrandView = locked ?? parseBrandView(params.brand) ?? 'BOTH';
+  // Active customer visit (NOT Present mode) may switch into Promotions without ending the visit so salespeople can quote clearance items.
+  const promoAllowedDuringVisit = Boolean(locked && !viewer.present && askedBrand === 'PROMO' && (await getPromoCatalogueState()).live);
+  const listView: BrandView = promoAllowedDuringVisit ? 'PROMO' : (locked ?? askedBrand ?? 'BOTH');
   const scope = createHash('sha256')
     .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort, letter ?? '', colour?.toLowerCase() ?? '', inStock]))
     .digest('base64url')
@@ -189,12 +194,13 @@ export const staffSortAccess = (viewer: Viewer): SortAccess => ({ priced: payloa
 
 /** The colours on offer in this pool and category (price-free views, the visit / Present lock applied). */
 export async function getCatalogueColours(viewer: Viewer, opts: { view: BrandView; category?: string }): Promise<ColourOption[]> {
-  const view = lockedBrandView(viewer) ?? opts.view;
-  return listColourOptions(await createClient(), { products: 'products_public', variants: 'product_variants_public' }, { brands: brandsForView(view), category: opts.category });
+  const locked = lockedBrandView(viewer);
+  const view = opts.view === 'PROMO' && (!locked || !viewer.present) ? 'PROMO' : (locked ?? opts.view);
+  return listColourOptions(await createClient(), { products: 'products_public', variants: 'product_variants_public' }, view === 'PROMO' ? { promo: true, category: opts.category } : { brands: brandsForView(view), category: opts.category });
 }
 
-const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
-const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active';
+const CARD_COLS = 'id, sku_code, name, brand, sub_brand, is_promo, created_at, updated_at, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
+const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active, is_promo, promo_display_floor';
 
 /** What this viewer's product payloads may carry right now (dealer mode only when view_dp allowed it in getViewer). */
 export function payloadAccess(viewer: Viewer): PriceAccess {
@@ -232,34 +238,47 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 export const getCategoryChips = cache(async (askedView?: BrandView): Promise<CategoryChip[]> => {
-  // A locked screen (open visit, Present mode) counts categories of its own catalogue only, whatever view was asked for.
-  const view = lockedBrandView(await getViewer()) ?? askedView;
+  const viewer = await getViewer();
+  const locked = lockedBrandView(viewer);
+  const view = askedView === 'PROMO' && (!locked || !viewer?.present) ? 'PROMO' : (locked ?? askedView);
   const supabase = await createClient();
-  const { data } = await supabase.rpc('catalogue_categories', view ? { p_brands: brandsForView(view) } : {});
+  const { data } =
+    view === 'PROMO'
+      ? await supabase.rpc('promo_catalogue_categories')
+      : await supabase.rpc('catalogue_categories', view ? { p_brands: brandsForView(view) } : {});
   return ((data ?? []) as { category: string; products: number }[]).map((r) => ({ category: r.category, products: Number(r.products) }));
 });
 
 /** Distinct starting letters (price-free `products_public` names only) for the active brand/category/search scope. */
 export async function getCatalogueLetters(viewer: Viewer, opts: { view: BrandView; q?: string; category?: string; colour?: string; inStock?: boolean }): Promise<CatalogueLetter[]> {
   const supabase = await createClient();
-  const view = lockedBrandView(viewer) ?? opts.view;
+  const locked = lockedBrandView(viewer);
+  const view = opts.view === 'PROMO' && (!locked || !viewer.present) ? 'PROMO' : (locked ?? opts.view);
+  const isPromoView = view === 'PROMO';
   const term = sanitizeSearch(opts.q);
   if (!term) {
-    const rpcRes = await supabase.rpc('catalogue_letters', {
-      p_brands: brandsForView(view),
-      p_category: opts.category ?? null,
-      p_colour: opts.colour ?? null,
-      p_in_stock: Boolean(opts.inStock),
-    });
+    const rpcRes = isPromoView
+      ? await supabase.rpc('promo_catalogue_letters', {
+          p_category: opts.category ?? null,
+          p_colour: opts.colour ?? null,
+          p_in_stock: Boolean(opts.inStock),
+        })
+      : await supabase.rpc('catalogue_letters', {
+          p_brands: brandsForView(view),
+          p_category: opts.category ?? null,
+          p_colour: opts.colour ?? null,
+          p_in_stock: Boolean(opts.inStock),
+        });
     if (!rpcRes.error && Array.isArray(rpcRes.data)) {
       return collectStartingLetters((rpcRes.data as { letter: string }[]).map((r) => ({ name: r.letter })));
     }
-    noteRpcFallback('catalogue_letters', rpcRes.error);
+    noteRpcFallback(isPromoView ? 'promo_catalogue_letters' : 'catalogue_letters', rpcRes.error);
   }
   const colourIds = opts.colour ? await colourProductIds(supabase, 'product_variants_public', opts.colour) : null;
   const run = async (word: string) => {
     const matches = word ? await variantMatches(supabase, word) : [];
-    let q = supabase.from('products_public').select('name').in('brand', brandsForView(view));
+    let q = supabase.from('products_public').select('name').eq('is_promo', isPromoView);
+    if (!isPromoView) q = q.in('brand', brandsForView(view));
     if (opts.category) q = q.contains('categories', [opts.category]);
     if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
     if (opts.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
@@ -302,19 +321,32 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   const offset = query.offset ?? 0;
   const source = pricedSource(viewer);
   const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
-  // An open visit or Present mode: the locked catalogue, even if a caller asked for another one.
-  const view = lockedBrandView(viewer) ?? query.view;
+  // An open visit may switch to Promotions without ending the visit; Present mode stays strictly on its locked pool.
+  const locked = lockedBrandView(viewer);
+  const view = query.view === 'PROMO' && (!locked || !viewer.present) ? 'PROMO' : (locked ?? query.view);
+  const isPromoView = view === 'PROMO';
 
   // A price order needs a price on this screen; anything else (a caller passing one for a price-free viewer) is New arrivals.
   const sort: CatalogueSort = query.sort && isPriceSort(query.sort) && payloadAccess(viewer) === 'none' ? 'newest' : (query.sort ?? 'newest');
-  // Colour ids are read once (price-free variants view), not per spelling retry.
-  const colourIds = query.colour ? await colourProductIds(supabase, 'product_variants_public', query.colour) : null;
+  // Colour ids (and in-stock promo ids when filtering Available to order inside Promotions) are read once from price-free view.
+  const [colourIds, inStockPromoIds] = await Promise.all([
+    query.colour ? colourProductIds(supabase, 'product_variants_public', query.colour) : Promise.resolve(null),
+    isPromoView && query.inStock
+      ? supabase
+          .from('product_variants_public')
+          .select('product_id')
+          .gt('promo_stock', 0)
+          .limit(5000)
+          .then((r) => [...new Set(((r.data ?? []) as { product_id: string }[]).map((v) => v.product_id))])
+      : Promise.resolve(null),
+  ]);
 
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
-    // The rows and the count are narrowed by the same filters.
+    // The rows and the count are narrowed by the same filters (strict pool separation: is_promo = true ONLY in PROMO).
     const matching = (columns: string, options?: { count: 'exact'; head: true }) => {
-      let q = supabase.from(source).select(columns, options).in('brand', brandsForView(view));
+      let q = supabase.from(source).select(columns, options).eq('is_promo', isPromoView);
+      if (!isPromoView) q = q.in('brand', brandsForView(view));
       if (source !== 'products_public') q = q.eq('is_active', true);
       // The views already hold only published rows (018); the base table also holds products still waiting on /pending.
       if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
@@ -323,6 +355,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       if (query.category) q = q.contains('categories', [query.category]);
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
+      if (inStockPromoIds) q = q.in('id', inStockPromoIds.length ? inStockPromoIds : [NO_PRODUCT]);
       if (query.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
@@ -356,12 +389,17 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   const hasMore = found.rows.length > query.limit;
   const page = found.rows.slice(0, query.limit);
 
-  // Swatches + hero photo always come from the price-free variants view.
+  // Swatches + hero photo always come from the price-free variants view (promo_stock is null for non-promo products).
   const ids = page.map((r) => r.id);
   const { data: variantRows } = ids.length
-    ? await supabase.from('product_variants_public').select('id, product_id, variant_sku, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false }).order('variant_sku')
+    ? await supabase
+        .from('product_variants_public')
+        .select('id, product_id, variant_sku, color_name, color_hex, images, is_hero, promo_stock')
+        .in('product_id', ids)
+        .order('is_hero', { ascending: false })
+        .order('variant_sku')
     : { data: [] };
-  type Colour = { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean };
+  type Colour = { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean; promo_stock?: number | null };
   const byProduct = new Map<string, Colour[]>();
   for (const v of (variantRows ?? []) as Colour[]) {
     const list = byProduct.get(v.product_id) ?? [];
@@ -373,7 +411,12 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   const heroes = new Map<string, Colour | undefined>();
   const heroPaths = new Map<string, string | null>();
   for (const r of page) {
-    const vs = inColourOrder({ out_of_stock_variants: r.out_of_stock_variants }, byProduct.get(r.id) ?? []);
+    const rawVs = byProduct.get(r.id) ?? [];
+    const promo = r.is_promo === true;
+    const mergedOos = promo
+      ? [...new Set([...outOfStockVariantIds({ out_of_stock_variants: r.out_of_stock_variants }), ...promoProductStockState(rawVs).outOfStockVariantIds])]
+      : r.out_of_stock_variants;
+    const vs = inColourOrder({ out_of_stock_variants: mergedOos }, rawVs);
     byProduct.set(r.id, vs);
     const shown = (asked && vs.find((v) => v.color_name.toLowerCase() === asked && v.images.length)) || vs.find((v) => v.images.length);
     heroes.set(r.id, shown);
@@ -383,10 +426,16 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
 
   const cards: CatalogueCard[] = page.map((r) => {
     const vs = byProduct.get(r.id) ?? [];
+    const promo = r.is_promo === true;
+    const promoState = promo ? promoProductStockState(vs) : null;
     const rawSpecs = { availability: r.availability, out_of_stock_variants: r.out_of_stock_variants };
-    const wholeOut = isOutOfStock(r.availability);
-    const oosSet = new Set(outOfStockVariantIds(rawSpecs));
-    const summary = stockSummary(rawSpecs, vs.map((v) => v.id));
+    const wholeOut = promo ? Boolean(promoState?.soldOut || isOutOfStock(r.availability)) : isOutOfStock(r.availability);
+    const oosSet = new Set([...outOfStockVariantIds(rawSpecs), ...(promoState?.outOfStockVariantIds ?? [])]);
+    const summary = promo
+      ? wholeOut
+        ? 'out_of_stock'
+        : (promoState?.summary ?? 'in_stock')
+      : stockSummary(rawSpecs, vs.map((v) => v.id));
     const hero = heroPaths.get(r.id) ?? null;
     const card: CatalogueCard = {
       id: r.id,
@@ -404,6 +453,10 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
     if (viewer.priced && viewer.priceMode) card.price = toPrice(r, viewer.priceMode);
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     if (summary !== 'in_stock') card.stockState = summary;
+    if (promo && promoState) {
+      card.isPromo = true;
+      card.promoStockTotal = promoState.totalStock;
+    }
     // The product opens on the colour in the photo. Only said when it is not the one it would open on anyway.
     const shown = heroes.get(r.id);
     if (shown && shown !== vs[0]) card.openColour = shown.variant_sku;
@@ -525,13 +578,18 @@ export async function getShortlistDetails(viewer: Viewer, ids: string[]): Promis
   const supabase = await createClient();
   const priced = viewer.priced && viewer.priceMode;
   const source = pricedSource(viewer);
-  const cols = 'id, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
+  const cols = 'id, is_promo, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
   let q = supabase.from(source).select(priced ? `${cols}, ${priceCols(viewer.priceMode!)}` : cols).in('id', ids);
-  const locked = lockedBrands(viewer);
-  if (locked) q = q.in('brand', locked);
+  const lockedView = lockedBrandView(viewer);
+  if (lockedView === 'PROMO') {
+    q = q.eq('is_promo', true);
+  } else if (lockedView) {
+    if (viewer.present) q = q.eq('is_promo', false).in('brand', brandsForView(lockedView));
+    else q = q.or(`is_promo.eq.true,brand.in.(${brandsForView(lockedView).join(',')})`);
+  }
   if (source !== 'products_public') q = q.eq('is_active', true);
   if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
-  const colourCols = 'id, product_id, color_name, color_hex, images';
+  const colourCols = 'id, product_id, color_name, color_hex, images, promo_stock';
   const colours = priced
     ? supabase.from('product_variants').select(`${colourCols}, price_delta`).in('product_id', ids).eq('is_active', true)
     : supabase.from('product_variants_public').select(colourCols).in('product_id', ids);
@@ -542,29 +600,36 @@ export async function getShortlistDetails(viewer: Viewer, ids: string[]): Promis
     dealer ? supabase.from('product_extras_public').select('product_id, moq_qty, pack_qty').in('product_id', ids) : { data: [] },
   ]);
   const rows = (productRows ?? []) as unknown as (Record<string, unknown> & { id: string })[];
-  const all = (colourRows ?? []) as unknown as { id: string; product_id: string; color_name: string; color_hex: string | null; images: string[] | null; price_delta?: number }[];
+  const all = (colourRows ?? []) as unknown as { id: string; product_id: string; color_name: string; color_hex: string | null; images: string[] | null; price_delta?: number; promo_stock?: number | null }[];
   const start = new Map(((sizes.data ?? []) as { product_id: string; moq_qty: number | null; pack_qty: number | null }[]).map((r) => [r.product_id, r.moq_qty || r.pack_qty || 1]));
   const urls = await signThumbPaths(all.map((v) => v.images?.[0]).filter((p): p is string => Boolean(p)));
-  const items = rows.map((r) => ({
-    id: r.id,
-    startQty: start.get(r.id) ?? 1,
-    colours: all
-      .filter((v) => v.product_id === r.id)
-      .map((v) => {
-        const colour: ShortlistDetail['colours'][number] = {
-          id: v.id,
-          name: v.color_name,
-          hex: v.color_hex,
-          image: v.images?.[0] ? (urls[v.images[0]] ?? null) : null,
-          unavailable: isVariantOutOfStock({ availability: r.availability, out_of_stock_variants: r.out_of_stock_variants }, v.id),
-        };
-        if (priced) {
-          const price = toPrice(r, viewer.priceMode!, Number(v.price_delta ?? 0));
-          colour.price = price.dp ?? price.mrp;
-        }
-        return colour;
-      }),
-  }));
+  const items = rows.map((r) => {
+    const promo = r.is_promo === true;
+    return {
+      id: r.id,
+      startQty: promo ? 1 : (start.get(r.id) ?? 1),
+      colours: all
+        .filter((v) => v.product_id === r.id)
+        .map((v) => {
+          const pStock = promo ? promoVariantStock(v.promo_stock) : undefined;
+          const colour: ShortlistDetail['colours'][number] = {
+            id: v.id,
+            name: v.color_name,
+            hex: v.color_hex,
+            image: v.images?.[0] ? (urls[v.images[0]] ?? null) : null,
+            unavailable:
+              (promo && (pStock ?? 0) <= 0) ||
+              isVariantOutOfStock({ availability: r.availability, out_of_stock_variants: r.out_of_stock_variants }, v.id),
+            ...(promo ? { promoStock: pStock } : {}),
+          };
+          if (priced) {
+            const price = toPrice(r, viewer.priceMode!, Number(v.price_delta ?? 0));
+            colour.price = price.dp ?? price.mrp;
+          }
+          return colour;
+        }),
+    };
+  });
   return guardPricePayload<ShortlistDetails>({ basis: !priced ? null : dealer ? 'B2B' : 'MRP', items }, payloadAccess(viewer), 'shortlist');
 }
 
@@ -595,13 +660,20 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
   // A product still waiting for photos or a price is not a catalogue page for anyone, the owner included.
   if (priced && pricedSource(viewer) === 'products') productQuery = productQuery.eq('publish_status', 'PUBLISHED');
-  // An open visit or Present mode: a product outside the locked catalogue is not found, so no row (and no photo or colour) of it is
-  // ever read for the screen. This is what turns a typed /products/<id> or a scanned /p/<SKU> of another brand into a redirect.
-  const lockedPool = lockedBrands(viewer);
-  if (lockedPool) productQuery = productQuery.in('brand', lockedPool);
+  // An open visit allows its own brand pool PLUS live Promotions items; Present mode stays strictly on its locked pool.
+  const lockedView = lockedBrandView(viewer);
+  if (lockedView === 'PROMO') {
+    productQuery = productQuery.eq('is_promo', true);
+  } else if (lockedView) {
+    if (viewer.present) {
+      productQuery = productQuery.eq('is_promo', false).in('brand', brandsForView(lockedView));
+    } else {
+      productQuery = productQuery.or(`is_promo.eq.true,brand.in.(${brandsForView(lockedView).join(',')})`);
+    }
+  }
   const variantQuery = priced
-    ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta').eq('product_id', productId)
-    : supabase.from('product_variants_public').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active').eq('product_id', productId);
+    ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta, promo_stock').eq('product_id', productId)
+    : supabase.from('product_variants_public').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, promo_stock').eq('product_id', productId);
 
   const [{ data: row }, { data: variantRows }] = await Promise.all([
     (isAdmin ? productQuery : productQuery.eq('is_active', true)).maybeSingle(),
@@ -609,15 +681,17 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   ]);
   if (!row) return null;
   const r = row as unknown as Record<string, unknown>;
+  const isPromo = r.is_promo === true;
 
-  const variants = inColourOrder(
-    r.specs as Record<string, unknown> | null,
-    ((variantRows ?? []) as unknown as (Record<string, unknown> & { id: string; variant_sku: string; is_hero: boolean; images: string[]; is_active: boolean })[]).filter((v) => v.is_active || isAdmin),
+  const rawVariants = ((variantRows ?? []) as unknown as (Record<string, unknown> & { id: string; variant_sku: string; is_hero: boolean; images: string[]; is_active: boolean; promo_stock?: number | null })[]).filter(
+    (v) => v.is_active || isAdmin,
   );
+  const rawSpecs = (r.specs as Record<string, unknown>) ?? {};
+  const promoState = isPromo ? promoProductStockState(rawVariants) : null;
+  const oosIds = [...new Set([...outOfStockVariantIds(rawSpecs), ...(promoState?.outOfStockVariantIds ?? [])])];
+  const variants = inColourOrder({ ...rawSpecs, out_of_stock_variants: oosIds }, rawVariants);
   const [urls, extras] = await Promise.all([signImagePaths(variants.flatMap((v) => v.images)), loadStaffExtras(r.id as string)]);
 
-  const rawSpecs = (r.specs as Record<string, unknown>) ?? {};
-  const oosIds = outOfStockVariantIds(rawSpecs);
   const detail: ProductDetail = {
     id: r.id as string,
     sku_code: r.sku_code as string,
@@ -636,6 +710,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     pieces_per_set: Number(r.pieces_per_set ?? 1),
     is_active: Boolean(r.is_active),
     ...(oosIds.length ? { outOfStockVariantIds: oosIds } : {}),
+    ...(isPromo ? { isPromo: true, promoDisplayFloor: r.promo_display_floor !== false } : {}),
     variants: variants.map((v) => {
       const out: DetailVariant = {
         id: v.id as string,
@@ -644,6 +719,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
         color_hex: (v.color_hex as string | null) ?? null,
         is_hero: Boolean(v.is_hero),
         images: v.images.map((p) => urls[p]).filter(Boolean),
+        ...(isPromo ? { promoStock: promoVariantStock(v.promo_stock) } : {}),
       };
       if (priced) out.price = toPrice(r, viewer.priceMode!, Number(v.price_delta ?? 0));
       return out;
@@ -732,11 +808,11 @@ export async function searchProducts(
 
   const found = rows.map((r) => r.id);
   const viewer = opts.facts;
-  const factCols = 'id, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
+  const factCols = 'id, is_promo, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
   const [{ data: vs }, facts] = await Promise.all([
     supabase
       .from('product_variants_public')
-      .select('id, product_id, variant_sku, color_name, color_hex, images, is_hero')
+      .select('id, product_id, variant_sku, color_name, color_hex, images, is_hero, promo_stock')
       .in('product_id', found)
       .order('is_hero', { ascending: false })
       .order('variant_sku'),
@@ -748,7 +824,7 @@ export async function searchProducts(
       : null,
   ]);
   const factById = new Map(((facts?.data ?? []) as unknown as (Record<string, unknown> & { id: string })[]).map((f) => [f.id, f]));
-  const variants = (vs ?? []) as { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[] }[];
+  const variants = (vs ?? []) as { id: string; product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; promo_stock?: number | null }[];
   const thumbPath = new Map<string, string>();
   for (const v of variants) if (!thumbPath.has(v.product_id) && v.images[0]) thumbPath.set(v.product_id, v.images[0]);
   const urls = await signThumbPaths([...thumbPath.values(), ...(opts.colours ? variants.map((v) => v.images[0]).filter(Boolean) : [])]);
@@ -766,9 +842,16 @@ export async function searchProducts(
       };
       const fact = viewer ? factById.get(r.id) : undefined;
       if (viewer && fact) {
-        const out = stockSummary(fact, variants.filter((v) => v.product_id === r.id).map((v) => v.id)) === 'out_of_stock';
-        const stock = out ? 'Unavailable' : typeof fact.availability === 'string' ? fact.availability : '';
-        if (stock) hit.stock = stock;
+        const pVariants = variants.filter((v) => v.product_id === r.id);
+        if (fact.is_promo === true) {
+          hit.isPromo = true;
+          const ps = promoProductStockState(pVariants);
+          hit.stock = promoStockLabel(ps.totalStock);
+        } else {
+          const out = stockSummary(fact, pVariants.map((v) => v.id)) === 'out_of_stock';
+          const stock = out ? 'Unavailable' : typeof fact.availability === 'string' ? fact.availability : '';
+          if (stock) hit.stock = stock;
+        }
         if (viewer.priced && viewer.priceMode) hit.price = toPrice(fact, viewer.priceMode);
       }
       if (opts.colours) {
@@ -843,7 +926,11 @@ const readHeroSetting = cache(async (): Promise<unknown> => {
  * photo never stands in for a brand.
  */
 export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: HeroSlide[]; delayMs: number }> {
-  const normalized = normalizeHeroBanners(await readHeroSetting());
+  const [normalized, promoState, viewer] = await Promise.all([
+    readHeroSetting().then(normalizeHeroBanners),
+    getPromoCatalogueState(),
+    getViewer(),
+  ]);
   let stored = normalized[view];
   if (view === 'BOTH' && !stored.length) {
     const { WESTLA: a, WONDERWOOD: b } = normalized;
@@ -851,9 +938,20 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
   }
   const [signed, links, sizes] = await Promise.all([signHeroSlides(stored), heroProductLinks(stored), bannerSizes(stored, signBannerPaths)]);
   const sizeOf = new Map(stored.map((s, i) => [s.path, sizes[i]]));
-  const slides = signed.map(({ path, url, kind, posterUrl, w, h, fx, fy, productSku }): HeroSlide => {
-    const link = productSku ? links.get(productSku) : undefined;
-    return { url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path), ...sizeOf.get(path), ...(link ? { link } : {}) };
+  const promoOpen = promoState.live && promoState.count > 0 && (!viewer?.present || viewer.present.brand === 'PROMO');
+  const slides = signed.map(({ path, url, kind, posterUrl, w, h, fx, fy, productSku, linkTarget }): HeroSlide => {
+    const productLink = productSku ? links.get(productSku) : undefined;
+    const slideView = bannerBrand(path);
+    const link =
+      productLink ??
+      resolveBannerSlideHref({
+        audience: 'staff',
+        slideView,
+        linkTarget,
+        promoOpen,
+        promoTitle: promoState.settings.title,
+      });
+    return { url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: slideView, ...sizeOf.get(path), ...(link ? { link } : {}) };
   });
   return { slides, delayMs: normalized.delayMs };
 }
@@ -865,13 +963,14 @@ const signBannerPaths = (paths: string[], preset: ImagePreset) => signMediaPaths
 export type BrandArt = { url: string; wideUrl: string; fx: number; fy: number };
 
 /**
- * One picture per brand for the catalogue's brand strip: its first Home banner (a video's poster), through the same cached
- * links as Home. Nothing while a visit or Present mode locks the catalogue, so another brand's picture is never even signed.
+ * One picture per brand (plus Promotions if uploaded) for the catalogue's brand strip: its first Home banner (a video's poster),
+ * through the same cached links as Home. Nothing while a visit or Present mode locks the catalogue.
  */
-export async function getBrandStripArt(viewer: Viewer): Promise<Partial<Record<Brand, BrandArt>>> {
+export async function getBrandStripArt(viewer: Viewer): Promise<Partial<Record<Brand | 'PROMO', BrandArt>>> {
   if (lockedBrandView(viewer)) return {};
   const banners = normalizeHeroBanners(await readHeroSetting());
-  const picks = brandsForView('BOTH').flatMap((brand) => {
+  const keys: (Brand | 'PROMO')[] = [...brandsForView('BOTH'), 'PROMO'];
+  const picks = keys.flatMap((brand) => {
     const slide = banners[brand].find((s) => s.kind !== 'video' || s.posterPath);
     if (!slide) return [];
     return [{ brand, path: slide.kind === 'video' ? (slide.posterPath as string) : slide.path, resize: bannerPresets(slide).includes('banner-phone'), fx: slide.fx, fy: slide.fy }];

@@ -152,6 +152,8 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
   }
 
   const stuck = Boolean(line.unavailable || line.outOfStock);
+  // Promo lines cap quantity at what this draft already holds plus what remains on the shelf.
+  const maxQty = line.isPromo ? Math.max(1, (line.promoReservedQty ?? line.requestedQty) + (line.promoRemainingStock ?? 0)) : 9999;
   const saveNote = problem || error ? null : state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : null;
 
   return (
@@ -199,11 +201,11 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
             value={qty}
             onChange={(e) => {
               const n = Math.floor(Number(e.target.value.replace(/\D/g, '')));
-              setQty(Number.isFinite(n) && n > 0 ? Math.min(9999, n) : 1);
+              setQty(Number.isFinite(n) && n > 0 ? Math.min(maxQty, n) : 1);
             }}
             className="h-11 w-12 bg-transparent text-center text-base font-semibold tabular-nums"
           />
-          <button type="button" aria-label="One more" disabled={stuck} onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
+          <button type="button" aria-label="One more" disabled={stuck || qty >= maxQty} onClick={() => setQty((q) => Math.min(maxQty, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Plus className="size-4" />
           </button>
         </div>
@@ -216,6 +218,13 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
       </div>
 
       <LooseNote qty={problem ? line.requestedQty : qty} packQty={line.packQty} charge={loose.looseSurcharge} className="mt-2.5" />
+      {line.isPromo ? (
+        <p className="mt-1.5 text-[13px] text-ink-2 tabular-nums">
+          {(line.promoReservedQty ?? 0) > 0 ? 'Promotions · Reserved' : 'Promotions'}
+          {' · '}
+          {(line.promoRemainingStock ?? 0) > 0 ? `${line.promoRemainingStock} more left` : 'last pieces held'}
+        </p>
+      ) : null}
 
       {discounting ? (
         <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">

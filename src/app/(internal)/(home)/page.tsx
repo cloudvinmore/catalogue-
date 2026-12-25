@@ -7,6 +7,7 @@ import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketi
 import { getPendingCounts } from '@/lib/pending';
 import { buttonVariants } from '@/components/ui/button';
 import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type HeroSlide, type Viewer } from '@/lib/catalogue';
+import { getPromoCatalogueState } from '@/lib/promo';
 import { categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { getDailyPulse } from '@/lib/pulse';
@@ -226,7 +227,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const owner = profile.role === 'super_admin';
   const showPulse = profile.role === 'super_admin' || profile.role === 'manager';
 
-  const [categories, heroData, facts, draft] = await Promise.all([
+  const [categories, heroData, facts, draft, promoState] = await Promise.all([
     browse ? getCategoryChips(view) : [],
     // Load only the initially visible collection's hero slides; BrandPanel fetches other pools on demand when tapped.
     browse
@@ -234,6 +235,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       : null,
     customer ? getCustomerBarFacts(customer.customerId) : null,
     customer && canAccess(profile, 'create_orders') ? openDraftSummary(customer.customerId) : null,
+    browse ? getPromoCatalogueState() : null,
   ]);
   const active: ActiveCustomerCard | null = customer
     ? { customerId: customer.customerId, full_name: customer.full_name, business_name: customer.business_name, segment: customer.segment, visitCount: facts?.visitCount ?? 0, draft }
@@ -311,6 +313,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           slidesByView={heroData.slidesByView}
           delayMs={heroData.delayMs}
           locked={customer !== null}
+          showPromo={Boolean(promoState?.live && promoState.count > 0)}
+          promoTitle={promoState?.settings.title}
         />
       ) : null}
 

@@ -21,27 +21,49 @@ export type AdminProductListRow = Pick<
   ProductRow,
   'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'categories' | 'publish_status' | 'is_active' | 'mrp_price' | 'dp_price'
 > & {
+  is_promo: boolean;
+  promo_display_floor: boolean;
   availability: string | null;
   out_of_stock_variants: unknown;
-  product_variants: Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active' | 'price_delta'>[];
+  product_variants: (Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active' | 'price_delta'> & {
+    promo_stock?: number | null;
+  })[];
 };
 
 /** Admin/sales only: base tables include prices. Explicit list columns only (no descriptions/specs blobs). RLS returns nothing to other roles. */
 export async function listAdminProducts(): Promise<AdminProductListRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let res = await supabase
     .from('products')
     .select(
-      'id, sku_code, name, brand, sub_brand, categories, publish_status, is_active, mrp_price, dp_price, availability:specs->>availability, availability_typed:specs->>Availability, availability_caps:specs->>AVAILABILITY, out_of_stock_variants:specs->out_of_stock_variants, product_variants(id, variant_sku, color_name, color_hex, images, is_hero, is_active, price_delta)',
+      'id, sku_code, name, brand, sub_brand, categories, publish_status, is_active, mrp_price, dp_price, is_promo, promo_display_floor, availability:specs->>availability, availability_typed:specs->>Availability, availability_caps:specs->>AVAILABILITY, out_of_stock_variants:specs->out_of_stock_variants, product_variants(id, variant_sku, color_name, color_hex, images, is_hero, is_active, price_delta, promo_stock)',
     )
     .order('updated_at', { ascending: false })
     .limit(500);
+  // Pre-068 fallback before the migration has been applied on Cloud.
+  if (res.error && ['PGRST204', '42703'].includes(res.error.code ?? '')) {
+    res = (await supabase
+      .from('products')
+      .select(
+        'id, sku_code, name, brand, sub_brand, categories, publish_status, is_active, mrp_price, dp_price, availability:specs->>availability, availability_typed:specs->>Availability, availability_caps:specs->>AVAILABILITY, out_of_stock_variants:specs->out_of_stock_variants, product_variants(id, variant_sku, color_name, color_hex, images, is_hero, is_active, price_delta)',
+      )
+      .order('updated_at', { ascending: false })
+      .limit(500)) as typeof res;
+  }
+  const { data, error } = res;
   if (error) throw new Error(error.message);
   // An older product may hold its stock line under the name as it was typed (specRows reads those too): without it, a product that
   // is out of stock would be listed as in stock.
-  type Raw = AdminProductListRow & { availability_typed: string | null; availability_caps: string | null };
-  return ((data ?? []) as unknown as Raw[]).map(({ availability_typed, availability_caps, ...p }) => ({
+  type Raw = Omit<AdminProductListRow, 'is_promo' | 'promo_display_floor'> & {
+    is_promo?: boolean;
+    promo_display_floor?: boolean;
+    availability_typed: string | null;
+    availability_caps: string | null;
+  };
+  return ((data ?? []) as unknown as Raw[]).map(({ availability_typed, availability_caps, is_promo, promo_display_floor, ...p }) => ({
     ...p,
+    is_promo: Boolean(is_promo),
+    promo_display_floor: promo_display_floor !== false,
     availability: [p.availability, availability_typed, availability_caps].map((v) => v?.trim()).find(Boolean) ?? null,
   }));
 }

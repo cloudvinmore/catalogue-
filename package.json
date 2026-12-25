@@ -19,6 +19,7 @@
     "local:reset": "tsx scripts/local-supabase/reset.ts",
     "local:smoke": "tsx scripts/local-supabase/smoke.ts",
     "import:products": "tsx scripts/import-real-products.ts",
+    "import:promo": "tsx scripts/import-promo-stock.ts",
     "import:staff": "tsx scripts/import-staff-excel.ts",
     "replace:staff": "tsx scripts/replace-cloud-staff.ts",
     "update:prices": "tsx scripts/update-cloud-prices.ts",

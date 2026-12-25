@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
+import { getPromoSettings } from '@/lib/promo';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { loadProductRows } from './product-list-rows';
@@ -23,7 +24,7 @@ export const dynamic = 'force-dynamic';
 export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
-  const rows = await loadProductRows(full);
+  const [rows, promoSettings] = await Promise.all([loadProductRows(full), full ? getPromoSettings() : Promise.resolve(undefined)]);
   // The same three numbers the Admin page counts from, with the overall total when hidden or waiting rows exist.
   const live = rows.filter((r) => r.publish_status === 'PUBLISHED' && r.is_active).length;
   const hidden = rows.filter((r) => r.publish_status === 'PUBLISHED' && !r.is_active).length;
@@ -97,7 +98,7 @@ export default async function ProductsPage() {
           {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Add the photos and details. A manager approves it before it goes live.'}
         </EmptyState>
       ) : (
-        <ProductsManagerView rows={rows} full={full} />
+        <ProductsManagerView rows={rows} full={full} initialPromoSettings={promoSettings} isOwner={owner} />
       )}
     </div>
   );

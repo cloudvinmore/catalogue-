@@ -188,6 +188,7 @@ html,
   --brand-vesla: #b03f1f;
   --brand-wonderwud: #163c2b;
   --brand-general: #6b6e62;
+  --brand-promo: #9e622b;
   /* Brand typography tokens. Fixed across every theme so card labels always render in each brand's own loaded face. */
   --font-brand-vesla: var(--font-jost-ext), var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
   --font-brand-wonderwud: var(--font-fraunces), Georgia, 'Times New Roman', serif;
@@ -237,6 +238,7 @@ html,
   --color-brand-vesla: var(--brand-vesla);
   --color-brand-wonderwud: var(--brand-wonderwud);
   --color-brand-general: var(--brand-general);
+  --color-brand-promo: var(--brand-promo);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: var(--radius);

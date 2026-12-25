@@ -1,7 +1,8 @@
 import 'server-only';
-import { BRAND_VIEW_LABEL, bannerBrand, DEFAULT_BANNER_DELAY_MS, HERO_BANNERS_KEY, brandSlug, normalizeHeroBanners, type HeroSlideMeta } from '@/lib/catalogue-shared';
+import { bannerBrand, DEFAULT_BANNER_DELAY_MS, HERO_BANNERS_KEY, normalizeHeroBanners, type HeroSlideMeta } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { bannerSizes } from '@/lib/banner-sizes';
+import { resolveBannerSlideHref } from '@/lib/promo-shared';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { HERO_BANNERS_CACHE_TAG, sharedSetting } from '@/lib/global-cache';
@@ -11,20 +12,26 @@ import type { DealerViewer } from './viewer';
 
 /**
  * Where each slide's tap goes for THIS dealer. A linked product counts only when the dealer's own view returns it (their brands and
- * every catalogue access rule of 055 are inside that view, read with their session); otherwise the slide opens the catalogue: its own
- * brand's when the firm carries more than one, else the whole one (no link here). Names only, never a price.
+ * every catalogue access rule of 055 are inside that view, read with their session); a Promotions link opens `/dealer/catalogue?brand=promotions`
+ * when Promotions is enabled and visible to dealers; otherwise the slide opens the catalogue. Names only, never a price.
  */
 async function dealerLinks(picked: HeroSlideMeta[], viewer: DealerViewer): Promise<(HeroSlide['link'] | undefined)[]> {
   const skus = [...new Set(picked.flatMap((s) => (s.productSku ? [s.productSku] : [])))];
   const { data } = skus.length ? await (await createClient()).from('dealer_products').select('sku_code, name').in('sku_code', skus) : { data: [] };
   const names = new Map(((data ?? []) as { sku_code: string; name: string }[]).map((p) => [p.sku_code, p.name]));
-  return picked.map((s) => {
-    const name = s.productSku ? names.get(s.productSku) : undefined;
-    if (name) return { href: `/dealer/p/${encodeURIComponent(s.productSku!)}`, label: `View ${name}` };
-    const brand = bannerBrand(s.path);
-    if (!brand || brand === 'BOTH' || viewer.visibleBrands.length < 2) return undefined;
-    return { href: `/dealer/catalogue?brand=${brandSlug(brand)}`, label: `Open the ${BRAND_VIEW_LABEL[brand]} catalogue` };
-  });
+  const promoOpen = viewer.promoOpen && viewer.promoCount > 0;
+  return picked.map((s) =>
+    resolveBannerSlideHref({
+      audience: 'dealer',
+      slideView: bannerBrand(s.path),
+      linkTarget: s.linkTarget,
+      productSku: s.productSku,
+      productName: s.productSku ? names.get(s.productSku) : undefined,
+      promoOpen,
+      promoTitle: viewer.promoTitle,
+      dealerBrandCount: viewer.visibleBrands.length,
+    }),
+  );
 }
 
 /*

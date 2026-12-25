@@ -45,7 +45,12 @@ async function fetchPermittedCatalogRows(
       .order('updated_at', { ascending: false })
       .order('id')
       .range(from, from + PAGE_SIZE - 1);
-    if (lockedBrand) query = query.in('brand', brandsForView(lockedBrand));
+    if (lockedBrand === 'PROMO') {
+      query = query.eq('is_promo', true);
+    } else {
+      query = query.eq('is_promo', false);
+      if (lockedBrand) query = query.in('brand', brandsForView(lockedBrand));
+    }
     const { data, error } = await query;
     if (error) {
       console.error('[kiosk] products_public', error.code, error.message);

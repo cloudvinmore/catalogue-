@@ -4827,3 +4827,548 @@ grant execute on function public.ai_oauth_exchange(text, text, text, text, text,
 grant execute on function public.mcp_log_activity(text, text, text, integer, text) to service_role;
 grant execute on function public.mcp_catalogue_health(text) to service_role;
 -- <<< 067:access
+
+-- >>> 068:access
+-- ---------------------------------------------------------------------
+-- 7. Catalogue views (append new columns only: CREATE OR REPLACE VIEW safe)
+-- ---------------------------------------------------------------------
+
+-- Staff price-free product view (066 columns + is_promo, promo_display_floor).
+create or replace view public.products_public with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text, p.visual_tags,
+         p.is_promo, p.promo_display_floor
+    from public.products p
+   where (select auth.uid()) is not null
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and (select app.is_internal());
+
+-- Staff MRP-only product view (036 columns + is_promo, promo_display_floor).
+create or replace view public.products_mrp with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description, p.specs, p.manufacturer_info,
+         p.mrp_price,
+         (case when (select app.role()::text) = 'marketing_staff' then null else p.gst_rate end)::numeric(5,2) as gst_rate,
+         p.pieces_per_set, p.tags, p.is_active, p.created_at, p.updated_at, p.search_text,
+         p.is_promo, p.promo_display_floor
+    from public.products p
+   where (select auth.uid()) is not null
+     and (select app.has_permission('view_mrp'))
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED';
+
+-- Staff price-free variants view (018 columns + promo_stock ONLY when parent product is_promo = true).
+create or replace view public.product_variants_public with (security_invoker = false) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images,
+         v.is_hero, v.is_active,
+         case when p.is_promo then coalesce(v.promo_stock, 0) else null end as promo_stock
+    from public.product_variants v
+    join public.products p on p.id = v.product_id
+   where (select auth.uid()) is not null
+     and v.is_active = true
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and (select app.is_internal());
+
+-- Dealer product view (055 columns + is_promo).
+-- Promo products appear ONLY when promo_catalogue is enabled, dealer_visible = true, within [starts_at, ends_at],
+-- AND the product satisfies the firm's existing dealer_orgs brand/visibility/scope rules (055).
+create or replace view public.dealer_products with (security_invoker = false, security_barrier = true) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text,
+         (case r.policy
+           when 'SRP'    then p.mrp_price
+           when 'MRP'    then p.mrp_price
+           when 'DP'     then p.dp_price
+           when 'MARKUP' then round(p.dp_price * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'MRP' then 'MRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'MRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included,
+         p.is_promo
+    from app.dealer_price_rule() r
+    join public.dealer_orgs o on o.id = r.org_id
+    join public.products p on p.brand = any(r.brands)
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where p.is_active and p.publish_status::text = 'PUBLISHED' and coalesce(c.is_visible, true)
+     and (not p.is_promo or (select app.promo_dealer_open()))
+     and app.dealer_product_in_scope(p.id, p.categories, p.mrp_price, p.dp_price,
+           o.allowed_categories, o.product_filter_mode, o.hidden_product_ids, o.allowed_product_ids,
+           o.min_price, o.max_price, o.price_filter_basis)
+     and (not exists (select 1 from public.product_variants v0 where v0.product_id = p.id and v0.is_active)
+          or exists (select 1 from public.product_variants v1 where v1.product_id = p.id and v1.is_active
+                       and app.dealer_variant_in_scope(v1.id, v1.price_delta, p.mrp_price, p.dp_price,
+                             o.hidden_variant_ids, o.min_price, o.max_price, o.price_filter_basis)));
+
+-- Dealer variants view (055 columns + promo_in_stock boolean + promo_stock_visible int ONLY when Owner enabled it).
+-- Raw stock counts stay strictly NULL when show_dealer_promo_count is false!
+create or replace view public.dealer_variants with (security_invoker = false, security_barrier = true) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images, v.is_hero, v.is_active,
+         (case r.policy
+           when 'SRP'    then p.mrp_price + v.price_delta
+           when 'MRP'    then p.mrp_price + v.price_delta
+           when 'DP'     then p.dp_price + v.price_delta
+           when 'MARKUP' then round((p.dp_price + v.price_delta) * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'MRP' then 'MRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'MRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included,
+         case when p.is_promo then (coalesce(v.promo_stock, 0) > 0) else null end as promo_in_stock,
+         case when p.is_promo and (select app.promo_show_dealer_count()) then coalesce(v.promo_stock, 0) else null end as promo_stock_visible
+    from app.dealer_price_rule() r
+    join public.dealer_orgs o on o.id = r.org_id
+    join public.products p on p.brand = any(r.brands)
+    join public.product_variants v on v.product_id = p.id
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where v.is_active and p.is_active and p.publish_status::text = 'PUBLISHED' and coalesce(c.is_visible, true)
+     and (not p.is_promo or (select app.promo_dealer_open()))
+     and app.dealer_product_in_scope(p.id, p.categories, p.mrp_price, p.dp_price,
+           o.allowed_categories, o.product_filter_mode, o.hidden_product_ids, o.allowed_product_ids,
+           o.min_price, o.max_price, o.price_filter_basis)
+     and app.dealer_variant_in_scope(v.id, v.price_delta, p.mrp_price, p.dp_price,
+           o.hidden_variant_ids, o.min_price, o.max_price, o.price_filter_basis);
+
+revoke all on public.products_public, public.products_mrp, public.product_variants_public, public.dealer_products, public.dealer_variants from public, anon, authenticated;
+grant select on public.products_public, public.products_mrp, public.product_variants_public, public.dealer_products, public.dealer_variants to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 8. Pool-isolated catalogue helper RPCs (regular = not is_promo; promo = is_promo)
+-- ---------------------------------------------------------------------
+
+-- Existing signatures updated to exclude promo products so standard brand catalogues stay 100% pure.
+create or replace function public.catalogue_categories(p_brands public.brand_pool[] default null)
+returns table (category text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  select c as category, count(*) as products
+    from public.products_public p, unnest(p.categories) as c
+   where not p.is_promo
+     and (p_brands is null or p.brand = any (p_brands))
+   group by c
+   order by count(*) desc, c
+$$;
+
+create or replace function public.catalogue_colours(
+  p_brands text[] default null,
+  p_category text default null
+)
+returns table (name text, hex text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  with raw_colours as (
+    select v.product_id,
+           btrim(regexp_replace(v.color_name, '\s+', ' ', 'g')) as clean_name,
+           lower(btrim(regexp_replace(v.color_name, '\s+', ' ', 'g'))) as ckey,
+           nullif(btrim(v.color_hex), '') as clean_hex
+      from public.products_public p
+      join public.product_variants_public v on v.product_id = p.id
+     where not p.is_promo
+       and (p_brands is null or p.brand::text = any (p_brands))
+       and (p_category is null or p.categories @> array[p_category])
+       and v.color_name is not null
+  ),
+  non_empty as (select * from raw_colours where clean_name <> ''),
+  spellings as (
+    select ckey, clean_name, count(*) as n,
+           (array_agg(clean_hex order by clean_hex is null, clean_name))[1] as hex
+      from non_empty
+     group by ckey, clean_name
+  ),
+  best_spelling as (
+    select distinct on (ckey) ckey, clean_name as name, hex
+      from spellings
+     order by ckey, n desc, clean_name asc
+  ),
+  counts as (select ckey, count(distinct product_id) as products from non_empty group by ckey)
+  select b.name, b.hex, c.products
+    from counts c
+    join best_spelling b on b.ckey = c.ckey
+   order by c.products desc, b.name asc
+$$;
+
+create or replace function public.catalogue_letters(
+  p_brands text[] default null,
+  p_category text default null,
+  p_colour text default null,
+  p_in_stock boolean default false
+)
+returns table (letter text)
+language sql stable security invoker set search_path = '' as $$
+  select distinct
+         case
+           when upper(left(btrim(p.name), 1)) ~ '^[A-Z]$' then upper(left(btrim(p.name), 1))
+           else '#'
+         end as letter
+    from public.products_public p
+   where not p.is_promo
+     and (p_brands is null or p.brand::text = any (p_brands))
+     and (p_category is null or p.categories @> array[p_category])
+     and (not coalesce(p_in_stock, false) or not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb))
+     and (
+       p_colour is null
+       or exists (
+         select 1
+           from public.product_variants_public v
+          where v.product_id = p.id
+            and lower(v.color_name) = lower(p_colour)
+       )
+     )
+   order by letter asc
+$$;
+
+create or replace function public.dealer_catalogue_categories(p_brand text default null)
+returns table (category text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  select c as category, count(*) as products
+    from public.dealer_products p, unnest(p.categories) as c
+   where not p.is_promo
+     and (p_brand is null or p.brand::text = p_brand)
+   group by c
+   order by count(*) desc, c asc
+$$;
+
+create or replace function public.dealer_catalogue_colours(
+  p_brand text default null,
+  p_category text default null
+)
+returns table (name text, hex text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  with raw_colours as (
+    select v.product_id,
+           btrim(regexp_replace(v.color_name, '\s+', ' ', 'g')) as clean_name,
+           lower(btrim(regexp_replace(v.color_name, '\s+', ' ', 'g'))) as ckey,
+           nullif(btrim(v.color_hex), '') as clean_hex
+      from public.dealer_products p
+      join public.dealer_variants v on v.product_id = p.id
+     where not p.is_promo
+       and (p_brand is null or p.brand::text = p_brand)
+       and (p_category is null or p.categories @> array[p_category])
+       and v.color_name is not null
+  ),
+  non_empty as (select * from raw_colours where clean_name <> ''),
+  spellings as (
+    select ckey, clean_name, count(*) as n,
+           (array_agg(clean_hex order by clean_hex is null, clean_name))[1] as hex
+      from non_empty
+     group by ckey, clean_name
+  ),
+  best_spelling as (
+    select distinct on (ckey) ckey, clean_name as name, hex
+      from spellings
+     order by ckey, n desc, clean_name asc
+  ),
+  counts as (select ckey, count(distinct product_id) as products from non_empty group by ckey)
+  select b.name, b.hex, c.products
+    from counts c
+    join best_spelling b on b.ckey = c.ckey
+   order by c.products desc, b.name asc
+$$;
+
+create or replace function public.dealer_catalogue_letters(
+  p_brand text default null,
+  p_category text default null,
+  p_colour text default null,
+  p_in_stock boolean default false
+)
+returns table (letter text)
+language sql stable security invoker set search_path = '' as $$
+  select distinct
+         case
+           when upper(left(btrim(p.name), 1)) ~ '^[A-Z]$' then upper(left(btrim(p.name), 1))
+           else '#'
+         end as letter
+    from public.dealer_products p
+   where not p.is_promo
+     and (p_brand is null or p.brand::text = p_brand)
+     and (p_category is null or p.categories @> array[p_category])
+     and (not coalesce(p_in_stock, false) or not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb))
+     and (
+       p_colour is null
+       or exists (
+         select 1
+           from public.dealer_variants v
+          where v.product_id = p.id
+            and lower(v.color_name) = lower(p_colour)
+       )
+     )
+   order by letter asc
+$$;
+
+create or replace function public.dealer_brand_counts()
+returns table (brand text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  select p.brand::text as brand, count(*) as products
+    from public.dealer_products p
+   where not p.is_promo
+   group by p.brand::text
+$$;
+
+-- Dedicated Promotions-only SECURITY INVOKER RPCs (staff + dealer).
+create or replace function public.promo_catalogue_categories()
+returns table (category text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  select c as category, count(*) as products
+    from public.products_public p, unnest(p.categories) as c
+   where p.is_promo
+   group by c
+   order by count(*) desc, c
+$$;
+
+create or replace function public.promo_catalogue_colours(p_category text default null)
+returns table (name text, hex text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  with raw_colours as (
+    select v.product_id,
+           btrim(regexp_replace(v.color_name, '\s+', ' ', 'g')) as clean_name,
+           lower(btrim(regexp_replace(v.color_name, '\s+', ' ', 'g'))) as ckey,
+           nullif(btrim(v.color_hex), '') as clean_hex
+      from public.products_public p
+      join public.product_variants_public v on v.product_id = p.id
+     where p.is_promo
+       and (p_category is null or p.categories @> array[p_category])
+       and v.color_name is not null
+  ),
+  non_empty as (select * from raw_colours where clean_name <> ''),
+  spellings as (
+    select ckey, clean_name, count(*) as n,
+           (array_agg(clean_hex order by clean_hex is null, clean_name))[1] as hex
+      from non_empty
+     group by ckey, clean_name
+  ),
+  best_spelling as (
+    select distinct on (ckey) ckey, clean_name as name, hex
+      from spellings
+     order by ckey, n desc, clean_name asc
+  ),
+  counts as (select ckey, count(distinct product_id) as products from non_empty group by ckey)
+  select b.name, b.hex, c.products
+    from counts c
+    join best_spelling b on b.ckey = c.ckey
+   order by c.products desc, b.name asc
+$$;
+
+create or replace function public.promo_catalogue_letters(
+  p_category text default null,
+  p_colour text default null,
+  p_in_stock boolean default false
+)
+returns table (letter text)
+language sql stable security invoker set search_path = '' as $$
+  select distinct
+         case
+           when upper(left(btrim(p.name), 1)) ~ '^[A-Z]$' then upper(left(btrim(p.name), 1))
+           else '#'
+         end as letter
+    from public.products_public p
+   where p.is_promo
+     and (p_category is null or p.categories @> array[p_category])
+     and (
+       not coalesce(p_in_stock, false)
+       or (
+         not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
+         and exists (
+           select 1 from public.product_variants_public v
+            where v.product_id = p.id and coalesce(v.promo_stock, 0) > 0
+         )
+       )
+     )
+     and (
+       p_colour is null
+       or exists (
+         select 1 from public.product_variants_public v
+          where v.product_id = p.id and lower(v.color_name) = lower(p_colour)
+       )
+     )
+   order by letter asc
+$$;
+
+create or replace function public.dealer_promo_categories()
+returns table (category text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  select c as category, count(*) as products
+    from public.dealer_products p, unnest(p.categories) as c
+   where p.is_promo
+   group by c
+   order by count(*) desc, c asc
+$$;
+
+create or replace function public.dealer_promo_colours(p_category text default null)
+returns table (name text, hex text, products bigint)
+language sql stable security invoker set search_path = '' as $$
+  with raw_colours as (
+    select v.product_id,
+           btrim(regexp_replace(v.color_name, '\s+', ' ', 'g')) as clean_name,
+           lower(btrim(regexp_replace(v.color_name, '\s+', ' ', 'g'))) as ckey,
+           nullif(btrim(v.color_hex), '') as clean_hex
+      from public.dealer_products p
+      join public.dealer_variants v on v.product_id = p.id
+     where p.is_promo
+       and (p_category is null or p.categories @> array[p_category])
+       and v.color_name is not null
+  ),
+  non_empty as (select * from raw_colours where clean_name <> ''),
+  spellings as (
+    select ckey, clean_name, count(*) as n,
+           (array_agg(clean_hex order by clean_hex is null, clean_name))[1] as hex
+      from non_empty
+     group by ckey, clean_name
+  ),
+  best_spelling as (
+    select distinct on (ckey) ckey, clean_name as name, hex
+      from spellings
+     order by ckey, n desc, clean_name asc
+  ),
+  counts as (select ckey, count(distinct product_id) as products from non_empty group by ckey)
+  select b.name, b.hex, c.products
+    from counts c
+    join best_spelling b on b.ckey = c.ckey
+   order by c.products desc, b.name asc
+$$;
+
+create or replace function public.dealer_promo_letters(
+  p_category text default null,
+  p_colour text default null,
+  p_in_stock boolean default false
+)
+returns table (letter text)
+language sql stable security invoker set search_path = '' as $$
+  select distinct
+         case
+           when upper(left(btrim(p.name), 1)) ~ '^[A-Z]$' then upper(left(btrim(p.name), 1))
+           else '#'
+         end as letter
+    from public.dealer_products p
+   where p.is_promo
+     and (p_category is null or p.categories @> array[p_category])
+     and (
+       not coalesce(p_in_stock, false)
+       or (
+         not (coalesce(p.specs, '{}'::jsonb) @> '{"availability":"Out of stock"}'::jsonb)
+         and exists (
+           select 1 from public.dealer_variants v
+            where v.product_id = p.id and coalesce(v.promo_in_stock, false)
+         )
+       )
+     )
+     and (
+       p_colour is null
+       or exists (
+         select 1 from public.dealer_variants v
+          where v.product_id = p.id and lower(v.color_name) = lower(p_colour)
+       )
+     )
+   order by letter asc
+$$;
+
+-- Update my_dealer_catalogue_shape (055 + promo availability metadata; never exposes stock piece counts).
+create or replace function public.my_dealer_catalogue_shape() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'stamp', left(md5(
+      o.id::text || ':' || coalesce(o.catalogue_access_updated_at::text, '') || ':' ||
+      array_to_string(o.allowed_brands, ',') || ':' ||
+      coalesce((select s.window_open::text || ':' || s.dealer_visible::text || ':' || s.show_dealer_promo_count::text from app.promo_settings() s), '')
+    ), 12),
+    'brands', coalesce((select jsonb_agg(distinct d.brand order by d.brand) from public.dealer_products d where not d.is_promo), '[]'::jsonb),
+    'promo_open', (select app.promo_dealer_open()),
+    'promo_count', (select count(*)::int from public.dealer_products d where d.is_promo),
+    'promo_title', coalesce((select s.title from app.promo_settings() s), 'Promotions'),
+    'promo_show_count', (select app.promo_show_dealer_count())
+  )
+    from public.dealer_orgs o
+   where o.id = app.dealer_org_id() and app.session_ok() and app.role()::text in ('dealer_owner','dealer_staff')
+$$;
+
+-- ---------------------------------------------------------------------
+-- 9. RLS & Grants
+-- ---------------------------------------------------------------------
+
+-- promo_stock_ledger: read-only for Owner & manage_products; zero direct client writes.
+alter table public.promo_stock_ledger enable row level security;
+revoke all on public.promo_stock_ledger from public, anon, authenticated;
+grant select on public.promo_stock_ledger to authenticated;
+grant all on public.promo_stock_ledger to service_role;
+
+drop policy if exists promo_stock_ledger_admin_select on public.promo_stock_ledger;
+create policy promo_stock_ledger_admin_select on public.promo_stock_ledger for select to authenticated
+  using ((select app.is_admin()) or (select app.has_permission('manage_products')));
+
+-- app_settings: internal staff may read promo_catalogue; direct writes restricted (managed via admin_set_promo_settings).
+drop policy if exists settings_promo_catalogue_select on public.app_settings;
+create policy settings_promo_catalogue_select on public.app_settings for select to authenticated
+  using (key = 'promo_catalogue' and (select app.is_internal()));
+
+drop policy if exists settings_promo_catalogue_write_insert on public.app_settings;
+create policy settings_promo_catalogue_write_insert on public.app_settings as restrictive for insert to authenticated
+  with check (key <> 'promo_catalogue' or (select app.is_admin()));
+
+drop policy if exists settings_promo_catalogue_write_update on public.app_settings;
+create policy settings_promo_catalogue_write_update on public.app_settings as restrictive for update to authenticated
+  using (key <> 'promo_catalogue' or (select app.is_admin()))
+  with check (key <> 'promo_catalogue' or (select app.is_admin()));
+
+drop policy if exists settings_promo_catalogue_write_delete on public.app_settings;
+create policy settings_promo_catalogue_write_delete on public.app_settings as restrictive for delete to authenticated
+  using (key <> 'promo_catalogue' or (select app.is_admin()));
+
+-- Private helpers: keep stock mutation engine uncallable directly by authenticated clients.
+revoke all on function app.promo_settings() from public, anon, authenticated;
+revoke all on function app.promo_dealer_open() from public, anon, authenticated;
+revoke all on function app.promo_show_dealer_count() from public, anon, authenticated;
+revoke all on function app.apply_promo_stock(uuid, integer, uuid, text, text) from public, anon, authenticated;
+revoke all on function app.sync_order_item_promo_stock() from public, anon, authenticated;
+revoke all on function app.release_order_promo_stock_on_cancel() from public, anon, authenticated;
+-- finalize_quotation is SECURITY INVOKER so authenticated needs execute on quote_blockers and reserve_order_promo_stock (both check permissions internally).
+revoke all on function app.quote_blockers(uuid) from public, anon;
+grant execute on function app.quote_blockers(uuid) to authenticated;
+revoke all on function app.reserve_order_promo_stock(uuid) from public, anon;
+grant execute on function app.reserve_order_promo_stock(uuid) to authenticated;
+
+-- Public RPCs
+revoke all on function public.reserve_promo_stock(uuid, integer, uuid, text) from public, anon;
+grant execute on function public.reserve_promo_stock(uuid, integer, uuid, text) to authenticated, service_role;
+
+revoke all on function public.admin_set_promo_product(uuid, boolean, jsonb, text, boolean) from public, anon;
+grant execute on function public.admin_set_promo_product(uuid, boolean, jsonb, text, boolean) to authenticated, service_role;
+
+revoke all on function public.admin_set_promo_settings(jsonb) from public, anon;
+grant execute on function public.admin_set_promo_settings(jsonb) to authenticated;
+
+revoke all on function public.admin_promo_ledger(integer, uuid) from public, anon;
+grant execute on function public.admin_promo_ledger(integer, uuid) to authenticated;
+
+revoke all on function public.finalize_quotation(uuid) from public, anon;
+grant execute on function public.finalize_quotation(uuid) to authenticated, service_role;
+
+revoke all on function public.log_dealer_enquiry(jsonb) from public, anon;
+grant execute on function public.log_dealer_enquiry(jsonb) to authenticated;
+
+revoke all on function public.my_dealer_catalogue_shape() from public, anon;
+grant execute on function public.my_dealer_catalogue_shape() to authenticated;
+
+revoke all on function public.catalogue_categories(public.brand_pool[]) from public, anon;
+grant execute on function public.catalogue_categories(public.brand_pool[]) to authenticated;
+revoke all on function public.catalogue_colours(text[], text) from public, anon;
+grant execute on function public.catalogue_colours(text[], text) to authenticated;
+revoke all on function public.catalogue_letters(text[], text, text, boolean) from public, anon;
+grant execute on function public.catalogue_letters(text[], text, text, boolean) to authenticated;
+revoke all on function public.dealer_catalogue_categories(text) from public, anon;
+grant execute on function public.dealer_catalogue_categories(text) to authenticated;
+revoke all on function public.dealer_catalogue_colours(text, text) from public, anon;
+grant execute on function public.dealer_catalogue_colours(text, text) to authenticated;
+revoke all on function public.dealer_catalogue_letters(text, text, text, boolean) from public, anon;
+grant execute on function public.dealer_catalogue_letters(text, text, text, boolean) to authenticated;
+revoke all on function public.dealer_brand_counts() from public, anon;
+grant execute on function public.dealer_brand_counts() to authenticated;
+
+revoke all on function public.promo_catalogue_categories() from public, anon;
+grant execute on function public.promo_catalogue_categories() to authenticated;
+revoke all on function public.promo_catalogue_colours(text) from public, anon;
+grant execute on function public.promo_catalogue_colours(text) to authenticated;
+revoke all on function public.promo_catalogue_letters(text, text, boolean) from public, anon;
+grant execute on function public.promo_catalogue_letters(text, text, boolean) to authenticated;
+revoke all on function public.dealer_promo_categories() from public, anon;
+grant execute on function public.dealer_promo_categories() to authenticated;
+revoke all on function public.dealer_promo_colours(text) from public, anon;
+grant execute on function public.dealer_promo_colours(text) to authenticated;
+revoke all on function public.dealer_promo_letters(text, text, boolean) from public, anon;
+grant execute on function public.dealer_promo_letters(text, text, boolean) to authenticated;
+-- <<< 068:access

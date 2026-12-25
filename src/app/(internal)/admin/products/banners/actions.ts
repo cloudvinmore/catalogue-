@@ -137,7 +137,11 @@ export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, sl
     return { ok: false, error: 'That slide is no longer there. Reload the page.' };
   }
   const old = banners[v.data][at];
-  const kept: HeroSlideMeta = { ...meta, ...(old.productSku ? { productSku: old.productSku, productLabel: old.productLabel } : {}) };
+  const kept: HeroSlideMeta = {
+    ...meta,
+    ...(old.productSku ? { productSku: old.productSku, productLabel: old.productLabel } : {}),
+    ...(old.linkTarget ? { linkTarget: old.linkTarget } : {}),
+  };
   const slides = banners[v.data].map((s, i) => (i === at ? kept : s));
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
   if (error) {
@@ -236,24 +240,35 @@ export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, 
 }
 
 /**
- * Links a slide to the product a tap opens, or clears the link (`sku` null). The product is looked up here in the price-free view:
- * it must be live and belong to this banner's brand, so a VESLA banner can never open a Wonderwud product. Only the code and the
- * product's name are stored; what a tap really opens is decided again for each person when Home is drawn.
+ * Sets what tapping a slide opens: the slide's own brand catalogue (`target: 'brand'`), the Promotions catalogue
+ * (`target: 'promotions'`), or a specific product (`target: 'product'` with `sku`). Uses the price-free `products_public` view.
  */
-export async function setBannerProduct(input: unknown): Promise<ActionResult<{ productSku?: string; productLabel?: string }>> {
+export async function setBannerProduct(input: unknown): Promise<ActionResult<{ productSku?: string; productLabel?: string; linkTarget?: 'promotions' }>> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const parsed = heroProductSchema.safeParse(input);
   if (!parsed.success || !validPathFor(parsed.data.view, parsed.data.path)) return { ok: false, error: 'Unable to process this request. Please try again.' };
-  const { view, path, sku } = parsed.data;
+  const { view, path, sku, target } = parsed.data;
 
+  const resolvedTarget = target ?? (sku ? 'product' : 'brand');
   const supabase = await createClient();
-  let link: Pick<HeroSlideMeta, 'productSku' | 'productLabel'> = {};
-  if (sku) {
-    const { data, error } = await supabase.from('products_public').select('sku_code, name, brand').eq('sku_code', sku).maybeSingle();
-    if (error) return { ok: false, error: dbMessage(error) };
+  let link: Pick<HeroSlideMeta, 'productSku' | 'productLabel' | 'linkTarget'> = {};
+  if (resolvedTarget === 'promotions') {
+    link = { linkTarget: 'promotions' };
+  } else if (resolvedTarget === 'product') {
+    if (!sku) return { ok: false, error: 'Choose a product to link to this slide.' };
+    let res = await supabase.from('products_public').select('sku_code, name, brand, is_promo').eq('sku_code', sku).maybeSingle();
+    if (res.error && (res.error.code === '42703' || res.error.code === 'PGRST204')) {
+      res = (await supabase.from('products_public').select('sku_code, name, brand').eq('sku_code', sku).maybeSingle()) as typeof res;
+    }
+    if (res.error) return { ok: false, error: dbMessage(res.error) };
+    const data = res.data as { sku_code: string; name: string; brand: string; is_promo?: boolean } | null;
     if (!data) return { ok: false, error: 'That product is not in the catalogue at present. Choose another.' };
-    if (!brandsForView(view).includes(data.brand)) return { ok: false, error: `Choose a ${BRAND_VIEW_LABEL[view]} product for this banner.` };
+    if (view === 'PROMO') {
+      if (data.is_promo !== true) return { ok: false, error: 'Choose a Promotions product for this banner.' };
+    } else if (!brandsForView(view).includes(data.brand as never)) {
+      return { ok: false, error: `Choose a ${BRAND_VIEW_LABEL[view]} product for this banner.` };
+    }
     link = { productSku: data.sku_code, productLabel: String(data.name).slice(0, HERO_PRODUCT_LABEL_MAX) };
   }
 
@@ -264,6 +279,7 @@ export async function setBannerProduct(input: unknown): Promise<ActionResult<{ p
     const rest = { ...s };
     delete rest.productSku;
     delete rest.productLabel;
+    delete rest.linkTarget;
     return { ...rest, ...link };
   });
   const { error } = await writeBanners(supabase, { ...banners, [view]: slides });

@@ -250,34 +250,52 @@ function assertWithinCap(cap: number | null, next: Discount, previous?: Discount
  */
 async function lineAvailabilityStates(
   supabase: Sb,
-  lines: { id?: string; productId: string | null; variantId: string | null }[],
-): Promise<{ unavailable: Set<number>; outOfStock: Set<number> }> {
+  lines: { id?: string; productId: string | null; variantId: string | null; requestedQty?: number; promoReservedQty?: number }[],
+): Promise<{ unavailable: Set<number>; outOfStock: Set<number>; promoInfo: Map<number, { isPromo: boolean; promoStock: number }> }> {
   const unavailable = new Set<number>();
   const outOfStock = new Set<number>();
+  const promoInfo = new Map<number, { isPromo: boolean; promoStock: number }>();
   const productIds = [...new Set(lines.map((l) => l.productId).filter((p): p is string => Boolean(p)))];
   const variantIds = [...new Set(lines.map((l) => l.variantId).filter((v): v is string => Boolean(v)))];
-  const byId = new Map<string, { isActive: boolean; availability: string | null; out_of_stock_variants: unknown }>();
+  const byId = new Map<string, { isActive: boolean; isPromo: boolean; availability: string | null; out_of_stock_variants: unknown }>();
   const activeVariants = new Set<string>();
+  const variantStock = new Map<string, number>();
   const productChunks: string[][] = [];
   for (let i = 0; i < productIds.length; i += 100) productChunks.push(productIds.slice(i, i + 100));
   const variantChunks: string[][] = [];
   for (let i = 0; i < variantIds.length; i += 100) variantChunks.push(variantIds.slice(i, i + 100));
   const [prodResults, varResults] = await Promise.all([
     Promise.all(
-      productChunks.map((chunk) =>
-        supabase
+      productChunks.map(async (chunk) => {
+        const res = await supabase
           .from('products_public')
-          .select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
-          .in('id', chunk),
-      ),
+          .select('id, is_active, is_promo, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+          .in('id', chunk);
+        if (res.error && NO_COLUMN.has(res.error.code ?? '')) {
+          return supabase
+            .from('products_public')
+            .select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+            .in('id', chunk);
+        }
+        return res;
+      }),
     ),
-    Promise.all(variantChunks.map((chunk) => supabase.from('product_variants_public').select('id, product_id').in('id', chunk))),
+    Promise.all(
+      variantChunks.map(async (chunk) => {
+        const res = await supabase.from('product_variants_public').select('id, product_id, promo_stock').in('id', chunk);
+        if (res.error && NO_COLUMN.has(res.error.code ?? '')) {
+          return supabase.from('product_variants_public').select('id, product_id').in('id', chunk);
+        }
+        return res;
+      }),
+    ),
   ]);
   for (const res of prodResults) {
     if (res.error) throw dbFail(res.error);
     for (const r of (res.data ?? []) as Row[]) {
       byId.set(r.id as string, {
         isActive: r.is_active === true,
+        isPromo: r.is_promo === true,
         availability: (r.availability as string | null) ?? null,
         out_of_stock_variants: r.out_of_stock_variants,
       });
@@ -285,8 +303,9 @@ async function lineAvailabilityStates(
   }
   for (const res of varResults) {
     if (res.error) throw dbFail(res.error);
-    for (const r of (res.data ?? []) as { id: string; product_id: string }[]) {
-      activeVariants.add(`${r.product_id}:${r.id}`);
+    for (const r of (res.data ?? []) as Row[]) {
+      activeVariants.add(`${r.product_id as string}:${r.id as string}`);
+      if (typeof r.promo_stock === 'number') variantStock.set(r.id as string, Math.max(0, r.promo_stock));
     }
   }
   lines.forEach((l, i) => {
@@ -299,15 +318,34 @@ async function lineAvailabilityStates(
       unavailable.add(i);
       return;
     }
+    if (prod.isPromo) {
+      const remaining = l.variantId ? (variantStock.get(l.variantId) ?? 0) : 0;
+      promoInfo.set(i, { isPromo: true, promoStock: remaining });
+      // Already-reserved pieces stay valid even when remaining shelf stock drops to 0.
+      const needed = Math.max(0, (l.requestedQty ?? 1) - (l.promoReservedQty ?? 0));
+      if (needed > remaining) outOfStock.add(i);
+      return;
+    }
     if (isVariantOutOfStock(prod, l.variantId)) outOfStock.add(i);
   });
-  return { unavailable, outOfStock };
+  return { unavailable, outOfStock, promoInfo };
 }
 
 /** How many lines of each draft hold it back (no longer offered, or out of stock). One read for all of them; none on a failed read. */
-async function blockedLineCounts(supabase: Sb, orders: { id: string; lines: { productId: string | null; variantId: string | null }[] }[]): Promise<Map<string, number>> {
+async function blockedLineCounts(
+  supabase: Sb,
+  orders: { id: string; lines: { productId: string | null; variantId: string | null; requestedQty?: number; promoReservedQty?: number }[] }[],
+): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  const all = orders.flatMap((o) => o.lines.map((l) => ({ order: o.id, productId: l.productId, variantId: l.variantId })));
+  const all = orders.flatMap((o) =>
+    o.lines.map((l) => ({
+      order: o.id,
+      productId: l.productId,
+      variantId: l.variantId,
+      requestedQty: l.requestedQty,
+      promoReservedQty: l.promoReservedQty,
+    })),
+  );
   if (!all.length) return out;
   const states = await lineAvailabilityStates(supabase, all).catch(() => null);
   if (states) for (const i of [...states.unavailable, ...states.outOfStock]) out.set(all[i].order, (out.get(all[i].order) ?? 0) + 1);
@@ -315,22 +353,57 @@ async function blockedLineCounts(supabase: Sb, orders: { id: string; lines: { pr
 }
 
 /** The same count for the drafts on a customer's page. */
-export async function countBlockedLines(orders: { id: string; items: { product_id: string | null; variant_id: string | null }[] }[]): Promise<Map<string, number>> {
-  return blockedLineCounts(await createClient(), orders.map((o) => ({ id: o.id, lines: o.items.map((i) => ({ productId: i.product_id, variantId: i.variant_id })) })));
+export async function countBlockedLines(
+  orders: { id: string; items: { product_id: string | null; variant_id: string | null; requested_qty?: number; promo_reserved_qty?: number }[] }[],
+): Promise<Map<string, number>> {
+  return blockedLineCounts(
+    await createClient(),
+    orders.map((o) => ({
+      id: o.id,
+      lines: o.items.map((i) => ({
+        productId: i.product_id,
+        variantId: i.variant_id,
+        requestedQty: i.requested_qty,
+        promoReservedQty: i.promo_reserved_qty,
+      })),
+    })),
+  );
 }
 
 /** The colours of these products that can be ordered today, price-free, for a line whose own colour cannot. */
 async function orderableColours(supabase: Sb, productIds: string[]): Promise<Map<string, LineColour[]>> {
   const out = new Map<string, LineColour[]>();
   if (!productIds.length) return out;
-  const [{ data: products }, { data: variants }] = await Promise.all([
-    supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', productIds),
-    supabase.from('product_variants_public').select('id, product_id, color_name, color_hex, variant_sku').in('product_id', productIds).order('variant_sku'),
+  const [prodRes, varRes] = await Promise.all([
+    (async () => {
+      const r = await supabase
+        .from('products_public')
+        .select('id, is_active, is_promo, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+        .in('id', productIds);
+      return r.error && NO_COLUMN.has(r.error.code ?? '')
+        ? supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', productIds)
+        : r;
+    })(),
+    (async () => {
+      const r = await supabase
+        .from('product_variants_public')
+        .select('id, product_id, color_name, color_hex, variant_sku, promo_stock')
+        .in('product_id', productIds)
+        .order('variant_sku');
+      return r.error && NO_COLUMN.has(r.error.code ?? '')
+        ? supabase.from('product_variants_public').select('id, product_id, color_name, color_hex, variant_sku').in('product_id', productIds).order('variant_sku')
+        : r;
+    })(),
   ]);
-  const byId = new Map(((products ?? []) as Row[]).filter((p) => p.is_active === true).map((p) => [p.id as string, p]));
-  for (const v of (variants ?? []) as Row[]) {
+  const byId = new Map(((prodRes.data ?? []) as Row[]).filter((p) => p.is_active === true).map((p) => [p.id as string, p]));
+  for (const v of (varRes.data ?? []) as Row[]) {
     const p = byId.get(v.product_id);
-    if (!p || isVariantOutOfStock({ availability: p.availability ?? null, out_of_stock_variants: p.out_of_stock_variants }, v.id)) continue;
+    if (!p) continue;
+    if (p.is_promo === true) {
+      if (Math.max(0, Number(v.promo_stock ?? 0)) <= 0) continue;
+    } else if (isVariantOutOfStock({ availability: p.availability ?? null, out_of_stock_variants: p.out_of_stock_variants }, v.id)) {
+      continue;
+    }
     out.set(v.product_id, [...(out.get(v.product_id) ?? []), { id: v.id, name: v.color_name ?? v.variant_sku, hex: v.color_hex ?? null }]);
   }
   return out;
@@ -351,21 +424,48 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
   if (!canAccess(viewer.profile, 'create_orders')) throw new OrderError('Your account cannot create quotations.', 403);
   if (tier === 'DP' && !canAccess(viewer.profile, 'view_dp')) throw new OrderError('Dealer price is not available for your account. Contact your manager.', 403);
   // DP orders read the base table (needs view_dp); MRP orders read products_mrp, which has no dp_price column at all.
-  const productQuery =
-    tier === 'DP'
-      ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, mrp_price, dp_price, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
-      : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, mrp_price, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants');
+  const readProduct = async () => {
+    const q =
+      tier === 'DP'
+        ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, is_promo, mrp_price, dp_price, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+        : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, is_promo, mrp_price, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants');
+    const r = await q.eq('id', input.product_id).eq('is_active', true).maybeSingle();
+    if (r.error && NO_COLUMN.has(r.error.code ?? '')) {
+      const fb =
+        tier === 'DP'
+          ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, mrp_price, dp_price, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+          : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, mrp_price, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants');
+      return fb.eq('id', input.product_id).eq('is_active', true).maybeSingle();
+    }
+    return r;
+  };
+  const readVariant = async () => {
+    const r = await supabase
+      .from('product_variants')
+      .select('id, variant_sku, color_name, images, price_delta, is_active, promo_stock')
+      .eq('id', input.variant_id)
+      .eq('product_id', input.product_id)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (r.error && NO_COLUMN.has(r.error.code ?? '')) {
+      return supabase
+        .from('product_variants')
+        .select('id, variant_sku, color_name, images, price_delta, is_active')
+        .eq('id', input.variant_id)
+        .eq('product_id', input.product_id)
+        .eq('is_active', true)
+        .maybeSingle();
+    }
+    return r;
+  };
   // The open draft only needs the customer, so it is looked up in the same round trip as the product and colour.
-  const [{ data: product }, { data: variant }, found] = await Promise.all([
-    productQuery.eq('id', input.product_id).eq('is_active', true).maybeSingle(),
-    supabase.from('product_variants').select('id, variant_sku, color_name, images, price_delta, is_active').eq('id', input.variant_id).eq('product_id', input.product_id).eq('is_active', true).maybeSingle(),
-    findOpenDraft(supabase, customer.customerId),
-  ]);
+  const [{ data: product }, { data: variant }, found] = await Promise.all([readProduct(), readVariant(), findOpenDraft(supabase, customer.customerId)]);
   if (!product || !variant) throw new OrderError('That product or colour is not available.', 404);
   const p = product as unknown as Row;
   const v = variant as unknown as Row;
-  // Out of stock (the whole product or this colour): nobody may add it to a quote, whatever their role.
-  if (isVariantOutOfStock({ availability: (p.availability as string | null) ?? null, out_of_stock_variants: p.out_of_stock_variants }, input.variant_id)) {
+  const isPromo = p.is_promo === true;
+  // Non-promo products check manual OOS specs; promo products are governed atomically by promo_stock in the DB trigger.
+  if (!isPromo && isVariantOutOfStock({ availability: (p.availability as string | null) ?? null, out_of_stock_variants: p.out_of_stock_variants }, input.variant_id)) {
     throw new OrderError(OUT_OF_STOCK_QUOTE, 409);
   }
 
@@ -394,12 +494,16 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
     draft = { id: created.id as string, gstType, tier };
   }
 
-  // No quantity asked for: an existing line keeps its own. A new dealer-price line starts at the minimum order, else one
-  // carton, else one piece; MRP starts at one. Any whole number can be typed afterwards.
+  // No quantity asked for: an existing line keeps its own. Promo clearance items start at 1 (never carton MOQ);
+  // regular dealer-price lines start at MOQ, else one carton, else one piece; MRP starts at one.
   let qty = input.qty ?? (existing?.requested_qty as number | undefined);
   if (qty === undefined) {
-    const sizes = draft.tier === 'DP' ? (await cartonSizes(supabase, [input.product_id])).get(input.product_id) : undefined;
-    qty = Math.min(9999, sizes?.moq || sizes?.pack || 1);
+    if (isPromo) {
+      qty = 1;
+    } else {
+      const sizes = draft.tier === 'DP' ? (await cartonSizes(supabase, [input.product_id])).get(input.product_id) : undefined;
+      qty = Math.min(9999, sizes?.moq || sizes?.pack || 1);
+    }
   }
   const fig = lineFigures({ base, qty, discountType, discountValue: input.discount_value, gstRate: num(p.gst_rate), gstInclusive: isGstInclusiveTier(draft.tier) });
   const row = {
@@ -603,7 +707,7 @@ export async function loadOrder(id: string, { thumbs = false }: { thumbs?: boole
     supabase
       .from('order_items')
       .select(
-        'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total, pack_qty, loose_pct, loose_surcharge',
+        'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total, pack_qty, loose_pct, loose_surcharge, promo_reserved_qty',
       )
       .eq('order_id', id)
       .order('created_at'),
@@ -611,14 +715,25 @@ export async function loadOrder(id: string, { thumbs = false }: { thumbs?: boole
   ]);
   let items = itemsRes.data as Row[] | null;
   if (itemsRes.error && NO_COLUMN.has(itemsRes.error.code ?? '')) {
-    const fallback = await supabase
+    const fb058 = await supabase
       .from('order_items')
       .select(
-        'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total',
+        'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total, pack_qty, loose_pct, loose_surcharge',
       )
       .eq('order_id', id)
       .order('created_at');
-    items = fallback.data as Row[] | null;
+    if (fb058.error && NO_COLUMN.has(fb058.error.code ?? '')) {
+      const fallback = await supabase
+        .from('order_items')
+        .select(
+          'id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, verified_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total',
+        )
+        .eq('order_id', id)
+        .order('created_at');
+      items = fallback.data as Row[] | null;
+    } else {
+      items = fb058.data as Row[] | null;
+    }
   }
 
   const itemRows = (items ?? []) as Row[];
@@ -679,15 +794,30 @@ export async function loadOrder(id: string, { thumbs = false }: { thumbs?: boole
       packQty: packQty && packQty >= 2 ? packQty : null,
       loosePct: sizes ? loosePctToday : loose.loosePct,
       looseSurcharge: loose.looseSurcharge,
+      ...(typeof i.promo_reserved_qty === 'number' && i.promo_reserved_qty > 0 ? { promoReservedQty: i.promo_reserved_qty } : {}),
     };
   });
   // Flag unavailable (removed/inactive) lines and out-of-stock advance-order lines separately.
   if (status === 'DRAFT' && lines.length) {
-    const states = await lineAvailabilityStates(supabase, lines.map((l) => ({ productId: l.productId, variantId: l.variantId }))).catch(() => ({
+    const states = await lineAvailabilityStates(
+      supabase,
+      lines.map((l) => ({
+        productId: l.productId,
+        variantId: l.variantId,
+        requestedQty: l.requestedQty,
+        promoReservedQty: l.promoReservedQty ?? 0,
+      })),
+    ).catch(() => ({
       unavailable: new Set<number>(),
       outOfStock: new Set<number>(),
+      promoInfo: new Map<number, { isPromo: boolean; promoStock: number }>(),
     }));
     lines.forEach((l, i) => {
+      const pInfo = states.promoInfo.get(i);
+      if (pInfo?.isPromo) {
+        l.isPromo = true;
+        l.promoRemainingStock = pInfo.promoStock;
+      }
       if (states.unavailable.has(i)) l.unavailable = true;
       else if (states.outOfStock.has(i)) l.outOfStock = true;
     });
@@ -866,19 +996,35 @@ export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: bool
   const { data } = await query;
   const rows = (data ?? []) as unknown as Row[];
   const counts = new Map<string, number>();
-  const lines = new Map<string, RateLine[]>();
+  const lines = new Map<string, (RateLine & { requestedQty: number; promoReservedQty: number })[]>();
   const covers = new Map<string, string>(); // one photo per document, of its first product that has one
   const chunks: string[][] = [];
   for (let i = 0; i < rows.length; i += 100) chunks.push(rows.slice(i, i + 100).map((r) => r.id as string));
   const chunkResults = await Promise.all(
-    chunks.map((ids) => supabase.from('order_items').select('order_id, product_id, variant_id, base_unit_price, image_snapshot').in('order_id', ids).order('created_at')),
+    chunks.map(async (ids) => {
+      const r = await supabase
+        .from('order_items')
+        .select('order_id, product_id, variant_id, requested_qty, promo_reserved_qty, base_unit_price, image_snapshot')
+        .in('order_id', ids)
+        .order('created_at');
+      if (r.error && NO_COLUMN.has(r.error.code ?? '')) {
+        return supabase.from('order_items').select('order_id, product_id, variant_id, requested_qty, base_unit_price, image_snapshot').in('order_id', ids).order('created_at');
+      }
+      return r;
+    }),
   );
   for (const { data: items } of chunkResults) {
     for (const it of (items ?? []) as Row[]) {
       counts.set(it.order_id, (counts.get(it.order_id) ?? 0) + 1);
       if (it.image_snapshot && !covers.has(it.order_id)) covers.set(it.order_id, it.image_snapshot);
       const list = lines.get(it.order_id) ?? [];
-      list.push({ productId: it.product_id ?? null, variantId: it.variant_id ?? null, base: num(it.base_unit_price) });
+      list.push({
+        productId: it.product_id ?? null,
+        variantId: it.variant_id ?? null,
+        base: num(it.base_unit_price),
+        requestedQty: Number(it.requested_qty ?? 1),
+        promoReservedQty: Number(it.promo_reserved_qty ?? 0),
+      });
       lines.set(it.order_id, list);
     }
   }
@@ -934,13 +1080,36 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
   switch (op.op) {
     case 'update_item': {
       if (!steps.canEdit) throw new OrderError('Items can only be changed while the quotation is a draft.', 409);
-      const { data: item } = await supabase.from('order_items').select('id, product_id, variant_id, requested_qty, base_unit_price, discount_type, discount_value, gst_rate').eq('id', op.item_id).eq('order_id', orderId).maybeSingle();
+      let itemRes = await supabase
+        .from('order_items')
+        .select('id, product_id, variant_id, requested_qty, promo_reserved_qty, base_unit_price, discount_type, discount_value, gst_rate')
+        .eq('id', op.item_id)
+        .eq('order_id', orderId)
+        .maybeSingle();
+      if (itemRes.error && NO_COLUMN.has(itemRes.error.code ?? '')) {
+        itemRes = (await supabase
+          .from('order_items')
+          .select('id, product_id, variant_id, requested_qty, base_unit_price, discount_type, discount_value, gst_rate')
+          .eq('id', op.item_id)
+          .eq('order_id', orderId)
+          .maybeSingle()) as typeof itemRes;
+      }
+      const item = itemRes.data as Row | null;
       if (!item) throw new OrderError('Item not found.', 404);
       // Inactive, removed and out-of-stock lines cannot grow (they can come down or be removed).
+      // Promo lines are checked atomically by the DB trigger (which knows exact remaining stock and returns a precise count).
       if (op.qty > Number(item.requested_qty)) {
-        const st = await lineAvailabilityStates(supabase, [{ productId: (item.product_id as string | null) ?? null, variantId: (item.variant_id as string | null) ?? null }]);
+        const st = await lineAvailabilityStates(supabase, [
+          {
+            productId: (item.product_id as string | null) ?? null,
+            variantId: (item.variant_id as string | null) ?? null,
+            requestedQty: op.qty,
+            promoReservedQty: Number(item.promo_reserved_qty ?? 0),
+          },
+        ]);
         if (st.unavailable.size) throw new OrderError(UNAVAILABLE_QUOTE, 409);
-        if (st.outOfStock.size) throw new OrderError(OUT_OF_STOCK_QUOTE, 409);
+        const promo = st.promoInfo.get(0);
+        if (!promo?.isPromo && st.outOfStock.size) throw new OrderError(OUT_OF_STOCK_QUOTE, 409);
       }
       const type = (op.discount_type ?? null) as DiscountType | null;
       const dErr = discountError(num(item.base_unit_price), type, op.discount_value);
@@ -1024,10 +1193,21 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
     }
     case 'quote': {
       if (!steps.canQuote) throw new OrderError('Only a draft can become a quotation.', 409);
-      const { data: lines, error: linesError } = await supabase.from('order_items').select('product_id, variant_id, name_snapshot, color_snapshot').eq('order_id', orderId);
-      if (linesError) throw dbFail(linesError);
-      const lineRows = (lines ?? []) as Row[];
-      const { unavailable: blocked, outOfStock: soldOut } = await lineAvailabilityStates(supabase, lineRows.map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
+      let linesRes = await supabase.from('order_items').select('product_id, variant_id, requested_qty, promo_reserved_qty, name_snapshot, color_snapshot').eq('order_id', orderId);
+      if (linesRes.error && NO_COLUMN.has(linesRes.error.code ?? '')) {
+        linesRes = (await supabase.from('order_items').select('product_id, variant_id, requested_qty, name_snapshot, color_snapshot').eq('order_id', orderId)) as typeof linesRes;
+      }
+      if (linesRes.error) throw dbFail(linesRes.error);
+      const lineRows = (linesRes.data ?? []) as Row[];
+      const { unavailable: blocked, outOfStock: soldOut } = await lineAvailabilityStates(
+        supabase,
+        lineRows.map((l) => ({
+          productId: (l.product_id as string | null) ?? null,
+          variantId: (l.variant_id as string | null) ?? null,
+          requestedQty: Number(l.requested_qty ?? 1),
+          promoReservedQty: Number(l.promo_reserved_qty ?? 0),
+        })),
+      );
       const stuck = lineRows.filter((_, i) => blocked.has(i));
       if (stuck.length) {
         const names = stuck.map((l) => (l.color_snapshot ? `${l.name_snapshot as string} (${l.color_snapshot as string})` : (l.name_snapshot as string))).join(', ');
@@ -1057,8 +1237,19 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       const newId = data as unknown as string;
       await recalcOrder(supabase, newId);
       // Keep every line on the revision; flag removed/inactive items vs out-of-stock advance-order items.
-      const { data: copied } = await supabase.from('order_items').select('product_id, variant_id').eq('order_id', newId);
-      const states = await lineAvailabilityStates(supabase, ((copied ?? []) as Row[]).map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
+      let copiedRes = await supabase.from('order_items').select('product_id, variant_id, requested_qty, promo_reserved_qty').eq('order_id', newId);
+      if (copiedRes.error && NO_COLUMN.has(copiedRes.error.code ?? '')) {
+        copiedRes = (await supabase.from('order_items').select('product_id, variant_id, requested_qty').eq('order_id', newId)) as typeof copiedRes;
+      }
+      const states = await lineAvailabilityStates(
+        supabase,
+        ((copiedRes.data ?? []) as Row[]).map((l) => ({
+          productId: (l.product_id as string | null) ?? null,
+          variantId: (l.variant_id as string | null) ?? null,
+          requestedQty: Number(l.requested_qty ?? 1),
+          promoReservedQty: Number(l.promo_reserved_qty ?? 0),
+        })),
+      );
       if (states.unavailable.size) {
         return { id: newId, message: `${states.unavailable.size} item${states.unavailable.size === 1 ? ' is' : 's are'} no longer in the catalogue. Remove ${states.unavailable.size === 1 ? 'it' : 'them'} before creating the quotation.` };
       }

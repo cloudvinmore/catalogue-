@@ -402,15 +402,22 @@ export async function getCustomerDetail(id: string) {
   // RLS already scopes both; a salesperson's reads say so as well (048).
   const scope = ownSalesScope(await getSessionProfile());
   let visitQuery = supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, visit_notes, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id);
-  let orderQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at, updated_at, items:order_items(product_id, variant_id)').eq('customer_id', id);
+  let orderQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at, updated_at, items:order_items(product_id, variant_id, requested_qty, promo_reserved_qty)').eq('customer_id', id);
   if (scope) {
     visitQuery = visitQuery.eq('handled_by', scope);
     orderQuery = orderQuery.eq('created_by', scope);
   }
-  const [{ data: visits }, { data: drafts }] = await Promise.all([
+  const [{ data: visits }, orderRes] = await Promise.all([
     visitQuery.order('visited_at', { ascending: false }).limit(50),
     orderQuery.order('updated_at', { ascending: false }).limit(20),
   ]);
+  let drafts = orderRes.data as unknown[] | null;
+  if (orderRes.error && (orderRes.error.code === '42703' || orderRes.error.code === 'PGRST204')) {
+    let fallbackQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at, updated_at, items:order_items(product_id, variant_id)').eq('customer_id', id);
+    if (scope) fallbackQuery = fallbackQuery.eq('created_by', scope);
+    const fb = await fallbackQuery.order('updated_at', { ascending: false }).limit(20);
+    drafts = fb.data as unknown[] | null;
+  }
 
   const productIds = [...new Set((visits ?? []).flatMap((v) => v.interested_product_ids ?? []))];
   const { data: products } = productIds.length ? await supabase.from('products_public').select('id, name').in('id', productIds.slice(0, 200)) : { data: [] };
@@ -434,7 +441,16 @@ export async function getCustomerDetail(id: string) {
   return {
     customer: c as typeof c & { salesman: { full_name: string; employee_code: string | null } | null },
     visits: visitRows,
-    drafts: (drafts ?? []) as unknown as { id: string; doc_type: string; doc_number: string | null; status: string; grand_total: number | null; created_at: string; updated_at: string; items: { product_id: string | null; variant_id: string | null }[] }[],
+    drafts: (drafts ?? []) as unknown as {
+      id: string;
+      doc_type: string;
+      doc_number: string | null;
+      status: string;
+      grand_total: number | null;
+      created_at: string;
+      updated_at: string;
+      items: { product_id: string | null; variant_id: string | null; requested_qty?: number; promo_reserved_qty?: number }[];
+    }[],
     cardFront: c.card_front_url ? (cardUrls[c.card_front_url] ?? null) : null,
     cardBack: c.card_back_url ? (cardUrls[c.card_back_url] ?? null) : null,
   };

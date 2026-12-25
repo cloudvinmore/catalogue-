@@ -1,13 +1,13 @@
 'use client';
 
-// The stock sheet of /admin/products: a multi-colour product's row switch opens it (full managers only). Chosen over the inline
-// accordion on 2026-12-21; the A/B switcher is gone.
+// The stock sheet of /admin/products: a multi-colour or Promotions product's row switch opens it (full managers only).
 
+import { useEffect, useState } from 'react';
 import { swatchBackground } from '@/lib/color-presets';
-import { ImageOff } from 'lucide-react';
+import { ImageOff, Loader2, Minus, Plus } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/form';
+import { Input, Select } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -17,13 +17,21 @@ import type { ProductListRow } from './product-list-rows';
 
 type InStockOption = Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>;
 
+export type PromoOverlaySaveInput = {
+  isPromo: boolean;
+  displayFloor: boolean;
+  variantStocks: Record<string, number>;
+  note?: string;
+};
+
 /**
- * Product stock sheet for a multi-colour product. Every number is read from the live `row` (the list's optimistic copy), so a
- * switch here updates the list behind it and the other way round. Full managers only: the caller never mounts it otherwise.
+ * Product stock sheet for multi-colour products and Promotions stock editing. Every number is read from the live `row`
+ * (the list's optimistic copy). Full managers only: the caller never mounts it otherwise.
  */
 export function StockOverlay({
   open,
   row,
+  initialPromo,
   summary,
   inStockOptions,
   currentInStock,
@@ -33,10 +41,13 @@ export function StockOverlay({
   onWhole,
   onVariant,
   onStatus,
+  onPromoSave,
 }: {
   open: boolean;
   /** Kept after closing so the card leaves whole during its exit animation. */
   row: ProductListRow | null;
+  /** When true, pre-switches the Promotions toggle ON when opening (used by "Move to Promotions"). */
+  initialPromo?: boolean;
   summary: StockSummary;
   inStockOptions: readonly InStockOption[];
   currentInStock: InStockOption;
@@ -46,13 +57,63 @@ export function StockOverlay({
   onWhole: (inStock: boolean) => void;
   onVariant: (variantId: string, inStock: boolean) => void;
   onStatus: (next: InStockOption) => void;
+  onPromoSave?: (input: PromoOverlaySaveInput) => Promise<string | null>;
 }) {
   const variants = row?.variants ?? [];
+  const [draftPromo, setDraftPromo] = useState(false);
+  const [draftFloor, setDraftFloor] = useState(true);
+  const [draftStocks, setDraftStocks] = useState<Record<string, number>>({});
+  const [note, setNote] = useState('');
+  const [promoSaving, setPromoSaving] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !row) return;
+    setDraftPromo(initialPromo ? true : row.is_promo);
+    setDraftFloor(row.promo_display_floor);
+    setDraftStocks(Object.fromEntries((row.variants ?? []).map((v) => [v.id, Math.max(0, v.promo_stock ?? 0)])));
+    setNote('');
+    setPromoError(null);
+  }, [open, row, initialPromo]);
+
   const fullOut = summary === 'out_of_stock';
   const oos = new Set((row?.outOfStockVariantIds ?? []).map((id) => id.toLowerCase()));
   const outCount = fullOut ? variants.length : variants.filter((v) => oos.has(v.id.toLowerCase())).length;
   const total = variants.length;
-  const summaryText = fullOut ? 'All out of stock' : outCount === 0 ? `All ${total} colours in stock` : `${total - outCount} of ${total} colours in stock`;
+  const draftPromoTotal = variants.reduce((sum, v) => sum + (draftStocks[v.id] ?? 0), 0);
+  const summaryText = draftPromo
+    ? draftPromoTotal === 0
+      ? 'Promotions · Sold out'
+      : `Promotions · ${draftPromoTotal} ${draftPromoTotal === 1 ? 'piece' : 'pieces'} remaining`
+    : fullOut
+      ? 'All out of stock'
+      : outCount === 0
+        ? `All ${total} colours in stock`
+        : `${total - outCount} of ${total} colours in stock`;
+
+  const busy = saving || promoSaving;
+  const promoDirty = Boolean(
+    row &&
+      (draftPromo !== row.is_promo ||
+        (draftPromo &&
+          (draftFloor !== row.promo_display_floor ||
+            variants.some((v) => (draftStocks[v.id] ?? 0) !== Math.max(0, v.promo_stock ?? 0))))),
+  );
+
+  async function savePromo() {
+    if (!onPromoSave || !row || busy) return;
+    setPromoSaving(true);
+    setPromoError(null);
+    const problem = await onPromoSave({
+      isPromo: draftPromo,
+      displayFloor: draftFloor,
+      variantStocks: draftStocks,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    });
+    setPromoSaving(false);
+    if (problem) setPromoError(problem);
+    else setNote('');
+  }
 
   return (
     <FloatingDialog
@@ -61,11 +122,19 @@ export function StockOverlay({
       title={row?.name ?? 'Stock'}
       size="md"
       mobileFullScreen
-      busy={saving}
+      busy={busy}
       focusSelector={null}
       footer={
         <DialogActions>
-          <Button onClick={onClose}>Close</Button>
+          <Button variant={promoDirty ? 'ghost' : 'default'} onClick={onClose} disabled={busy}>
+            Close
+          </Button>
+          {onPromoSave && (draftPromo || row?.is_promo) && promoDirty ? (
+            <Button onClick={() => void savePromo()} disabled={busy}>
+              {promoSaving ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              {draftPromo ? 'Save promo stock' : 'Remove from Promotions'}
+            </Button>
+          ) : null}
         </DialogActions>
       }
     >
@@ -87,42 +156,78 @@ export function StockOverlay({
               <p className="truncate font-mono text-xs text-muted tabular-nums">{row.sku_code}</p>
               <p
                 role="status"
-                className={cn('mt-0.5 text-sm font-semibold tabular-nums', fullOut ? 'text-danger' : outCount ? 'text-gold-ink' : 'text-ok')}
+                className={cn(
+                  'mt-0.5 text-sm font-semibold tabular-nums',
+                  draftPromo ? (draftPromoTotal === 0 ? 'text-danger' : 'text-gold-ink') : fullOut ? 'text-danger' : outCount ? 'text-gold-ink' : 'text-ok',
+                )}
               >
                 {summaryText}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              disabled={saving}
-              onClick={() => onWhole(fullOut || outCount > 0)}
-              className="min-h-11"
-            >
-              {fullOut || outCount > 0 ? 'Mark all in stock' : 'Mark all out of stock'}
-            </Button>
-            {!fullOut ? (
-              <Select
-                aria-label={`Availability status for ${row.name}`}
-                value={currentInStock}
-                disabled={saving}
-                onChange={(e) => onStatus(e.target.value as InStockOption)}
-                className="h-11 w-auto min-w-[11rem] rounded-full px-4 text-sm font-semibold"
+          {onPromoSave ? (
+            <div className="flex flex-col gap-2.5 rounded-card border border-line bg-paper/70 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink">In Promotions catalogue</p>
+                  <p className="text-xs text-muted">
+                    {draftPromo ? 'Live stock counts below; excluded from regular brand tabs.' : 'Move to Promotions to track live clearance piece counts.'}
+                  </p>
+                </div>
+                <Switch
+                  checked={draftPromo}
+                  disabled={busy}
+                  aria-label={`Include ${row.name} in Promotions catalogue`}
+                  onCheckedChange={setDraftPromo}
+                />
+              </div>
+              {draftPromo ? (
+                <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
+                  <p className="text-xs font-medium text-ink-2">Physical display floor piece</p>
+                  <Switch
+                    checked={draftFloor}
+                    disabled={busy}
+                    aria-label="Physical display floor piece"
+                    onCheckedChange={setDraftFloor}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {!draftPromo ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => onWhole(fullOut || outCount > 0)}
+                className="min-h-11"
               >
-                {inStockOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </Select>
-            ) : null}
-          </div>
+                {fullOut || outCount > 0 ? 'Mark all in stock' : 'Mark all out of stock'}
+              </Button>
+              {!fullOut ? (
+                <Select
+                  aria-label={`Availability status for ${row.name}`}
+                  value={currentInStock}
+                  disabled={busy}
+                  onChange={(e) => onStatus(e.target.value as InStockOption)}
+                  className="h-11 w-auto min-w-[11rem] rounded-full px-4 text-sm font-semibold"
+                >
+                  {inStockOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+            </div>
+          ) : null}
 
           <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
             {variants.map((v) => {
-              const vOut = fullOut || oos.has(v.id.toLowerCase());
+              const promoQty = draftStocks[v.id] ?? 0;
+              const vOut = draftPromo ? promoQty <= 0 : fullOut || oos.has(v.id.toLowerCase());
               return (
                 <li key={v.id} className={cn('flex min-h-16 items-center gap-3 py-2 pr-3 pl-2.5', vOut && 'bg-tint/60')}>
                   <span className="relative size-11 shrink-0">
@@ -146,25 +251,75 @@ export function StockOverlay({
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 flex-col items-center gap-0.5">
-                    <Switch
-                      checked={!vOut}
-                      disabled={saving}
-                      aria-label={`${row.name}, ${v.color_name} is in stock`}
-                      onCheckedChange={(inStock) => onVariant(v.id, inStock)}
-                    />
-                    <span className={cn('text-xs leading-tight font-semibold', vOut ? 'text-danger' : 'text-muted')}>
-                      {vOut ? 'Out of stock' : 'In stock'}
-                    </span>
-                  </div>
+                  {draftPromo ? (
+                    <div
+                      role="group"
+                      aria-label={`${v.color_name} promotional stock`}
+                      className="inline-flex shrink-0 items-center rounded-full border border-field bg-surface"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Decrease ${v.color_name} stock`}
+                        disabled={busy || promoQty <= 0}
+                        onClick={() => setDraftStocks((prev) => ({ ...prev, [v.id]: Math.max(0, (prev[v.id] ?? 0) - 1) }))}
+                        className="press flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35"
+                      >
+                        <Minus className="size-3.5" aria-hidden />
+                      </button>
+                      <input
+                        aria-label={`${v.color_name} stock count`}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={promoQty}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const n = Math.floor(Number(e.target.value.replace(/\D/g, '')));
+                          setDraftStocks((prev) => ({ ...prev, [v.id]: Number.isFinite(n) ? Math.min(99999, Math.max(0, n)) : 0 }));
+                        }}
+                        className={cn('h-10 w-12 bg-transparent text-center text-sm font-semibold tabular-nums', promoQty <= 0 && 'text-danger')}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Increase ${v.color_name} stock`}
+                        disabled={busy || promoQty >= 99999}
+                        onClick={() => setDraftStocks((prev) => ({ ...prev, [v.id]: Math.min(99999, (prev[v.id] ?? 0) + 1) }))}
+                        className="press flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35"
+                      >
+                        <Plus className="size-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 flex-col items-center gap-0.5">
+                      <Switch
+                        checked={!vOut}
+                        disabled={busy}
+                        aria-label={`${row.name}, ${v.color_name} is in stock`}
+                        onCheckedChange={(inStock) => onVariant(v.id, inStock)}
+                      />
+                      <span className={cn('text-xs leading-tight font-semibold', vOut ? 'text-danger' : 'text-muted')}>
+                        {vOut ? 'Out of stock' : 'In stock'}
+                      </span>
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
 
-          {error ? (
+          {draftPromo && onPromoSave ? (
+            <Input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={300}
+              disabled={busy}
+              placeholder="Adjustment note (optional, logged in Stock activity)"
+              aria-label="Stock adjustment note"
+            />
+          ) : null}
+
+          {promoError || error ? (
             <p role="alert" className="text-xs text-danger">
-              Not changed. {error}
+              Not changed. {promoError ?? error}
             </p>
           ) : null}
         </div>

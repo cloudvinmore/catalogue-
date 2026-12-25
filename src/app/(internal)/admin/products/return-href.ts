@@ -4,6 +4,7 @@ export const ADMIN_PRODUCTS_PATH = '/admin/products';
 
 const ALLOWED_STATUSES = new Set([
   'published',
+  'promotions',
   'out-of-stock',
   'pending-photos',
   'awaiting-approval',

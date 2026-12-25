@@ -6,6 +6,7 @@ import { DealerWatermark } from '@/components/dealer/watermark';
 import { PageBackLink } from '@/components/page-back-link';
 import { OpenAtTop } from '@/components/open-at-top';
 import { PriceToggle } from '@/components/dealer/price-toggle';
+import { PromoStockRefresher } from '@/components/promo-stock-refresher';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { ProductShowcase } from '@/components/product-showcase';
 import { ExtrasActions } from '@/components/product-extras';
@@ -32,7 +33,10 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   // Out of stock (product or colour): viewing stays open; cart, enquiry and photo sharing are closed.
   const oosIds = product.outOfStockVariantIds ?? [];
   const oosSet = new Set(oosIds.map((id) => id.toLowerCase()));
-  const soldOut = stockSummary({ availability: product.specs.availability, out_of_stock_variants: oosIds }, product.variants.map((v) => v.id)) === 'out_of_stock';
+  const isPromo = product.isPromo === true;
+  const soldOut = isPromo
+    ? product.variants.every((v) => v.promoInStock !== true)
+    : stockSummary({ availability: product.specs.availability, out_of_stock_variants: oosIds }, product.variants.map((v) => v.id)) === 'out_of_stock';
   const defaultSku =
     initialSku && product.variants.some((v) => v.variant_sku === initialSku)
       ? initialSku
@@ -46,11 +50,12 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   return (
     <div className="flex flex-col gap-8">
       <OpenAtTop key={`top-${product.id}`} />
+      {isPromo ? <PromoStockRefresher /> : null}
       <DealerWatermark viewer={viewer} />
       {profile ? <RecordRecentView userId={profile.id} scope="dealer" id={product.id} sku={product.sku_code} name={product.name} brand={product.brand} /> : null}
       {/* Phones: the row sits closer to the top bar and the photo, so the name, price, status and swatches fit above the fold. */}
       <div className="-mt-3 -mb-5 flex items-center justify-between gap-3 md:m-0">
-        <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack throughProducts className="mb-0 self-center" />
+        <PageBackLink href={isPromo ? '/dealer/catalogue?brand=promotions' : '/dealer/catalogue'} label={isPromo ? 'Promotions' : 'Catalogue'} preferHistoryBack throughProducts className="mb-0 self-center" />
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </div>
 
@@ -67,6 +72,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         initialSku={initialSku}
         mode="sales"
         outOfStock={soldOut}
+        {...(isPromo ? { isPromo: true, promoAudience: 'dealer' as const } : {})}
         {...(typeof product.specs.availability === 'string' ? { availability: product.specs.availability } : {})}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         protectPhotos
@@ -94,14 +100,25 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         }
         actions={
           <EnquiryActions
-            product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, image: v.images[0] ?? null })) }}
+            product={{
+              id: product.id,
+              sku_code: product.sku_code,
+              name: product.name,
+              variants: product.variants.map((v) => ({
+                id: v.id,
+                variant_sku: v.variant_sku,
+                color_name: v.color_name,
+                image: v.images[0] ?? null,
+                ...(isPromo && v.promoStockVisible != null ? { maxQty: v.promoStockVisible } : {}),
+              })),
+            }}
             initialSku={defaultSku}
             outOfStockVariantIds={oosIds}
             soldOut={soldOut}
             sender={{ firm: org.firm, name: me.full_name, code: me.code }}
             salespersonPhone={phone}
             toOwner={me.role !== 'dealer_owner'}
-            defaultQty={extras?.moqQty || extras?.packQty || 1}
+            defaultQty={isPromo ? 1 : extras?.moqQty || extras?.packQty || 1}
             complaintHref={complaintsOpen ? `/dealer/complaints/new?product=${product.id}` : null}
           />
         }
@@ -135,7 +152,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       />
 
       <Suspense key={product.id} fallback={<SimilarSkeleton />}>
-        <DealerSimilarProducts viewer={viewer} productId={product.id} brand={product.brand} category={product.categories[0]} />
+        <DealerSimilarProducts viewer={viewer} productId={product.id} brand={product.brand} category={product.categories[0]} isPromo={isPromo} />
       </Suspense>
     </div>
   );

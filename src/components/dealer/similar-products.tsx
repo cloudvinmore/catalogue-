@@ -9,13 +9,28 @@ import { pickSimilar } from '@/lib/similar';
  * Dealer product page: the same strip from the dealer views only, so the firm's access rules, this login's prices (or none) and
  * its reference codes apply as on its catalogue. A failed read hides the strip.
  */
-export async function DealerSimilarProducts({ viewer, productId, brand, category }: { viewer: DealerViewer; productId: string; brand: Brand; category?: string }) {
+export async function DealerSimilarProducts({
+  viewer,
+  productId,
+  brand,
+  category,
+  isPromo = false,
+}: {
+  viewer: DealerViewer;
+  productId: string;
+  brand: Brand;
+  category?: string;
+  isPromo?: boolean;
+}) {
   let cards: DealerCard[];
   try {
-    cards = await pickSimilar((opts) => listDealerCatalogueInStock(viewer, { brand, excludeId: productId, ...opts }), category);
+    cards = await pickSimilar(
+      (opts) => listDealerCatalogueInStock(viewer, isPromo ? { promo: true, excludeId: productId, ...opts } : { brand, excludeId: productId, ...opts }),
+      category,
+    );
   } catch (e) {
     console.error('similar products', e);
     return null;
   }
-  return <SimilarStrip items={cards.map((c) => ({ id: c.id, card: <DealerProductCard card={c} virtualize={false} prefetch={false} /> }))} />;
+  return <SimilarStrip items={cards.map((c) => ({ id: c.id, card: <DealerProductCard card={c} showBrand={isPromo} virtualize={false} prefetch={false} /> }))} />;
 }

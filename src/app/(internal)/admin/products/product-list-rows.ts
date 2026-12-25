@@ -16,6 +16,8 @@ export type ProductListVariant = {
   color_name: string;
   color_hex: string | null;
   thumbUrl: string | null;
+  /** Remaining promotional clearance stock (`manage_products` list only; omitted for media-only users). */
+  promo_stock?: number | null;
   /** Precomputed variant DP & MRP (`base + price_delta`), ONLY populated on priced `full` rows with `mrp > 0`. */
   prices?: { dp: number; mrp: number };
 };
@@ -30,6 +32,10 @@ export type ProductListRow = {
   categories: string[];
   publish_status: PublishStatus;
   is_active: boolean;
+  /** True when the model belongs to the Promotions (clearance) catalogue; always false for media-only rows. */
+  is_promo: boolean;
+  /** Optional physical display floor flag for Promotions models; always false for media-only rows. */
+  promo_display_floor: boolean;
   /** Signed address of the first photo. */
   hero: string | null;
   /** Active colour variants with thumbnails (full list only; null for media-only users). */
@@ -78,6 +84,8 @@ async function pricedRows(): Promise<Draft[]> {
       categories: p.categories,
       publish_status: p.publish_status,
       is_active: p.is_active,
+      is_promo: p.is_promo === true,
+      promo_display_floor: p.promo_display_floor !== false,
       heroPath: heroImagePath(p.product_variants),
       // Sorted above: main colour first.
       heroPhotoCount: on[0]?.images.length ?? 0,
@@ -89,6 +97,7 @@ async function pricedRows(): Promise<Draft[]> {
           color_name: v.color_name,
           color_hex: v.color_hex,
           thumbUrl: null,
+          promo_stock: typeof v.promo_stock === 'number' ? v.promo_stock : null,
           ...(mrp > 0 ? { prices: { dp: round2(dp + delta), mrp: round2(mrp + delta) } } : {}),
         };
       }),
@@ -135,6 +144,8 @@ async function mediaRows(): Promise<Draft[]> {
       categories: p.categories,
       publish_status: p.publish_status,
       is_active: p.is_active,
+      is_promo: false,
+      promo_display_floor: false,
       heroPath: p.hero_path,
       heroPhotoCount: (on.find((v) => v.is_hero) ?? on[0])?.images?.length ?? 0,
       variantDrafts: null,
