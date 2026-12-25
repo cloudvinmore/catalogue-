@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
-import { formatBrandLabel, type ProductDetail } from '@/lib/catalogue-shared';
+import type { ProductDetail } from '@/lib/catalogue-shared';
 import { PageBackLink } from '@/components/page-back-link';
 import { OpenAtTop } from '@/components/open-at-top';
 import { InterestTracker } from '@/components/interest-tracker';
@@ -11,7 +11,6 @@ import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import { ExtrasActions } from '@/components/product-extras';
-import { PhotoMark } from '@/components/staff/photo-mark';
 import { StaffWatermark } from '@/components/staff/watermark';
 import { markPolicy } from '@/lib/staff-marks';
 import { Alert } from '@/components/ui/card';
@@ -122,26 +121,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
               model: {
                 ...extras.model,
                 poster: hero,
-                brandLabel: formatBrandLabel(detail.brand),
-                ...(!presenting ? { productCode: detail.sku_code } : {}),
                 ...(typeof detail.specs.dimensions === 'string' ? { dimensions: detail.specs.dimensions } : {}),
-                ...(detail.variants.length > 1 ? { manyColours: true } : {}),
-                ...(marked && viewer.priced
-                  ? {
-                      refCode: ref,
-                      roomWatermark: marks.watermark ? <StaffWatermark profile={viewer.profile} place="lightbox" /> : <PhotoMark />,
-                    }
-                  : {}),
-                ...(marked
-                  ? {
-                      overlay: (
-                        <>
-                          {marks.watermark ? <StaffWatermark profile={viewer.profile} place="lightbox" /> : <PhotoMark />}
-                          <RefTag code={ref} className="absolute top-3 right-3" />
-                        </>
-                      ),
-                    }
-                  : {}),
               },
             }
           : {})}

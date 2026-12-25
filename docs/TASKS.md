@@ -1544,18 +1544,17 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [ ] Check on a phone and tablet: brand strip crop and first product row.
 - [ ] Before go-live: `npx tsx scripts/seed-us-test-data.ts --remove --yes`.
 
-### 3D viewer and "View in your room" (2026-12-24, migration 064; Room Camera Studio upgrade 2026-12-25, zero SQL)
+### 3D viewer and "View in your room" (2026-12-24, migration 064; simplified native AR 2026-12-25, zero SQL)
 - [x] Migration 064: model columns, two read views, storage folder and file types, mirrored in 001 / 002.
 - [x] View in 3D on staff and dealer product pages; viewer with reset, auto-spin, size, room view and a QR code on computers.
 - [x] 3D model upload for managers and Digital Marketing, with a preview, real size, Floor / Wall and an optional iPhone file.
 - [x] `064_product_3d_ar_models.sql` applied on Cloud, every value in its check row as expected (confirmed by the owner, 2026-12-24).
 - [x] `npm run dealer:probe` with test dealer DL9001: every check passes (2026-12-24).
-- [x] **Dual-Mode Room Camera Studio + Upgraded 1:1 Floor AR (2026-12-25, zero SQL, zero new deps)**:
-  - Default "View in your room" now launches full-screen **Room Camera Studio** (`components/ar/room-camera-studio.tsx` + `room-three-stage.tsx`): instant 0-second live rear camera feed with transparent Three.js overlay, bounding-box auto-normalization (`45%–52%` viewport height), hard viewport clamping (`0.30×–2.20×`), jump-protected drag/pinch, and strict `MediaStreamTrack` / WebGL cleanup on close, unmount, and tab hide (`visibilitychange`).
-  - Top-right `⋮` frosted action menu with `Take a photo` (uncluttered Photo Mode + Camera Shutter + `Clean photo` / `Showroom card` composite engine `lib/ar/capture-room-photo.ts` + Preview Sheet with `Save to gallery` & `Download photo`), `Edit furniture` (`RoomEditDrawer`: `Size & Move` with 4-way tap/hold pad, `Rotate & Angle`, `Light & Shadow`), `Freeze room` / `Resume live camera`, `Lock position`, `Before / After` compare, and `Reset placement`.
-  - Upgraded native `1:1 Floor AR` (`product-3d-viewer.tsx`, `product-3d-modal.tsx`): `ar-scale="auto"` by default with a `1:1 Lock` toggle, WebXR `dom-overlay` tracking hint + 1-tap `Use Room Studio instead` escape hatch, and `xr-spatial-tracking=(self)` in `Permissions-Policy`.
-  - Verified via `scripts/check-ar-studio.ts` (48/48 math/clamp/crop checks), headless Chrome across `375×812`, `768×1024`, `1280×800` (75/75 checks + screenshot visual audit), `check-bundle.ts` (0 KB 3D first-load leak), `typecheck`, `lint`, and `build`.
-- [ ] Real-phone pass once pushed: test Room Camera Studio (congested room, `⋮` → Take a photo → Save to gallery, Edit Drawer, Freeze room) and 1:1 Floor AR on physical Android Chrome and iPhone Safari.
+- [x] **Simplified 360° Studio + Native Real AR (2026-12-25, zero SQL, zero new deps)**:
+  - Removed the fake Three.js-over-`<video>` Room Camera Studio (`components/ar/*`, `lib/ar/*`, `types/three-studio.d.ts`, `scripts/check-ar-studio.ts`, `.studio-range` CSS) and all watermarks / `Ref ·` overlays from the 3D/AR modal.
+  - Fixed native real AR in `product-3d-viewer.tsx`: `ar-modes="scene-viewer quick-look webxr"` (Google Scene Viewer first on Android for ARCore Depth + Instant Placement + native Photo/Video capture; Apple AR Quick Look on iPhone; WebXR fallback), `ar-scale="auto"` (smooth auto-fit + pinch-resize/move/rotate in small rooms; `ios-src` never appends `#allowsContentScaling=0`), `poster`, `touch-action="pan-y"`, `interaction-prompt="auto"`, and `auto-rotate-delay="1200"`.
+  - Restored ultra-minimal `product-3d-modal.tsx`: clean top bar (Product Name + optional dimensions + single 44×44px Close button), clean 3D stage, and calm bottom bar (`Reset view` + `Auto-spin` icon controls on left, single **`View in your room`** pill CTA on right, or quiet **`View in your room on phone`** QR fallback when `canActivateAR` is false).
+- [ ] Real-phone pass once pushed: verify Google Scene Viewer on Android and Apple AR Quick Look on iPhone (auto-fit, pinch-resize/rotate in small rooms, native photo & video capture).
 
 ### V3 Polish — Batches A, B (Migration 065), and C (2026-12-24)
 - [x] **Batch A (`3d18430`, zero SQL):** selling flow, quotations (GST state confirmation, missing bank notice, PDF bank details, Valid until), customers (grouped follow-ups, Add follow-up modal, GSTIN for unregistered dealers, Clear all, unified `"Incomplete profile"`), catalogue (`"Available to order"`, available-first search), and sign-in doors (inline password prompt preserving typed ID).
