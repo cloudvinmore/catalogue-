@@ -7,7 +7,7 @@ import { ImageOff, TriangleAlert } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { RelativeTime } from '@/components/relative-time';
-import { BrandBadge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { formatINR, marginIsNegative } from '@/lib/money';
@@ -26,7 +26,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /**
  * Submitted products and change requests, oldest first. Only whoever publishes products reaches this list. A row opens its own
- * review ("Review & Approve", the only place a price can be corrected); ticked rows are approved together as they stand, after a
+ * review ("Review & approve", the only place a price can be corrected); ticked rows are approved together as they stand, after a
  * second tap that says how many go live.
  */
 export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Record<string, string> }) {
@@ -176,11 +176,14 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                 </span>
                 <div className="ml-2 min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{r.name}</p>
-                  <p className="truncate text-xs text-muted">
-                    <span translate="no">{r.sku}</span> · {r.colours} {r.colours === 1 ? 'colour' : 'colours'} · {r.kind === 'update' ? 'Change request' : 'New product'}
+                  <p className="flex min-w-0 items-baseline gap-2 text-xs text-muted">
+                    <BrandMark brand={r.brand} className="shrink-0" />
+                    <span translate="no" className="min-w-0 truncate tabular-nums">{r.sku}</span>
+                  </p>
+                  <p className="text-xs text-muted">
+                    {r.kind === 'update' ? 'Change request' : 'New product'}, {r.colours} {r.colours === 1 ? 'colour' : 'colours'}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] tabular-nums text-ink">
-                    <BrandBadge brand={r.brand} />
                     <span>MRP {formatINR(r.mrp)}</span>
                     <span>DP {formatINR(r.dp)}</span>
                     <span>GST {r.gst}%</span>
@@ -194,7 +197,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                     </p>
                   ) : null}
                   <p className="mt-1 text-xs break-words text-muted">
-                    {r.submitter} · <RelativeTime iso={r.at} />
+                    {r.submitter}, <RelativeTime iso={r.at} />
                   </p>
                   {problems[r.key] ? (
                     <p role="alert" className="mt-1.5 text-[13px] break-words text-danger">
@@ -203,8 +206,8 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                   ) : null}
                 </div>
               </div>
-              <Link href={r.href} className={buttonVariants({ className: 'ml-12 sm:ml-0 sm:shrink-0' })}>
-                Review &amp; Approve
+              <Link href={r.href} className={buttonVariants({ className: 'ml-3 sm:ml-0 sm:shrink-0' })}>
+                Review &amp; approve
               </Link>
             </li>
           );

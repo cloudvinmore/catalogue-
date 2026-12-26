@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils';
 import { DealerNotice, type DealerMessage } from './staff-approval';
 import { STATUS_DOT, day, deviceState, formatDealerPhone, priceSummary, priceTierBadge, seatsUsed, when } from './dealer-format';
 
-function telHref(raw: string): string {
+export function telHref(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (digits.length === 10) return `tel:+91${digits}`;
   if (digits.length === 12 && digits.startsWith('91')) return `tel:+${digits}`;

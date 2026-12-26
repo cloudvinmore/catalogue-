@@ -262,7 +262,8 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
               </h2>
               {s.note ? <p className="text-sm text-muted">{s.note}</p> : null}
             </div>
-            <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-contact">
+            {/* Two across from 768px; a last one on its own takes the row. */}
+            <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {s.rows.map((r) => {
                 const body = (
                   <span className="min-w-0 flex-1">
@@ -274,14 +275,14 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
                   </span>
                 );
                 return (
-                  <li key={r.key}>
+                  <li key={r.key} className="flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-contact md:last:odd:col-span-2">
                     {r.href ? (
-                      <Link href={r.href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2 sm:px-5">
+                      <Link href={r.href} className="flex min-h-16 flex-1 items-start gap-3 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2">
                         {body}
-                        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+                        <ChevronRight className="size-4 shrink-0 self-center text-muted" aria-hidden />
                       </Link>
                     ) : (
-                      <div className="flex min-h-16 items-center px-4 py-3 sm:px-5">{body}</div>
+                      <div className="flex min-h-16 flex-1 items-start px-4 py-3">{body}</div>
                     )}
                   </li>
                 );

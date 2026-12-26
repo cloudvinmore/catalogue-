@@ -130,34 +130,57 @@ function Overview({ tabs, counts, graphics, needs }: { tabs: PendingTab[]; count
       <div className="grid items-start gap-6 md:grid-cols-2">
         {groups.map(({ g, items }) => {
           const red = g === 'decide' || (g === 'tidy' && graphics);
+          // What waits is listed; an empty queue is still one tap away, but takes no row.
+          const live = items.filter((t) => TAB[t].count(counts) > 0 || (t === 'details' && needs.some((x) => x.count)));
+          const quiet = items.filter((t) => !live.includes(t));
           return (
             <section key={g} aria-labelledby={`pending-${g}`} className="flex min-w-0 flex-col gap-2.5">
               <h2 id={`pending-${g}`} className="flex items-baseline justify-between gap-3 px-1 text-lg font-semibold text-ink">
                 {title(g)}
               </h2>
-              <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-contact">
-                {items.map((t) => {
-                  const Icon = TAB[t].icon;
-                  const n = TAB[t].count(counts);
-                  const split = t === 'details' ? needs.filter((x) => x.count) : [];
-                  if (split.length) {
-                    return split.map((x) => (
-                      <SettingsRow key={x.key} href={`/pending?tab=details&need=${x.key}`} icon={NEED_ICON[x.key]} label={x.label} value={x.note} badge={<span className="text-[15px] font-medium text-ink-2 tabular-nums">{x.count}</span>} className="min-h-16" />
-                    ));
-                  }
-                  return (
-                    <SettingsRow
-                      key={t}
-                      href={`/pending?tab=${t}`}
-                      icon={<Icon />}
-                      label={labelOf(t, counts)}
-                      value={noteOf(t, counts)}
-                      badge={n ? red && !(graphics && t === 'details') ? <CountBadge n={n} /> : <span className="text-[15px] font-medium text-ink-2 tabular-nums">{n}</span> : <span className="shrink-0 text-sm text-muted">None waiting</span>}
-                      className="min-h-16"
-                    />
-                  );
-                })}
-              </div>
+              {live.length ? (
+                <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-contact">
+                  {live.map((t) => {
+                    const Icon = TAB[t].icon;
+                    const n = TAB[t].count(counts);
+                    const split = t === 'details' ? needs.filter((x) => x.count) : [];
+                    if (split.length) {
+                      return split.map((x) => (
+                        <SettingsRow key={x.key} href={`/pending?tab=details&need=${x.key}`} icon={NEED_ICON[x.key]} label={x.label} value={x.note} badge={<span className="text-[15px] font-medium text-ink-2 tabular-nums">{x.count}</span>} className="min-h-16" />
+                      ));
+                    }
+                    return (
+                      <SettingsRow
+                        key={t}
+                        href={`/pending?tab=${t}`}
+                        icon={<Icon />}
+                        label={labelOf(t, counts)}
+                        value={noteOf(t, counts)}
+                        badge={red && !(graphics && t === 'details') ? <CountBadge n={n} /> : <span className="text-[15px] font-medium text-ink-2 tabular-nums">{n}</span>}
+                        className="min-h-16"
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+              {quiet.length ? (
+                <div className="flex flex-col gap-1.5">
+                  <p className="px-1 text-sm text-muted">{live.length ? 'Nothing else waiting in' : 'Nothing waiting in'}</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {quiet.map((t) => {
+                      const Icon = TAB[t].icon;
+                      return (
+                        <li key={t}>
+                          <Link href={`/pending?tab=${t}`} className="press-sm inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-[13px] font-medium text-ink-2 hover:border-line-strong hover:text-ink">
+                            <Icon className="size-4 text-muted" aria-hidden />
+                            {labelOf(t, counts)}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
             </section>
           );
         })}

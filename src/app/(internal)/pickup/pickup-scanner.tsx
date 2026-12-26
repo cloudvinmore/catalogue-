@@ -1,12 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { QrCode } from 'lucide-react';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { QrScanner } from '@/components/qr-scanner';
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/form';
+import { Input, Label } from '@/components/ui/form';
 import { parsePickupQr } from '@/lib/qr/payload';
 
 export function PickupScanner({ startOpen = true }: { /** False: the camera waits for a tap. */ startOpen?: boolean }) {
@@ -15,6 +15,7 @@ export function PickupScanner({ startOpen = true }: { /** False: the camera wait
   const [rejected, setRejected] = useState(false);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const inputId = useId();
   const hosts = () => (typeof window === 'undefined' ? [] : [window.location.host]);
 
   function open(text: string, fromCamera: boolean) {
@@ -43,22 +44,35 @@ export function PickupScanner({ startOpen = true }: { /** False: the camera wait
           <QrCode aria-hidden /> Scan a pickup QR
         </Button>
       )}
+      {/* The box and its button share one row, so the whole fallback stays clear of the dock. */}
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
           open(typed, false);
         }}
       >
-        <Field label="Type pickup code or link" hint="Use this if the camera does not work." error={error ?? undefined}>
-          <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
-        </Field>
-        <div>
-          <Button type="submit" variant="outline" disabled={!typed.trim()}>
-            Open pickup
+        <Label htmlFor={inputId}>Type pickup code or link</Label>
+        <div className="flex items-center gap-2">
+          <Input
+            id={inputId}
+            className="min-w-0 flex-1"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${inputId}-note`}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <Button type="submit" variant="outline" className="shrink-0" disabled={!typed.trim()} aria-label="Open pickup">
+            Open
           </Button>
         </div>
+        <p id={`${inputId}-note`} role={error ? 'alert' : undefined} className={error ? 'text-[13px] font-medium text-danger' : 'text-[13px] text-muted'}>
+          {error ?? 'Use this if the camera does not work.'}
+        </p>
       </form>
     </>
   );

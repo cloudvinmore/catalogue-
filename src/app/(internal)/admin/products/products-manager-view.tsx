@@ -10,6 +10,7 @@ import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { PointMenu } from '@/components/ui/action-menu';
 import { SearchField } from '@/components/search-field';
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/form';
@@ -18,7 +19,6 @@ import { runSafeAction } from '@/lib/net-action';
 import { matchesWords, searchWords } from '@/lib/search-normalize';
 import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { BRANDS } from '@/lib/types';
-import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { ActionBar, CancelButton } from './action-bar';
 import { bulkProductLifecycle, deleteProduct, hideProduct, loadVariantThumbs, restoreProductToInStock, setProductPromoState, setProductStockState } from './actions';
@@ -141,7 +141,7 @@ function LetterRail({
   const at = shownLetter ? LETTERS.indexOf(shownLetter as (typeof LETTERS)[number]) : -1;
 
   return (
-    <div ref={outerRef} aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-6 sm:w-8">
+    <div ref={outerRef} aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-8 max-lg:hidden">
       <div ref={stickyRef} className="sticky top-[4.5rem] h-[min(22rem,calc(100dvh-11.5rem))] sm:h-[min(34rem,calc(100dvh-11.5rem))]">
         <div
           ref={ref}
@@ -174,7 +174,7 @@ function LetterRail({
                 }
               }}
               className={cn(
-                'flex w-full flex-1 items-center justify-center text-[10px] leading-none sm:text-xs',
+                'flex w-full flex-1 items-center justify-center text-xs leading-none',
                 available.has(l) ? 'font-semibold text-ink-2' : 'pointer-events-none text-muted/30',
                 l === active && 'text-primary',
               )}
@@ -225,7 +225,7 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
 
 /**
  * Redesigned `/admin/products` manager view:
- * - Row 1: Search + `Filters` dialog button on `< lg` (inline Brand, Category, Colour & Sort on `lg:` so nothing wraps!)
+ * - Row 1: Search + `Filters` + `Select` on one line (inline Brand, Category, Colour & Sort from `lg`)
  * - Row 2: Single scrollable quick-status rail (`All`, `Out of stock`, and active secondary tabs only)
  * - Dedicated Colour Filter Strip (visible whenever `Out of stock` is selected, or inside `Filters` for any view!)
  * - Compact scannable colour-aware cards (3–4 fit on a 375×812 screen!) with subtle OOS tints & sibling stock controls.
@@ -318,11 +318,6 @@ export function ProductsManagerView({
   const [limit, setLimit] = useState(PAGE);
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
   const clearLetter = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const statusRailRef = useRef<HTMLDivElement>(null);
-  const colorRailRef = useRef<HTMLDivElement>(null);
-  useScrollFade(statusRailRef);
-  useScrollFade(colorRailRef);
-
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastParamsRef = useRef(normalizedParams);
   const pendingUrlWrites = useRef<string[]>([]);
@@ -942,12 +937,12 @@ export function ProductsManagerView({
       {/* 2-Tier Smart Toolbar */}
       <div className="flex flex-col gap-2">
         {/* Row 1: Search + Filters button (< lg) OR inline Brand / Category / Colour / Sort (lg+) */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <SearchField
             name="product-search"
             label="Search products by name, code or colour"
-            placeholder="Search name or code"
-            className="min-w-0 flex-1 max-sm:basis-full"
+            placeholder="Name or code"
+            className="min-w-0 flex-1"
             value={q}
             onChange={(v) => apply(setQ, v)}
           />
@@ -959,14 +954,14 @@ export function ProductsManagerView({
             aria-label={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
             aria-haspopup="dialog"
             className={cn(
-              'press-sm relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:hidden',
+              'press-sm relative inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border text-sm font-semibold whitespace-nowrap transition-colors sm:px-3.5 lg:hidden',
               activeFilterCount > 0
                 ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink'
                 : 'border-field bg-surface text-ink hover:bg-tint',
             )}
           >
             <SlidersHorizontal aria-hidden className="size-4" />
-            <span>Filters</span>
+            <span className="max-sm:hidden">Filters</span>
             {activeFilterCount > 0 ? <span className="tabular-nums">{activeFilterCount}</span> : null}
           </button>
 
@@ -1027,7 +1022,6 @@ export function ProductsManagerView({
               className={cn(
                 'press-sm inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-45',
                 selecting ? 'border-primary/45 bg-primary/[0.1] font-semibold text-ink' : 'border-field bg-surface text-ink hover:bg-tint',
-                'max-sm:ml-auto',
               )}
             >
               <ListChecks aria-hidden className="size-4 max-sm:hidden" />
@@ -1037,13 +1031,8 @@ export function ProductsManagerView({
         </div>
 
         {/* Row 2: Single scrollable quick-status rail */}
-        <div
-          ref={statusRailRef}
-          role="group"
-          aria-label="Status"
-          className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0"
-        >
-          <div className="flex w-max items-center gap-1.5">
+        <ScrollRail as="div" className="-mx-4 px-4 py-1 md:mx-0 md:px-0.5">
+          <div role="group" aria-label="Status" className="flex w-max items-center gap-1.5">
             {statusItems.map((s) => {
               const on = status === s.slug;
               const count = statusCounts[s.slug];
@@ -1071,10 +1060,10 @@ export function ProductsManagerView({
               );
             })}
           </div>
-        </div>
+        </ScrollRail>
 
-        {/* Quiet link to the dedicated Promotions & stock workspace (keeps /admin/products uncluttered) */}
-        {canManagePromo ? (
+        {/* On the Promotions view only: the way to the stock board. Everywhere else it is in ⋯, so the list starts higher. */}
+        {canManagePromo && status === 'promotions' ? (
           <Link
             href="/admin/promotions"
             className="press-sm flex min-h-11 items-center justify-between gap-3 rounded-card border border-line bg-surface px-3.5 py-2 text-sm text-ink shadow-contact transition-colors hover:border-line-strong hover:bg-tint/45"
@@ -1096,13 +1085,8 @@ export function ProductsManagerView({
 
         {/* Dedicated Colour Filter Strip (always shown on Out of stock; shown as active pill when filtering by colour elsewhere) */}
         {full && oosView && colourOptions.length > 0 ? (
-          <div
-            ref={colorRailRef}
-            role="group"
-            aria-label="Filter out-of-stock products by colour"
-            className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0"
-          >
-            <div className="flex w-max items-center gap-1.5">
+          <ScrollRail as="div" className="-mx-4 px-4 py-1 md:mx-0 md:px-0.5">
+            <div role="group" aria-label="Filter out-of-stock products by colour" className="flex w-max items-center gap-1.5">
               <button
                 type="button"
                 aria-pressed={!colorNorm}
@@ -1143,7 +1127,7 @@ export function ProductsManagerView({
                 );
               })}
             </div>
-          </div>
+          </ScrollRail>
         ) : !oosView && colorNorm ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -1197,7 +1181,7 @@ export function ProductsManagerView({
         </EmptyState>
       ) : (
         <div className="relative">
-          <div className={cn(railOn && 'pr-7 sm:pr-9')}>
+          <div className={cn(railOn && 'lg:pr-9')}>
             <div className="overflow-clip rounded-card border border-line bg-surface shadow-contact">
               {groups.map((g) => (
                 <section key={g.letter ?? 'all'} id={g.letter ? `az-${g.letter === '#' ? 'other' : g.letter}` : undefined} className="-scroll-mt-6">

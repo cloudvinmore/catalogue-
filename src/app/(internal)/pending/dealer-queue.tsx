@@ -50,6 +50,12 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
       if (res.ok) settled(key);
     });
 
+  const manage = (
+    <Link href="/admin/dealers" className={buttonVariants({ variant: 'outline' })}>
+      Manage all dealers
+    </Link>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <DealerNotice message={msg} />
@@ -97,14 +103,12 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
           ))}
         </ul>
       ) : staff.length ? null : (
-        <EmptyState icon={<CheckCheck />} title="No dealer is waiting">
+        <EmptyState icon={<CheckCheck />} title="No dealer is waiting" actions={manage}>
           New registrations, team logins and requests for more seats appear here.
         </EmptyState>
       )}
 
-      <Link href="/admin/dealers" className={buttonVariants({ variant: 'outline', className: 'self-start' })}>
-        Manage all dealers
-      </Link>
+      {approvals.length || seats.length || staff.length ? <div className="self-start">{manage}</div> : null}
 
       {approving ? (
         <ApproveDealerDialog

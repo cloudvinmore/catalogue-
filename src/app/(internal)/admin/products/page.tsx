@@ -31,7 +31,8 @@ export default async function ProductsPage() {
   const rejected = rows.filter((r) => r.publish_status === 'REJECTED').length;
   const waiting = rows.length - live - hidden - rejected;
   const breakdown = [`${live} live`, hidden && `${hidden} hidden`, waiting && `${waiting} waiting`, rejected && `${rejected} rejected`].filter(Boolean).join(', ');
-  const summary = rows.length === live ? `${live} live` : `${rows.length} total (${breakdown})`;
+  // The total is already on the All pill below, so the line says only how it splits.
+  const summary = breakdown;
   const owner = profile.role === 'super_admin';
   // Secondary tools: Promotions & stock (for Owner & manage_products managers), bulk sheet, shades, banners, QR stickers.
   const secondary = [

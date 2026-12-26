@@ -1644,5 +1644,15 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Customers, quotations, complaints: compact cards, two columns on tablet, summary straight after the lines, two-decimal rupees, dialogs with pinned footers.
 - [x] Checked with made-up data on a production build at both sizes: no sideways scroll, one bottom bar, no control under 44px on the screens opened. All pure checks, typecheck, lint and build exit 0.
 - [ ] Real phone: open "View in your room" and take a photo (no desktop browser can prove this).
-- [ ] React #418 (hydration) appears on a small share of full page loads, before this wave as well. Find the cause.
+- [ ] React #418 (hydration): looked for again in Wave 2, not reproduced (see below).
 - [ ] Owner: say what the colour codes RDB and WB mean.
+
+### Wave 2: Manager and Operations screens on phone and tablet (2026-12-26, zero SQL, zero new deps)
+- [x] Promotions & stock: `Add` + `⋯`, one 4-figure strip, search and filter rail, `BrandMark`, codes on every colour, two columns on tablet.
+- [x] Products: one toolbar row (Filters beside Search), scrolling status rail, amber partial-stock switch, full codes, A–Z rail from 1024px only.
+- [x] Dealers: two-badge cards with `⋯`, `90000 80010` phones, two columns on tablet, flatter seat requests.
+- [x] Team and Pending: cards in two columns on tablet, empty queues fold into links, calmer approval cards.
+- [x] Operations: no buttons that repeat the dock, two columns on tablet (home, tasks, driver pickups), aligned pickup card, typed pickup code above the dock.
+- [x] Checked on a production build against a stand-in with made-up data (deleted afterwards; Cloud never touched) at 390 x 844 and 768 x 1024: no sideways scroll, no control under 44px on the screens measured, no price on any Operations screen. AR, promotions, password, catalogue-access and bundle checks, typecheck and build exit 0; lint has no errors (one warning inside `ui-audit-captures/`).
+- [ ] React #418: not reproduced in more than 250 loads on the production build (manager and warehouse screens, slowed processor, slow network without cache, slow and uneven database answers), so nothing was changed for it. Unproven candidates for Wave 3, each a date formatted without `timeZone` (server and browser can disagree): `src/components/returning-visitor-card.tsx:11`, `src/components/passkey-manager.tsx:13`, `src/components/gst-health-card.tsx:112`; and `src/lib/promo-shared.ts` (`promoCampaignStatus` defaults to `Date.now()`). Next step if it returns: note the page and whether the message says `text` or `HTML`.
+- [ ] Not verified on a real phone or tablet, or with real Cloud data.

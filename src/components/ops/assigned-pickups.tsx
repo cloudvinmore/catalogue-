@@ -1,9 +1,12 @@
-import { MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
+import { MapPin, MessageCircle, Phone } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { mapsHref } from '@/lib/ops/maps';
 import { listMyAssignedPickups } from '@/lib/ops/my-pickups';
 import { TicketNo } from '@/components/complaints/ticket-no';
 import { whatsappHref } from '@/lib/customer-shared';
+
+// Icon over word, three across: one short row on a phone, each a comfortable target.
+const ACTION = buttonVariants({ variant: 'outline', className: 'h-auto min-h-14 w-full flex-col gap-1 px-1 py-2 text-[13px]' });
 
 /** The pickups dispatch gave this person, above the QR scanner. `quiet`: with none it draws nothing (Home). */
 export async function AssignedPickups({ quiet = false, heading = true }: { quiet?: boolean; /** False where the page's own title says it. */ heading?: boolean }) {
@@ -46,36 +49,39 @@ export async function AssignedPickups({ quiet = false, heading = true }: { quiet
                   <span className="font-semibold">This is a replacement.</span> Ask dispatch if the new item goes with you.
                 </p>
               ) : null}
-              <dl className="grid gap-2 rounded-field bg-tint p-3 text-sm">
-                <div className="flex items-baseline justify-between gap-3">
+              {/* Hairlines, not a box inside the card: label and value share one baseline on both rows. */}
+              <dl className="divide-y divide-line border-y border-line text-sm">
+                <div className="flex items-baseline justify-between gap-3 py-2">
                   <dt className="shrink-0 text-muted">Item</dt>
                   <dd className="min-w-0 text-right font-medium break-words text-ink">{p.item_label ?? 'Ask the dealer'}</dd>
                 </div>
                 {p.vehicle_no ? (
-                  <div className="flex items-baseline justify-between gap-3">
-                    <dt className="flex shrink-0 items-center gap-1.5 text-muted">
-                      <Truck className="size-4" aria-hidden /> Vehicle
-                    </dt>
+                  <div className="flex items-baseline justify-between gap-3 py-2">
+                    <dt className="shrink-0 text-muted">Vehicle</dt>
                     <dd className="min-w-0 text-right font-semibold break-words text-ink tabular-nums" translate="no">
                       {p.vehicle_no}
                     </dd>
                   </div>
                 ) : null}
               </dl>
-              {map ? (
-                <a href={map} target="_blank" rel="noreferrer" aria-label={`Open ${p.firm_name} in Maps`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
-                  <MapPin aria-hidden /> Open in Maps
-                </a>
-              ) : null}
-              {phone ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <a href={`tel:${phone}`} aria-label={`Call ${p.firm_name}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
-                    <Phone aria-hidden /> Call
-                  </a>
-                  {/* A plain chat with no message: nothing about the ticket is put in a link. */}
-                  <a href={whatsappHref(phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${p.firm_name}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
-                    <MessageCircle aria-hidden /> WhatsApp
-                  </a>
+              {map || phone ? (
+                <div className="grid auto-cols-fr grid-flow-col gap-2">
+                  {map ? (
+                    <a href={map} target="_blank" rel="noreferrer" aria-label={`Open ${p.firm_name} in Maps`} className={ACTION}>
+                      <MapPin aria-hidden /> Maps
+                    </a>
+                  ) : null}
+                  {phone ? (
+                    <>
+                      <a href={`tel:${phone}`} aria-label={`Call ${p.firm_name}`} className={ACTION}>
+                        <Phone aria-hidden /> Call
+                      </a>
+                      {/* A plain chat with no message: nothing about the ticket is put in a link. */}
+                      <a href={whatsappHref(phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${p.firm_name}`} className={ACTION}>
+                        <MessageCircle aria-hidden /> WhatsApp
+                      </a>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
             </li>

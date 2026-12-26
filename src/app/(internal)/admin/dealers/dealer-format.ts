@@ -12,12 +12,12 @@ export const OFFLINE = { ok: false as const, error: OFFLINE_ERROR };
 
 export const STATUS_DOT: Record<DealerStatus, string> = { PENDING: 'bg-accent', ACTIVE: 'bg-ok', SUSPENDED: 'bg-muted', REVOKED: 'bg-danger' };
 
-/** Formats a 10-digit Indian mobile number cleanly ("+91 98470 12345"); preserves other inputs trimmed. */
+/** Formats a 10-digit Indian mobile number as people read it ("98470 12345", DESIGN.md); preserves other inputs trimmed. */
 export function formatDealerPhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const digits = raw.replace(/\D/g, '');
   const local = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
-  if (local.length === 10) return `+91 ${local.slice(0, 5)} ${local.slice(5)}`;
+  if (local.length === 10) return `${local.slice(0, 5)} ${local.slice(5)}`;
   return raw.trim() || null;
 }
 

@@ -1,23 +1,24 @@
 'use client';
 
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/components/app-link';
-import { History, ImageOff, Loader2, MapPin, Minus, Pencil, Plus, RotateCcw, SearchX, Settings2, Tag } from 'lucide-react';
+import { Eye, History, ImageOff, Loader2, MapPin, Minus, PackagePlus, Pencil, Plus, RotateCcw, SearchX, Settings2, Tag } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { PageBackLink } from '@/components/page-back-link';
 import { SearchField } from '@/components/search-field';
 import { ActionMenu } from '@/components/ui/action-menu';
-import { BrandBadge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FILTER_ON } from '@/components/ui/pill-styles';
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { runSafeAction } from '@/lib/net-action';
 import { formatPromoWindow, promoCampaignStatus, type PromoSettings } from '@/lib/promo-shared';
 import { matchesWords, searchWords } from '@/lib/search-normalize';
-import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { savePromoProductAction, type PromoSaveResult } from './actions';
 import { AddPromoDialog, type PromoAdminItem } from './add-promo-dialog';
@@ -26,11 +27,11 @@ import { PromoSettingsDialog } from './promo-settings-dialog';
 
 type StockFilter = 'all' | 'in-stock' | 'low-stock' | 'sold-out' | 'in-drafts' | 'floor' | 'app-only';
 
-const STATUS_BADGE: Record<'live' | 'scheduled' | 'ended' | 'paused', { label: string; className: string }> = {
-  live: { label: 'Live', className: 'border-ok/30 bg-ok/[0.08] text-ok' },
-  scheduled: { label: 'Scheduled', className: 'border-gold/45 bg-gold-soft/75 text-gold-ink' },
-  ended: { label: 'Ended', className: 'border-line bg-tint text-muted' },
-  paused: { label: 'Off', className: 'border-line bg-tint text-muted' },
+const STATUS_BADGE: Record<'live' | 'scheduled' | 'ended' | 'paused', { label: string; dot: string; text: string }> = {
+  live: { label: 'Live', dot: 'bg-ok', text: 'text-ok' },
+  scheduled: { label: 'Scheduled', dot: 'bg-gold', text: 'text-gold-ink' },
+  ended: { label: 'Ended', dot: 'bg-line-strong', text: 'text-ink-2' },
+  paused: { label: 'Off', dot: 'bg-line-strong', text: 'text-ink-2' },
 };
 
 const totalPieces = (item: PromoAdminItem, draft?: Record<string, number>) =>
@@ -40,8 +41,8 @@ const totalInDraft = (item: PromoAdminItem) => item.variants.reduce((sum, v) => 
 
 /**
  * Dedicated Manager & Owner stock board (`/admin/promotions`).
- * Direct inline per-colour fixed stock steppers with instant per-model Save,
- * 4-cell hairline KPI filter strip, 1-tap `+ Add from catalogue`, Settings dialog, and Activity ledger sheet.
+ * Three rows before the list (title with `+ Add` and ⋯, one slim four-figure strip that filters, search with the filter rail),
+ * then per-colour fixed stock steppers with instant per-model Save. Settings, stock activity and the live page sit under ⋯.
  */
 export function PromotionsManagerView({
   initialItems,
@@ -88,8 +89,6 @@ export function PromotionsManagerView({
   const [returnError, setReturnError] = useState<string | null>(null);
 
   const deferredQ = useDeferredValue(q);
-  const pillRailRef = useRef<HTMLDivElement>(null);
-  useScrollFade(pillRailRef);
 
   const metrics = useMemo(() => {
     let pieces = 0;
@@ -294,9 +293,10 @@ export function PromotionsManagerView({
   const pills: { key: StockFilter; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: metrics.models },
     { key: 'in-stock', label: 'In stock', count: metrics.inStock },
-    { key: 'low-stock', label: 'Low stock (≤ 2)', count: metrics.lowStock },
+    { key: 'low-stock', label: 'Low stock', count: metrics.lowStock },
     { key: 'sold-out', label: 'Sold out', count: metrics.soldOut },
-    ...(metrics.inDrafts > 0 ? [{ key: 'in-drafts' as const, label: 'In drafts', count: items.filter((i) => totalInDraft(i) > 0).length }] : []),
+    // Chosen from the strip above: it gets its own pill only while it is on, so the rail always names the view.
+    ...(filter === 'in-drafts' ? [{ key: 'in-drafts' as const, label: 'In drafts', count: items.filter((i) => totalInDraft(i) > 0).length }] : []),
     ...(hasMixedFloor
       ? [
           { key: 'floor' as const, label: 'On G3 floor', count: metrics.onFloor },
@@ -305,152 +305,98 @@ export function PromotionsManagerView({
       : []),
   ];
 
+  /** The strip: four figures on one line, each a filter. `marks` is off where the tint would double the rail's. */
+  const figures: { key: StockFilter; label: string; value: number; marks: boolean; tone?: string }[] = [
+    { key: 'all', label: 'Models', value: metrics.models, marks: false },
+    { key: 'in-stock', label: 'Pieces', value: metrics.pieces, marks: false },
+    { key: 'in-drafts', label: 'In drafts', value: metrics.inDrafts, marks: true, tone: metrics.inDrafts > 0 ? 'text-gold-ink' : undefined },
+    { key: 'sold-out', label: 'Sold out', value: metrics.soldOut, marks: true, tone: metrics.soldOut > 0 ? 'text-danger' : undefined },
+  ];
+
   return (
-    <div className="flex flex-col gap-4 pb-24 lg:pb-10">
-      {/* Header: title + live status badge + primary "+ Add from catalogue" + Settings & Activity */}
+    <div className="flex flex-col gap-2 sm:gap-3">
+      {/* Row 1: title with the campaign's state, the one primary action, ⋯ for the rest. */}
       <div>
         {isOwner ? <PageBackLink href="/admin" label="Admin" /> : null}
-        <header className="flex flex-wrap items-start justify-between gap-3 sm:items-end">
+        <header className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="page-title">Promotions &amp; stock</h1>
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold',
-                  badge.className,
-                )}
-              >
-                {badge.label}
-              </span>
-            </div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted">
-              <span>{settings.deduct_on === 'draft' ? 'Locks on draft' : 'Deducts on quotation'}</span>
-              <span aria-hidden>·</span>
-              <span>{settings.dealer_visible ? 'Visible to dealers' : 'Staff only'}</span>
-              {windowLabel ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <span className="font-medium text-gold-ink">{windowLabel}</span>
-                </>
-              ) : null}
+            <h1 className="page-title max-sm:text-2xl">Promotions &amp; stock</h1>
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-full', badge.dot)} />
+              <span className={cn('shrink-0 font-semibold', badge.text)}>{badge.label}</span>
+              <span className="truncate">{windowLabel ?? (settings.dealer_visible ? 'Dealers see it' : 'Staff only')}</span>
             </p>
           </div>
 
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSettingsOpen(true)}
-              className="px-3.5 sm:px-4"
-            >
-              <Settings2 aria-hidden className="size-4" />
-              Settings
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setLedgerTarget({ open: true, product: null })}
-              className="px-3.5 sm:px-4"
-            >
-              <History aria-hidden className="size-4" />
-              Activity
-            </Button>
-            <Button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="max-sm:flex-1 sm:px-5"
-            >
+          <div className="flex shrink-0 items-center gap-2">
+            <Button type="button" onClick={() => setAddOpen(true)} className="px-3.5 sm:px-5">
               <Plus aria-hidden className="size-4" />
-              Add from catalogue
+              <span className="sm:hidden">Add</span>
+              <span className="max-sm:hidden">Add from catalogue</span>
             </Button>
+            <ActionMenu
+              label="More promotion tools"
+              items={[
+                { key: 'new', label: 'New product', icon: <PackagePlus aria-hidden />, href: '/admin/products/new' },
+                { key: 'settings', label: 'Settings', icon: <Settings2 aria-hidden />, onSelect: () => setSettingsOpen(true) },
+                { key: 'activity', label: 'Stock activity', icon: <History aria-hidden />, onSelect: () => setLedgerTarget({ open: true, product: null }) },
+                { key: 'live', label: 'View live page', icon: <Eye aria-hidden />, href: '/promotions' },
+              ]}
+            />
           </div>
         </header>
       </div>
 
-      {/* 4-cell hairline KPI strip: tap any figure to filter the board */}
-      <div
-        role="group"
-        aria-label="Promotions summary"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line shadow-contact sm:grid-cols-4"
-      >
-        {(
-          [
-            { key: 'all' as const, label: 'Models', value: metrics.models, tone: 'text-ink' },
-            { key: 'in-stock' as const, label: 'Pieces left', value: metrics.pieces, tone: 'text-ink' },
-            { key: 'in-drafts' as const, label: 'In drafts', value: metrics.inDrafts, tone: metrics.inDrafts > 0 ? 'text-gold-ink' : 'text-ink' },
-            { key: 'sold-out' as const, label: 'Sold out', value: metrics.soldOut, tone: metrics.soldOut > 0 ? 'text-danger' : 'text-ink' },
-          ] as const
-        ).map((cell) => {
-          const active = filter === cell.key && !(cell.key === 'all' && filter === 'all');
-          return (
-            <button
-              key={cell.key}
-              type="button"
-              aria-pressed={filter === cell.key}
-              onClick={() => setFilter((cur) => (cur === cell.key ? 'all' : cell.key))}
-              className={cn(
-                'press-sm flex min-h-[76px] flex-col items-start justify-center bg-surface px-4 py-3 text-left transition-colors hover:bg-tint/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
-                active && 'bg-tint/70',
-              )}
-            >
-              <span className={cn('text-[22px] leading-tight font-semibold tabular-nums', cell.tone)}>
-                {cell.value.toLocaleString('en-IN')}
-              </span>
-              <span className="mt-0.5 text-xs font-medium text-muted">{cell.label}</span>
-            </button>
-          );
-        })}
+      {/* Row 2: the four figures, one line. */}
+      <div role="group" aria-label="Stock summary" className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-card border border-line bg-surface shadow-contact">
+        {figures.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            aria-pressed={f.marks ? filter === f.key : undefined}
+            onClick={() => setFilter(f.marks && filter === f.key ? 'all' : f.key)}
+            className="flex min-h-12 min-w-0 flex-col items-center justify-center px-1 py-1 transition-colors hover:bg-tint/60 focus-visible:-outline-offset-2 aria-pressed:bg-primary/[0.09]"
+          >
+            <span className={cn('text-[17px] leading-tight font-semibold text-ink tabular-nums', f.tone)}>{f.value}</span>
+            <span className="max-w-full truncate text-xs leading-tight text-muted">{f.label}</span>
+          </button>
+        ))}
       </div>
 
-      {/* Search + quick filter pills */}
+      {/* Row 3: search, then the filter rail (beside it from 768px). */}
       {items.length > 0 ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <SearchField
-              name="promo-board-search"
-              label="Search promo models"
-              placeholder="Search promo model, code or colour"
-              className="min-w-0 flex-1"
-              value={q}
-              onChange={setQ}
-            />
-            <Link
-              href="/promotions"
-              className="press-sm inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink-2 hover:border-line-strong hover:text-ink"
-            >
-              <Tag className="size-4" aria-hidden />
-              View live page
-            </Link>
-          </div>
-
-          <div
-            ref={pillRailRef}
-            role="group"
-            aria-label="Filter promo stock"
-            className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0"
-          >
-            <div className="flex w-max items-center gap-1.5">
-              {pills.map((pill) => {
-                const on = filter === pill.key;
-                return (
-                  <button
-                    key={pill.key}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setFilter(pill.key)}
-                    className={cn(
-                      'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition-colors',
-                      on
-                        ? 'border-primary/45 bg-primary/[0.1] text-ink'
-                        : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
-                    )}
-                  >
-                    <span>{pill.label}</span>
-                    <span className={cn('tabular-nums', on ? 'text-ink-2' : 'text-muted')}>{pill.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+        <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3">
+          <SearchField
+            name="promo-search"
+            label="Search promotion products by name, code or colour"
+            placeholder="Search name or code"
+            className="min-w-0 md:w-72 md:shrink-0"
+            value={q}
+            onChange={setQ}
+          />
+          <div className="min-w-0 md:flex-1">
+            <ScrollRail as="div" className="-mx-4 px-4 py-1 md:mx-0 md:px-0.5">
+              <div role="group" aria-label="Filter by stock" className="flex w-max items-center gap-1.5">
+                {pills.map((pill) => {
+                  const on = filter === pill.key;
+                  return (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setFilter(pill.key)}
+                      className={cn(
+                        'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                        on ? FILTER_ON : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                      )}
+                    >
+                      <span>{pill.label}</span>
+                      <span className={cn('tabular-nums', on ? 'text-ink-2' : 'text-muted')}>{pill.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </ScrollRail>
           </div>
         </div>
       ) : null}
@@ -521,42 +467,21 @@ export function PromotionsManagerView({
                   </Link>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <Link
-                        href={`/admin/products/${item.id}`}
-                        className="text-[15px] leading-snug font-semibold text-ink hover:text-primary"
-                      >
-                        {item.name}
-                      </Link>
-                      <BrandBadge brand={item.brand} />
-                      <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-muted">
-                        {item.displayFloor ? 'G3 floor' : 'App-only'}
-                      </span>
-                    </div>
-
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
-                      <span className="font-mono text-muted" translate="no">
+                    <Link href={`/admin/products/${item.id}`} className="hit-44 inline-block text-[15px] leading-snug font-semibold text-ink hover:text-primary">
+                      {item.name}
+                    </Link>
+                    <div className="mt-0.5 flex min-w-0 items-baseline gap-2.5">
+                      <BrandMark brand={item.brand} className="shrink-0" />
+                      <span className="min-w-0 truncate font-mono text-xs text-muted tabular-nums" translate="no">
                         {item.sku_code}
                       </span>
-                      <span aria-hidden className="text-line-strong">
-                        ·
-                      </span>
-                      <span
-                        className={cn(
-                          'font-semibold',
-                          soldOut ? 'text-danger' : low ? 'text-gold-ink' : 'text-ink',
-                        )}
-                      >
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums">
+                      <span className={cn('font-semibold', soldOut ? 'text-danger' : low ? 'text-gold-ink' : 'text-ink')}>
                         {soldOut ? 'Sold out' : `${piecesLeft} ${piecesLeft === 1 ? 'piece' : 'pieces'} left`}
                       </span>
-                      {heldInDrafts > 0 ? (
-                        <>
-                          <span aria-hidden className="text-line-strong">
-                            ·
-                          </span>
-                          <span className="font-medium text-gold-ink">{heldInDrafts} in drafts</span>
-                        </>
-                      ) : null}
+                      {heldInDrafts > 0 ? <span className="font-medium text-gold-ink">{heldInDrafts} in drafts</span> : null}
+                      <span className="text-muted">{item.displayFloor ? 'G3 floor' : 'App-only'}</span>
                     </div>
                   </div>
 
@@ -595,34 +520,29 @@ export function PromotionsManagerView({
                   />
                 </div>
 
-                {/* Inline per-colour fixed stock steppers */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {/* Per-colour stock: hairline rows, two columns from 768px. An odd last one takes the whole row, so none sits alone. */}
+                <ul className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
                   {item.variants.map((v) => {
                     const qty = draft && v.id in draft ? draft[v.id] : v.promo_stock;
                     const changed = qty !== v.promo_stock;
                     return (
-                      <div
+                      <li
                         key={v.id}
                         className={cn(
-                          'flex items-center justify-between gap-2 rounded-field border px-3 py-2 transition-colors',
-                          changed
-                            ? 'border-primary/45 bg-surface ring-1 ring-primary/15'
-                            : qty <= 0
-                              ? 'border-line bg-paper/75'
-                              : 'border-line bg-paper/45',
+                          'flex min-w-0 items-center justify-between gap-3 border-t border-line py-2 md:last:odd:col-span-2',
+                          changed && 'bg-primary/[0.04]',
                         )}
                       >
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
                           <ColourSwatch hex={v.color_hex} name={v.color_name} size="chip" unavailable={qty <= 0} />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-ink">{v.color_name}</p>
-                            {v.inDraftQty > 0 ? (
-                              <p className="truncate text-[11px] font-medium text-gold-ink tabular-nums">
-                                {v.inDraftQty} in drafts
-                              </p>
-                            ) : (
-                              <p className="truncate font-mono text-[11px] text-muted tabular-nums">{v.variant_sku}</p>
-                            )}
+                            <p className="flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums">
+                              <span className="truncate font-mono text-muted" translate="no">
+                                {v.variant_sku || 'No code'}
+                              </span>
+                              {v.inDraftQty > 0 ? <span className="font-medium whitespace-nowrap text-gold-ink">{v.inDraftQty} in drafts</span> : null}
+                            </p>
                           </div>
                         </div>
 
@@ -665,15 +585,15 @@ export function PromotionsManagerView({
                             <Plus className="size-4" aria-hidden />
                           </button>
                         </div>
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
 
                 {/* Inline instant Save / Reset controls when any colour quantity is edited */}
                 {dirty ? (
                   <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => resetRow(item.id)}>
+                    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => resetRow(item.id)} className="min-h-11">
                       Reset
                     </Button>
                     <Button type="button" size="sm" disabled={busy} onClick={() => void saveRow(item)} className="min-h-11 px-5">

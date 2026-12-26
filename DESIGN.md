@@ -389,7 +389,7 @@ flight (the counter only fades its glow); cards, portals and the dock do not lif
 zoom; the scanner corners change colour without tightening; `motion/react` (via `MotionConfig`) keeps opacity and drops transforms.
 
 ## Long alphabetical lists (A–Z headings and quick-jump rail)
-Used by `/admin/products` in A to Z mode with 15 or more rows (short filtered lists like Out of stock hide the rail and use 100% width). Letter headings are slim `h2`s (`bg-paper/95`, `border-y border-line`, `text-[11px] font-bold tracking-wider text-muted`) that stick at `top-14`, under the 56px top bar; the card around them is `overflow-clip` (never `overflow-hidden`, which stops `sticky`). The slim A–Z rail lives in its own 24px gutter to the right of the card (`w-6`, list gets `pr-7` only while the rail shows), so it can never cover a switch, pill or price at 375, 768 or 1280px. Letters with products are `text-ink-2 font-semibold`, empty ones `text-muted/30` and inert; the rail alone is `touch-none` so the page still scrolls everywhere else. While dragging, a 44px `bg-primary text-on-primary shadow-float` bubble shows the letter beside the finger. Rejected rows follow the rest under a plain `Rejected · N` heading.
+Used by `/admin/products` in A to Z mode with 15 or more rows (short filtered lists like Out of stock hide the rail and use 100% width). Letter headings are slim `h2`s (`bg-paper/95`, `border-y border-line`, `text-[11px] font-bold tracking-wider text-muted`) that stick at `top-14`, under the 56px top bar; the card around them is `overflow-clip` (never `overflow-hidden`, which stops `sticky`). The slim A–Z rail shows from 1024px only, in its own gutter to the right of the card (`lg:pr-9`), so it can never cover a switch, pill or price. Below that it is hidden: 27 letters cannot each be 44px, and search does the job. Letters with products are `text-ink-2 font-semibold`, empty ones `text-muted/30` and inert; the rail alone is `touch-none` so the page still scrolls everywhere else. While dragging, a 44px `bg-primary text-on-primary shadow-float` bubble shows the letter beside the finger. Rejected rows follow the rest under a plain `Rejected · N` heading.
 
 ## Complaint and Team workflow components (2026-12-19)
 - **SubmitTicker**: a slim `bg-tint` bar with a `primary` fill (`scaleX`, 320ms) and one line (`h-5`) that rolls up on each real step; "Sent" with a check at the end. Sits in the form's sticky footer, also inside the Assessment dialog.
@@ -561,7 +561,7 @@ Partner screens also read **invitation** (never invite code), **setup link** (ne
 - **Staff `/promotions` vs Dealer `/dealer/promotions`**:
   - Staff see live piece balances (`18 left`, warm `gold-ink` `1–2 left`, centered `Sold out` plaque so showroom teams pull cleared G3 floor displays) plus a quiet staff-only `· N in drafts` note on product detail pages (never shown in Present mode or Dealer Portal).
   - Dealers auto-hide `0`-stock promo models from `/dealer/promotions`, see slashed unavailable swatches only on partially in-stock models, and never see raw stock counts unless the Owner explicitly turns them on.
-- **Manager & Owner workspace (`/admin/promotions`)**: one filled `+ Add from catalogue` button with outline `Settings` and `Activity` buttons beside it, a 4-cell hairline KPI filter strip (`Models`, `Pieces left`, `In drafts`, `Sold out` in `tabular-nums`), horizontal filter rail, and direct inline per-colour `44px` fixed-stock steppers (`− [ qty ] +`) with contextual `Save stock` / `Reset` controls appearing only on edited rows. Light-only Gallery Alabaster tokens throughout.
+- **Manager & Owner workspace (`/admin/promotions`)**: one filled `+ Add` button and `⋯` (New product, Settings, Stock activity, View live page), a 4-cell hairline figure strip (`Models`, `Pieces`, `In drafts`, `Sold out` in `tabular-nums`; the last two filter the list), search, a filter rail, and direct inline per-colour `44px` fixed-stock steppers (`− [ qty ] +`) with contextual `Save stock` / `Reset` controls appearing only on edited rows. Light-only Gallery Alabaster tokens throughout.
 
 ## Selling screens on phone and tablet (Wave 1, 2026-12-26)
 Measured at 390 x 844 and 768 x 1024. Newer than the sections above: where they differ, this is right.
@@ -575,3 +575,14 @@ Measured at 390 x 844 and 768 x 1024. Newer than the sections above: where they 
 - **Colours**: read a finish with `colourLabel` and choose one with `ColourPicker` (search plus families). A supplier's letters (RDB, WB) stay as recorded until someone says what they mean.
 - **Measurements** come from the 3D model when the product has one and no typed size (`ModelSizeOr`), once the person has opened 3D.
 - **Every control is 44px**, including switches, the % / ₹ toggle and banner dots: extend the hit area, not the drawing.
+
+## Manager and Operations screens on phone and tablet (Wave 2, 2026-12-26)
+Measured at 390 x 844 and 768 x 1024. Newer than the sections above: where they differ, this is right.
+- **Header**: title, one filled button, `⋯`. Promotions reaches its first product at 35% of a phone screen.
+- **Figure strips** are an exception kept for the Promotions stock board only. Other screens use count pills or one sentence under the title, and do not repeat a total the pills already show.
+- **Cards**: at most two badges, one main button, the rest in `⋯`. Two columns from 768px; the last card of an odd list takes the full width (`md:last:odd:col-span-2`), except people and dealer cards, which keep their size.
+- **Brand** is `BrandMark`, never a filled pill. Code and variant code always show (`No code` when there is none).
+- **Stock switch**: amber track and chip when only some colours are out; 44px hit area without enlarging the drawing.
+- **Empty queues** fold into small links under one line ("Nothing else waiting in"), so only work that is waiting gets a card.
+- **Operations home** never repeats a dock tab (Scan, Catalogue). On a tablet: urgent work across the top, then tasks beside pickups.
+- **Driver pickups**: Item and Vehicle as two hairline rows; Maps, Call and WhatsApp as three equal icon-over-word buttons; the typed code and its Open button on one row, above the dock.

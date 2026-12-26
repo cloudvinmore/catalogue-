@@ -3,10 +3,11 @@
 import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { refreshPendingCounts } from '@/components/pending-count';
-import { ChevronRight, Loader2, Lock, MapPin, Phone, Plus, Search, SlidersHorizontal, Store } from 'lucide-react';
+import { Loader2, Lock, MessageCircle, Phone, Plus, Search, SlidersHorizontal, Store, XCircle } from 'lucide-react';
 import { m } from 'motion/react';
 import { AccessImpactBar, BrandPills, DealerCatalogueAccessPicker, useCatalogueIndex } from '@/components/dealer/catalogue-access-picker';
 import { DeviceInfoLabel } from '@/components/device-info-label';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { Disclosure } from '@/components/ui/disclosure';
 import { InviteSheet } from '@/components/dealer/invite-sheet';
 import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
@@ -47,22 +48,20 @@ import {
 } from '@/lib/dealer/shared';
 import type { PendingDealerStaff } from '@/lib/dealer/requests';
 import type { Brand } from '@/lib/types';
-import { cn, type ActionResult } from '@/lib/utils';
+import { whatsappLink } from '@/lib/money';
+import { cn, initialsOf, type ActionResult } from '@/lib/utils';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from './staff-approval';
 import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerSalesperson, setDealerStatus } from './actions';
 import { CatalogueAccessDialog } from './catalogue-access-dialog';
-import { DealerLogoBadge, DealerManageDialog, StatusPill } from './dealer-manage';
+import { DealerLogoBadge, DealerManageDialog, StatusPill, telHref } from './dealer-manage';
 import {
   OFFLINE,
   PRICE_POLICY_CARD,
-  brandLabels,
   day,
-  deviceState,
   formatDealerPhone,
   needsSalesperson,
   priceSummary,
   priceTierBadge,
-  seatsUsed,
   when,
   type DealerBrandingMap,
 } from './dealer-format';
@@ -180,8 +179,8 @@ export function DealersView({
       (!needle || [d.firm, d.dealer_code, d.contact_name ?? '', d.mobile ?? '', branding[d.id]?.city ?? ''].some((v) => v.toLowerCase().includes(needle))),
   );
   const salespersonNames = Object.fromEntries(salespeople.map((p) => [p.id, p.name]));
+  // The total is on the All pill, so the line says only how it splits.
   const summaryParts = [
-    `${dealers.length} ${dealers.length === 1 ? 'dealer' : 'dealers'}`,
     `${counts[DEALER_STATUS_LABEL.ACTIVE]} active`,
     counts[DEALER_STATUS_LABEL.PENDING] ? `${counts[DEALER_STATUS_LABEL.PENDING]} awaiting approval` : null,
   ].filter(Boolean);
@@ -256,20 +255,23 @@ export function DealersView({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 basis-56">
+      {/* One row on a phone: title and count, the one primary action, ⋯ for the security tools. */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
           <h1 className="page-title">Dealers</h1>
-          <p className="mt-1.5 text-sm text-pretty text-muted">{summary}</p>
+          <p className="mt-1 text-[13px] text-pretty text-muted">{summary}</p>
         </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <Button className="flex-1 sm:order-2 sm:flex-none" onClick={() => setInviting(true)}>
-            <Plus aria-hidden /> Invite dealer
+        <div className="flex shrink-0 items-center gap-2">
+          <Button className="px-3.5 sm:px-5" onClick={() => setInviting(true)}>
+            <Plus aria-hidden />
+            <span className="sm:hidden">Invite</span>
+            <span className="max-sm:hidden">Invite dealer</span>
           </Button>
-          <div className="sm:order-1">{tools}</div>
+          {tools}
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
         <div className="min-w-0">
           <Pills label="Dealer status" value={filter} options={FILTERS.filter((f) => f === ALL || f === filter || f === DEALER_STATUS_LABEL.ACTIVE || counts[f] > 0)} counts={counts} onChange={setFilter} />
         </div>
@@ -309,10 +311,10 @@ export function DealersView({
           ) : null}
           {seatRequests.length ? (
             <div className="flex flex-col gap-2">
-              <h3 className="text-[13px] font-semibold text-ink-2">Team login requests ({seatRequests.length})</h3>
-              <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+              <h3 className="text-[13px] font-semibold text-ink-2">More team logins asked for ({seatRequests.length})</h3>
+              <ul className="divide-y divide-accent/30 border-t border-accent/30">
                 {seatRequests.map((d) => (
-                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 pt-3 not-first:mt-3">
                     <p className="min-w-0 flex-1 basis-48 text-sm break-words">
                       <span className="font-semibold">{d.firm}</span> asks for <span className="font-semibold tabular-nums">{d.seats_requested}</span> team logins (has {d.max_sub_users}).
                     </p>
@@ -333,116 +335,91 @@ export function DealersView({
       ) : null}
 
       {shown.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-contact">
+        // Calm cards, two across from 768px: who the firm is, two badges, who to ring, who looks after it. The rest is in Manage.
+        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3">
           {shown.map((d) => {
             const live = d.status === 'ACTIVE' || d.status === 'SUSPENDED';
             const person = d.salesperson_id ? salespersonNames[d.salesperson_id] : undefined;
-            const brands = brandLabels(d);
-            const state = deviceState(d);
             const customTag = live ? accessTag(d) : null;
             const brandInfo = branding[d.id];
             const phone = formatDealerPhone(d.mobile);
             const tier = priceTierBadge(d);
-            const device = d.owner?.device ?? null;
+            const contact = d.contact_name ?? 'No contact name';
 
             return (
-              <li key={d.id} className="relative flex flex-wrap items-start gap-3.5 px-4 py-4 transition-colors sm:flex-nowrap hover:bg-tint/45 sm:items-center sm:gap-4 sm:px-5">
-                {/* Whole business card opens Manage; Approve button on Pending rows sits above it. */}
+              <li key={d.id} className="relative flex min-w-0 flex-col gap-3 rounded-card border border-line bg-surface p-3.5 shadow-contact transition-colors hover:border-line-strong sm:p-4">
+                {/* The whole card opens Manage; Approve and ⋯ sit above it. */}
                 <button
                   type="button"
                   onClick={() => open(d)}
                   aria-haspopup="dialog"
                   aria-label={`Manage ${d.firm}`}
-                  className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  className="absolute inset-0 rounded-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 />
 
-                <DealerLogoBadge firm={d.firm} logoUrl={brandInfo?.logoUrl} size="md" className="pointer-events-none relative" />
+                <div className="flex items-start gap-3">
+                  <DealerLogoBadge firm={d.firm} logoUrl={brandInfo?.logoUrl} size="md" className="pointer-events-none relative" />
 
-                <div className="pointer-events-none relative flex min-w-0 flex-1 basis-40 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-[15px] leading-snug font-semibold break-words text-ink">{d.firm}</span>
-                      <span className="rounded-tag bg-tint px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-ink-2" translate="no">
+                  <div className="pointer-events-none relative min-w-0 flex-1">
+                    <p className="text-[15px] leading-snug font-semibold break-words text-ink">{d.firm}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <StatusPill status={d.status} />
+                      {live ? <Badge className={cn('tabular-nums', !tier.priced && 'text-muted')}>{tier.label}</Badge> : null}
+                      <span className="font-mono text-xs text-muted tabular-nums" translate="no">
                         {d.dealer_code}
                       </span>
-                      <StatusPill status={d.status} />
+                      {customTag ? <span className="text-xs text-muted">{customTag}</span> : null}
                     </div>
-
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
-                      <span className="break-words font-medium">{d.contact_name ?? 'No contact name'}</span>
-                      {phone ? (
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums text-muted">
-                          <Phone className="size-3.5 shrink-0" aria-hidden />
-                          {phone}
-                        </span>
-                      ) : null}
-                      {brandInfo?.city ? (
-                        <span className="inline-flex items-center gap-1 text-muted">
-                          <MapPin className="size-3.5 shrink-0" aria-hidden />
-                          {brandInfo.city}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {live ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
-                        <div className="flex flex-wrap items-center gap-1">
-                          {brands.map((b) => (
-                            <span key={b} className="rounded-tag border border-line bg-tint/40 px-1.5 py-0.5 text-[11px] leading-none font-medium text-ink-2" translate="no">
-                              {b}
-                            </span>
-                          ))}
-                          {customTag ? <Badge className="px-1.5 py-0 text-[11px] leading-[18px]">{customTag}</Badge> : null}
-                        </div>
-                        {person ? (
-                          <span className="font-medium text-ink-2">{person}</span>
-                        ) : (
-                          <span className="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-ink">Unassigned</span>
-                        )}
-                        <span className="tabular-nums">
-                          {seatsUsed(d)}/{d.max_sub_users} logins
-                        </span>
-                        {device ? (
-                          <DeviceInfoLabel uaSummary={device.ua_summary} compact />
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className={cn('size-1.5 rounded-full', state.linked ? 'bg-ok' : 'bg-line-strong')} aria-hidden />
-                            {state.label}
-                          </span>
-                        )}
-                      </div>
-                    ) : d.status === 'PENDING' ? (
-                      <p className="mt-1.5 text-xs text-muted">Registered {day.format(new Date(d.created_at))}</p>
-                    ) : (
-                      <p className="mt-1.5 text-xs text-muted">{d.approved_at ? 'Access revoked' : 'Registration rejected'}</p>
-                    )}
                   </div>
 
-                  {live ? (
-                    <div className="flex shrink-0 items-baseline justify-between gap-2 border-t border-line/70 pt-2 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0 sm:text-right">
-                      <span className="micro text-muted sm:hidden">Price tier</span>
-                      <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0.5">
-                        <span className={cn('text-base leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
-                          {tier.label}
+                  <ActionMenu
+                    label={`Actions for ${d.firm}`}
+                    className="relative -mt-1 -mr-1 shrink-0"
+                    quiet
+                    items={[
+                      { key: 'manage', label: 'Manage', icon: <SlidersHorizontal aria-hidden />, onSelect: () => open(d) },
+                      ...(d.mobile
+                        ? [
+                            { key: 'call', label: 'Call', icon: <Phone aria-hidden />, href: telHref(d.mobile) },
+                            { key: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle aria-hidden />, href: whatsappLink(d.mobile, '') },
+                          ]
+                        : []),
+                      ...(d.status === 'PENDING' ? [{ key: 'reject', label: 'Reject', icon: <XCircle aria-hidden />, tone: 'danger' as const, onSelect: () => ask(rejectAsk(d)) }] : []),
+                    ]}
+                  />
+                </div>
+
+                <div className="pointer-events-none relative flex flex-col gap-1.5 text-[13px]">
+                  <p className="flex flex-wrap items-baseline gap-x-2.5">
+                    <span className="font-medium break-words text-ink">{contact}</span>
+                    {phone ? <span className="whitespace-nowrap text-ink-2 tabular-nums">{phone}</span> : null}
+                  </p>
+                  <div className="flex min-w-0 items-center justify-between gap-3">
+                    {live ? (
+                      person ? (
+                        <span className="flex min-w-0 items-center gap-2 text-ink-2">
+                          <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-tint text-[10px] font-semibold">
+                            {initialsOf(person)}
+                          </span>
+                          <span className="truncate">{person}</span>
                         </span>
-                        <span className="text-[11px] leading-tight text-muted">{tier.basis}</span>
-                      </div>
-                    </div>
-                  ) : null}
+                      ) : (
+                        <span className="font-medium text-gold-ink">No salesperson</span>
+                      )
+                    ) : (
+                      <span className="text-muted">
+                        {d.status === 'PENDING' ? `Registered ${day.format(new Date(d.created_at))}` : d.approved_at ? 'Access revoked' : 'Registration rejected'}
+                      </span>
+                    )}
+                    {brandInfo?.city ? <span className="min-w-0 truncate text-muted">{brandInfo.city}</span> : null}
+                  </div>
                 </div>
 
                 {d.status === 'PENDING' ? (
-                  <div className="relative flex shrink-0 gap-2 max-sm:w-full sm:self-center">
-                    <Button className="max-sm:flex-1" disabled={busy} onClick={() => approving.show(d)}>
-                      Approve
-                    </Button>
-                    <Button variant="outline" className="max-sm:flex-1" disabled={busy} onClick={() => ask(rejectAsk(d))}>
-                      Reject
-                    </Button>
-                  </div>
-                ) : (
-                  <ChevronRight className="pointer-events-none relative size-4 shrink-0 self-center text-muted" aria-hidden />
-                )}
+                  <Button className="relative mt-auto w-full" disabled={busy} onClick={() => approving.show(d)}>
+                    Approve
+                  </Button>
+                ) : null}
               </li>
             );
           })}

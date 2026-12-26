@@ -262,7 +262,7 @@ export function StockOverlay({
                         aria-label={`Decrease ${v.color_name} stock`}
                         disabled={busy || promoQty <= 0}
                         onClick={() => setDraftStocks((prev) => ({ ...prev, [v.id]: Math.max(0, (prev[v.id] ?? 0) - 1) }))}
-                        className="press flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35"
+                        className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35"
                       >
                         <Minus className="size-3.5" aria-hidden />
                       </button>
@@ -276,14 +276,14 @@ export function StockOverlay({
                           const n = Math.floor(Number(e.target.value.replace(/\D/g, '')));
                           setDraftStocks((prev) => ({ ...prev, [v.id]: Number.isFinite(n) ? Math.min(99999, Math.max(0, n)) : 0 }));
                         }}
-                        className={cn('h-10 w-12 bg-transparent text-center text-sm font-semibold tabular-nums', promoQty <= 0 && 'text-danger')}
+                        className={cn('h-11 w-11 bg-transparent text-center text-sm font-semibold tabular-nums', promoQty <= 0 && 'text-danger')}
                       />
                       <button
                         type="button"
                         aria-label={`Increase ${v.color_name} stock`}
                         disabled={busy || promoQty >= 99999}
                         onClick={() => setDraftStocks((prev) => ({ ...prev, [v.id]: Math.min(99999, (prev[v.id] ?? 0) + 1) }))}
-                        className="press flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35"
+                        className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35"
                       >
                         <Plus className="size-3.5" aria-hidden />
                       </button>

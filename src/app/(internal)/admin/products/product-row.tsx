@@ -80,14 +80,15 @@ function RowStockControl({
           disabled={saving}
           aria-label={sheet ? `${name} stock. Opens the colour stock sheet` : `${name} is in stock`}
           onCheckedChange={onToggle}
-          className="after:-inset-x-1.5 after:-top-1.5 after:-bottom-0.5"
+          // 60 × 44 to the touch. Amber while some colours are out, so a part-stocked product is seen without reading.
+          className={cn('after:-inset-x-1.5 after:-inset-y-2.5', partialOut && 'border-gold bg-gold')}
         />
       </div>
       <span
         aria-hidden
         className={cn(
-          'mt-0.5 text-xs leading-tight font-medium whitespace-nowrap tabular-nums',
-          fullOut ? 'text-danger' : partialOut ? 'text-gold-ink' : 'text-muted',
+          'mt-1 text-xs leading-tight font-medium whitespace-nowrap tabular-nums',
+          fullOut ? 'text-danger' : partialOut ? 'rounded-full border border-gold/50 bg-gold-soft px-1.5 py-0.5 font-semibold text-gold-ink' : 'text-muted',
         )}
       >
         {statusLabel}
@@ -247,9 +248,9 @@ function ProductRowView({
                   </span>
 
                   {/* Line 2: brand (never cut off) and code; prices under them on a phone, in their own column from 768px (full priced users only) */}
-                  <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] text-muted">
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-[13px] text-muted">
                     <span className="shrink-0">{formatBrandLabel(p.brand)},</span>
-                    <span translate="no" className="min-w-0 truncate tabular-nums">
+                    <span translate="no" className="min-w-0 break-words tabular-nums">
                       {p.sku_code}
                     </span>
                   </span>

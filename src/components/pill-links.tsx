@@ -59,7 +59,7 @@ export function PillLinks({
                 aria-current={current === it.key ? 'page' : undefined}
                 className={cn(
                   'press-sm relative isolate inline-flex items-center rounded-full text-[13px] whitespace-nowrap transition-colors',
-                  segmented ? 'h-10 px-3 sm:px-4' : 'h-11 border px-4',
+                  segmented ? 'hit-44 h-10 px-3 sm:px-4' : 'h-11 border px-4',
                   on
                     ? 'border-transparent font-semibold text-ink'
                     : segmented

@@ -55,7 +55,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
   const team = opsFunctions(profile.role, profile.department, profile.permissions)[0] ?? 'your team';
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-24 lg:pb-10">
       <div className="min-w-0">
         <h1 className="font-display text-[28px] leading-[1.1] text-balance text-ink lg:text-[40px]">
           {greeting()}, {profile.full_name.split(/\s+/)[0]}
@@ -100,6 +100,10 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </section>
       ) : null}
 
+      {/* From 768px: the work on the left, pickups and finding a product on the right. A column alone takes the full width. */}
+      <div className="grid items-start gap-6 md:grid-cols-2">
+      {duties.length || !pickup ? (
+      <div className="flex min-w-0 flex-col gap-6 md:only:col-span-2">
       {duties.length ? (
         <section aria-labelledby="ops-queues" className="flex flex-col gap-3">
           <h2 id="ops-queues" className="text-[15px] font-semibold text-ink">
@@ -127,16 +131,27 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </section>
       ) : null}
 
+      {/* Production and Support have no queue of their own: say so rather than leave the page looking unfinished. */}
+      {!duties.length && !pickup ? (
+        <EmptyState as="section" icon={<ClipboardCheck />} title={`No task list for ${team}`}>
+          Complaint tasks go to Dispatch, Receiving, Warehouse, Service and Accounts.{finds ? ' You can look up any product here.' : ''}
+        </EmptyState>
+      ) : null}
+      </div>
+      ) : null}
+
+      {pickup || finds ? (
+      <div className="flex min-w-0 flex-col gap-6 md:only:col-span-2">
       {pickup ? (
         <section aria-labelledby="ops-pickup" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4 shadow-contact sm:flex-row sm:items-center sm:gap-6 sm:p-5">
+          <div className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4 shadow-contact sm:p-5">
             <div className="min-w-0 flex-1">
               <h2 id="ops-pickup" className="text-[15px] font-semibold text-ink">
                 Return pickups
               </h2>
               <p className="mt-0.5 text-sm text-pretty text-muted">Scan the QR on the dealer’s phone when you collect an item.</p>
             </div>
-            <Link href="/pickup?scan=1" className={buttonVariants({ variant: 'outline', className: 'shrink-0' })}>
+            <Link href="/pickup?scan=1" className={buttonVariants({ variant: 'outline', className: 'w-full' })}>
               <QrCode aria-hidden /> Scan pickup QR
             </Link>
           </div>
@@ -144,14 +159,10 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </section>
       ) : null}
 
-      {/* Production and Support have no queue of their own: say so rather than leave the page looking unfinished. */}
-      {!duties.length && !pickup ? (
-        <EmptyState as="section" icon={<ClipboardCheck />} title={`No task list for ${team}`}>
-          Complaint tasks go to Dispatch, Receiving, Warehouse, Service and Accounts.{finds ? ' You can look up any product below.' : ''}
-        </EmptyState>
+      {finds ? <FindShortcuts profile={profile} /> : null}
+      </div>
       ) : null}
-
-      {finds ? <FindShortcuts /> : null}
+      </div>
 
       {/* Last, in its own boundary: the work never waits for photos. Price-free for everyone. */}
       {finds ? (

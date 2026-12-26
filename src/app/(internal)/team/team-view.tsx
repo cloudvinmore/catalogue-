@@ -31,6 +31,7 @@ import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cr
 import { QrStylePicker } from '@/components/staff/qr-style-picker';
 import { ResetPasswordBox } from '@/components/staff/reset-password-box';
 import { runSafeAction } from '@/lib/net-action';
+import { formatMobile } from '@/lib/customer-shared';
 import { entityOf } from '@/lib/entities';
 import type { CardQrStyle } from '@/lib/qr/card-qr';
 import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
@@ -164,7 +165,8 @@ export function TeamView({ team, devices, leaderId, leaderDepartment, leaderOrga
       ) : null}
 
       {visibleTeam.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+        // Two across from 768px; an opened person grows only their own card.
+        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:items-start md:gap-3">
           {visibleTeam.map((m) => (
             <Member key={m.id} member={m} device={devices ? (devices[m.id] ?? null) : undefined} leaderId={leaderId} holder={holder} asOwner={asOwner} />
           ))}
@@ -516,7 +518,7 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
   const meta = [`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(', ');
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-card bg-tint/60 p-3.5">
+    <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">Registered device</p>
         <DeviceInfoLabel uaSummary={device.ua_summary} meta={meta} className="mt-1" />
@@ -595,24 +597,24 @@ function Member({
     });
 
   return (
-    <li className={cn('px-4 py-3', !m.is_active && 'bg-paper')}>
-      <div className="flex items-start gap-3">
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`${m.full_name}, details`} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+    <li className={cn('min-w-0 rounded-card border border-line px-3.5 py-3 shadow-contact', m.is_active ? 'bg-surface' : 'bg-paper')}>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`${m.full_name}, details`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left">
           <Portrait name={m.full_name} src={m.avatarUrl ?? null} className="size-11 text-sm" />
           <span className="min-w-0 flex-1">
             <span className={cn('block text-[15px] leading-snug font-semibold break-words', !m.is_active && 'text-muted')}>{m.full_name}</span>
-            <span className="mt-0.5 block text-[13px] break-words text-muted">
-              {m.designation ?? ROLE_LABEL[m.role]}, <span translate="no" className="whitespace-nowrap tabular-nums">{m.employee_code}</span>
+            <span className="block text-[13px] break-words text-ink-2">{m.designation ?? ROLE_LABEL[m.role]}</span>
+            <span className="flex flex-wrap gap-x-2.5 text-[13px] text-muted tabular-nums">
+              <span translate="no" className="whitespace-nowrap">{m.employee_code}</span>
+              {m.phone ? <span className="whitespace-nowrap">{formatMobile(m.phone)}</span> : null}
             </span>
-            {m.is_active && !m.avatar_path ? <span className="mt-0.5 block text-[13px] text-gold-ink">No photo yet</span> : null}
-            <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium text-ink-2">
-              {open ? 'Close' : 'Details'}
-              <ChevronDown className={cn('size-4 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
-            </span>
+            {m.is_active && !m.avatar_path ? <span className="block text-[13px] text-gold-ink">No photo yet</span> : null}
           </span>
+          <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
         <label className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] text-ink-2">
-          {m.is_active ? 'Active' : 'Off'}
+          {/* The switch already says "on"; the word is kept for the unusual state. */}
+          {m.is_active ? null : 'Off'}
           <Switch
             checked={m.is_active}
             disabled={pending}
@@ -651,7 +653,6 @@ function Member({
         <div className="mt-3 flex flex-col gap-4 border-t border-line pt-4 pb-1">
           <p className="text-sm text-muted">
             {ROLE_LABEL[m.role]}
-            {m.phone ? `, ${m.phone}` : ''}
             {device === null ? '. Not signed in yet.' : ''}
           </p>
           {device ? (
@@ -687,6 +688,7 @@ function Member({
             <Button
               variant="outline"
               size="sm"
+              className="hit-44"
               onClick={() => {
                 setPrintErr(null);
                 void printIdCards([m], `indfurn-id-card-${m.employee_code}-${qrStyle}.pdf`, { qrStyle }).catch((err: unknown) =>
