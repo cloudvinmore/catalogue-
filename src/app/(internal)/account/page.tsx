@@ -86,7 +86,7 @@ export default async function AccountPage() {
         </SettingsDialogRow>
         <PasskeyRow userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
         <NotificationsRow userId={profile.id} scope={alertScope(profile)} />
-        {canInstall ? <InstallRow appName="Indfurn Team app" /> : null}
+        {canInstall ? <InstallRow appName="INDFURN app" /> : null}
       </SettingsGroup>
 
       {/* Managers and the warehouse desk only (067). Nobody else's page carries a word of it; the owner has it on the Admin page. */}

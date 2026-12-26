@@ -6,7 +6,6 @@ import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CatalogueSearch } from '@/components/catalogue-search';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
-import { CategoryChipRow } from '@/components/category-chips';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
 import { PresentButton } from '@/components/present-dialog';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
@@ -18,11 +17,15 @@ import { can } from '@/lib/auth/roles';
 import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL, CATALOGUE_ALPHA, sortChoices, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
+import { colourLabel } from '@/lib/color-presets';
 import { getPromoCatalogueState } from '@/lib/promo';
 import { formatPromoWindow, promoCampaignStatus } from '@/lib/promo-shared';
 
 export const metadata: Metadata = { title: 'Promotions' };
 export const dynamic = 'force-dynamic';
+
+/** Up to this many models fit one screen: no search box, no filters. */
+const FEW_MODELS = 6;
 
 type Search = { q?: string; cat?: string; show?: string; sort?: string; letter?: string; colour?: string; stock?: string };
 
@@ -125,24 +128,24 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
   const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
   const filtered = Boolean(q || cat || letter || colour || inStock);
+  const few = promoState.count <= FEW_MODELS && !filtered && sort === 'newest';
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6">
+    <div className="flex flex-col gap-2.5 md:gap-3.5 lg:gap-5">
       <BrandThemeSync theme="default" override />
       <PromoStockRefresher />
 
       <header className="-mt-2 flex items-start justify-between gap-3 md:mt-0 md:items-end md:gap-4">
         <div className="min-w-0">
           <h1 className="page-title">{promoTitle}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted tabular-nums md:mt-2">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted tabular-nums md:mt-1">
             {filtered ? (
               <span>
                 {total} {total === 1 ? 'model' : 'models'}
               </span>
             ) : (
               <span>
-                {promoState.pieces.toLocaleString('en-IN')} {promoState.pieces === 1 ? 'piece' : 'pieces'} left across {promoState.count}{' '}
-                {promoState.count === 1 ? 'model' : 'models'}
+                {promoState.pieces.toLocaleString('en-IN')} {promoState.pieces === 1 ? 'piece' : 'pieces'} left · {promoState.count} {promoState.count === 1 ? 'model' : 'models'}
               </span>
             )}
             {windowLabel ? (
@@ -178,26 +181,33 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
         </div>
       ) : null}
 
+      {/* A handful of models needs no tools: they are all on the screen already. */}
+      {few ? null : (
       <CatalogueSearch
         basePath="/promotions"
         q={q}
         keep={{ cat: current.cat, sort: current.sort, colour: current.colour, stock: current.stock }}
-        placeholder="Search promotions by name, code or colour…"
+        placeholder="Search promotions"
         label="Search promotional products"
       />
+      )}
 
-      <div className="flex flex-col gap-2 md:gap-3">
-        {categories.length ? (
-          <CategoryChipRow
-            layoutId="promo-category-pill"
-            active={cat}
-            items={[
-              { key: '', label: 'All', href: href({ cat: undefined, letter: undefined }) },
-              ...categories.map((c) => ({ key: c.category, label: c.category, href: href({ cat: c.category, letter: undefined }) })),
-            ]}
-          />
-        ) : null}
+      {few ? null : (
+      <div className="flex min-w-0 flex-col gap-1.5 lg:gap-3">
         <CatalogueToolbar
+          categories={
+            categories.length
+              ? {
+                  layoutId: 'promo-category-pill',
+                  active: cat,
+                  items: [
+                    { key: '', label: 'All', href: href({ cat: undefined, letter: undefined }) },
+                    ...categories.map((c) => ({ key: c.category, label: c.category, href: href({ cat: c.category, letter: undefined }) })),
+                  ],
+                }
+              : null
+          }
+          total={total}
           basePath="/promotions"
           query={current}
           resetKey="show"
@@ -208,7 +218,6 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
           inStock={inStock}
           brands={null}
           stockLabel="In stock only"
-          stockFirst={codes}
         />
         {showLetterStrip ? (
           <LetterJumpStrip
@@ -221,6 +230,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
           />
         ) : null}
       </div>
+      )}
 
       {cards.length === 0 ? (
         <EmptyState
@@ -229,7 +239,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
             q
               ? `No promotional items match “${q}”${cat ? ` in ${cat}` : ''}.`
               : colour || inStock
-                ? `No ${colour ? `${colour} ` : ''}promotional items${inStock ? ' currently in stock' : ''}.`
+                ? `No ${colour ? `${colourLabel(colour)} ` : ''}promotional items${inStock ? ' currently in stock' : ''}.`
                 : letter
                   ? `No promotional items starting with “${letter}”.`
                   : 'No matching promotional items'

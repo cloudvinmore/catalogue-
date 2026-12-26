@@ -17,7 +17,7 @@ import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail, type ShortlistItem } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
-import { isStandInColour } from '@/lib/color-presets';
+import { colourLabel, isStandInColour } from '@/lib/color-presets';
 import { revealGallery } from '@/lib/reveal-gallery';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { STAGE_PHONE } from '@/lib/gallery-stage';
@@ -141,7 +141,7 @@ export function ProductShowcase({
   // Bumped when the colour already showing is tapped again, so its gallery returns to the first photo.
   const [photoReset, setPhotoReset] = useState(0);
   const galleryRef = useRef<HTMLDivElement>(null);
-  const view3d = useProduct3D(model, product.name);
+  const view3d = useProduct3D(model, product.name, product.id);
   const railRef = useRef<HTMLDivElement>(null);
   const railMoved = useRef(false);
   const active: ShowcaseVariant | undefined = product.variants[index];
@@ -201,7 +201,7 @@ export function ProductShowcase({
   return (
     <div className="flex flex-col gap-7">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 md:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] md:gap-8 lg:gap-10 xl:gap-14">
-        <div ref={galleryRef} className="md:sticky md:top-20 md:self-start">
+        <div ref={galleryRef} className="above-mark md:sticky md:top-20 md:self-start">
           {/* popLayout lifts the outgoing colour out of the flow, so the two galleries overlap and crossfade instead of flashing. */}
           <AnimatePresence initial={false} mode="popLayout">
             <m.div
@@ -215,7 +215,7 @@ export function ProductShowcase({
                 ringId={`thumb-ring-${active?.id ?? 'none'}`}
                 images={active?.images ?? []}
                 video={video}
-                alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`}
+                alt={`${product.name}${active ? ` in ${colourLabel(active.color_name)}` : ''}`}
                 overlay={overlay}
                 photoTag={photoTag}
                 protectPhotos={protectPhotos}
@@ -228,8 +228,8 @@ export function ProductShowcase({
         </div>
 
         {/* One order at every size: name, price, then the colour with whether it can be had. */}
-        <div className="flex flex-col gap-2.5 md:gap-6 md:pt-1">
-          <div className="flex flex-col gap-1 md:gap-2.5">
+        <div className="flex flex-col gap-3.5 md:gap-5 md:pt-1">
+          <div className="flex flex-col gap-1 md:gap-2">
             <p className="text-[12px] leading-4 font-medium text-muted tabular-nums md:text-[13px] md:leading-normal">
               <span translate="no">{formatBrandLabel(product.brand)}</span>
               {isPromo ? (
@@ -249,9 +249,9 @@ export function ProductShowcase({
               )}
             </p>
             <h1 className="font-display text-[1.5rem] leading-[1.12] text-ink sm:text-4xl sm:leading-[1.1] lg:text-[40px]">{product.name}</h1>
+            {/* One block with the name: the figure is what the name costs. */}
+            {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} className="mt-1 md:mt-1.5" /> : null}
           </div>
-
-          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
           {product.variants.length > 0 && !(standIn && !stockWord) ? (
             <div className="flex flex-col gap-1.5 md:gap-3">
@@ -261,7 +261,7 @@ export function ProductShowcase({
                   <>
                     <span className="sr-only">Colour</span>
                     <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
-                      {active?.color_name}
+                      {active ? colourLabel(active.color_name) : null}
                     </span>
                   </>
                 )}
@@ -292,7 +292,7 @@ export function ProductShowcase({
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
                   const selected = i === index;
-                  const baseLabel = presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`;
+                  const baseLabel = presenting ? colourLabel(v.color_name) : `${colourLabel(v.color_name)} (${v.variant_sku})`;
                   return (
                     <button
                       key={v.id}
@@ -300,7 +300,7 @@ export function ProductShowcase({
                       role="radio"
                       aria-checked={selected}
                       aria-label={vOut ? `${baseLabel}, currently unavailable` : baseLabel}
-                      title={vOut ? `${v.color_name}, currently unavailable` : v.color_name}
+                      title={vOut ? `${colourLabel(v.color_name)}, currently unavailable` : colourLabel(v.color_name)}
                       onClick={() => pick(i)}
                       className="press-sm relative flex size-11 shrink-0 items-center justify-center rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
@@ -340,7 +340,7 @@ export function ProductShowcase({
                         )}
                       >
                         <ColourSwatch hex={v.color_hex} name={v.color_name} size="dot" unavailable={vOut} />
-                        <span className="max-w-24 truncate">{v.color_name}</span>
+                        <span className="max-w-24 truncate">{colourLabel(v.color_name)}</span>
                         <span aria-hidden className="text-muted">
                           ·
                         </span>
@@ -403,10 +403,9 @@ export function ProductShowcase({
           </div>
 
           {details ? <div className="empty:hidden">{details}</div> : null}
-
-          <p className="text-[13px] text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
         </div>
       </div>
+      <p className="mt-4 text-[13px] text-pretty text-muted md:mt-5">Images are for illustrative purposes; actual colours may vary slightly.</p>
       {view3d.modal}
     </div>
   );
@@ -433,7 +432,7 @@ function ProductActions({ item, quote }: { item: ShortlistItem; quote: ReactNode
                 <ListChecks aria-hidden /> {list.items.length}
               </>
             ) : (
-              `Shortlist (${list.items.length})`
+              `Shortlist, ${list.items.length}`
             )}
           </Button>
         ) : null}
@@ -465,13 +464,13 @@ const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 function PriceBlock({ price, gstRate, note, staffRef, className }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote; staffRef?: string; className?: string }) {
   if ('amount' in price) {
     return (
-      <div className={cn('tick-in border-y border-line py-2.5 md:py-4', className)}>
+      <div className={cn('tick-in above-mark', className)}>
         <DealerPriceFigure price={price} note={note} />
       </div>
     );
   }
   return (
-    <div className={cn('tick-in border-y border-line py-2.5 md:py-4', className)}>
+    <div className={cn('tick-in above-mark', className)}>
       {price.dp != null ? (
         <div className="flex flex-col gap-1 md:gap-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[13px] leading-snug font-medium text-ink-2">

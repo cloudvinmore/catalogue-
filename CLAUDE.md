@@ -759,3 +759,14 @@ The next section (V2, 067) is newer: where they differ, it is right.
 - **Bulk sheet importer**: `npm run import:promo -- --file <sheet.xlsx|sheet.csv> [--dry-run] [--apply]` (`scripts/import-promo-stock.ts`, dry-run default) fuzzy/SKU-matches 3-column clearance sheets and applies via `admin_set_promo_product` (`BULK_IMPORT`).
 - **Verification**: `npx tsx scripts/check-promo-stock.ts` checks pool isolation, dealer auto-hide sold-out, stock math, role navigation & permission matrix (`canOpen`, `workspaceGroups`, `manageNav`, `ADMIN_HUB`), Present mode routing, dealer privacy, zero-price isolation, banner routing, importer matching, and `068` SQL + middleware guardrails.
 - **SQL order**: run `068_promotions_catalogue_and_stock.sql` after `067` (and again after re-running `002`, `003`, `007`, `008`, `031`, `032`, `054`, `055`, `058`, `062`, or `066`). Mirrored verbatim into `001_initial_schema.sql` (`068:schema`) and `002_rls_policies.sql` (`068:access`).
+
+## Selling screens, Wave 1 (2026-12-26, no SQL, no new deps)
+Newer than the sections above: where they differ, this is right. Rules for new screens: `DESIGN.md`, "Selling screens on phone and tablet".
+- **Shortlist**: the bar shows only on `/catalogue`, `/promotions` and `/products/*` on phones; elsewhere and from 768px it is the top-bar button with its count.
+- **Page watermark**: 2.2% at `z-[1]` (was 2.4% at z-60). `.above-mark` (built into `buttonVariants`) lifts buttons and totals over it. `stagger-in` and `tick-in` fill `backwards`, never `both`.
+- **Ref text is not printed on staff catalogue tiles**; `CatalogueCard.ref` and the per-photo mark stay, and the product page still prints it. Dealer tiles are unchanged. `RefTag` has no `tone`.
+- **Catalogue**: one Filter row below 1024px (`CatalogueToolbar`, `components/colour-picker.tsx`), brand strip 60 / 96px, `PromoEntryTile` / `PromoEntryPill`. Colour names go through `colourLabel` (`lib/color-presets.ts`).
+- **Home**: no panel around the top, no helper line; New arrivals follow the brand line.
+- **Cards**: customers (`customer-row-actions.tsx`) and quotations show one button; Call, WhatsApp and Share are in `⋯`. `ActionMenu` items can be real links.
+- **Sizes from the 3D model**: `components/model-size.tsx`, read only once the person opens 3D; nothing is fetched before that.
+- **Rupees**: quotations two decimals, catalogue whole rupees.

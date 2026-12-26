@@ -60,20 +60,13 @@ const ErrorLine = ({ error, op }: { error: string | null; op?: string | null }) 
 
 /* ---------------------------------------------------------------- GST split */
 
-export function GstToggle({ orderId, gstType, editable, gstin, addGstinHref }: { orderId: string; gstType: GstType; editable: boolean; gstin: string | null; /** Where the GST number is added, for a customer who can have one. */ addGstinHref?: string }) {
+/** Drafts only: an issued document says it in its Summary. */
+export function GstToggle({ orderId, gstType, gstin, addGstinHref }: { orderId: string; gstType: GstType; gstin: string | null; /** Where the GST number is added, for a customer who can have one. */ addGstinHref?: string }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   const options: [GstType, string, string][] = [
     ['INTRA_STATE', 'Within Kerala', 'CGST + SGST'],
     ['INTER_STATE', 'Another state', 'IGST'],
   ];
-  if (!editable) {
-    const o = options.find((x) => x[0] === gstType)!;
-    return (
-      <p className="text-[15px] text-ink-2">
-        Delivery {o[0] === 'INTRA_STATE' ? 'within Kerala' : 'to another state'} · {o[2]}
-      </p>
-    );
-  }
   return (
     <div className="flex flex-col gap-2.5">
       <h2 id="gst-label" className="text-lg leading-tight font-semibold text-ink">
@@ -248,8 +241,8 @@ export function OldStockCheck({ orderId }: { orderId: string }) {
 export function DocActions({ orderId, canRevise, canCancel }: { orderId: string; canRevise: boolean; canCancel: boolean }) {
   const { run, busy, error, router, failedOp } = useOp(orderId);
   return (
-    <div className="flex flex-col gap-2.5 border-t border-line pt-4">
-      <div className="grid gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2 [&>*]:grow">
         {canRevise ? (
           <Button
             variant="outline"

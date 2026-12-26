@@ -18,7 +18,7 @@ export function ListSearch({ action, value, placeholder, label, autoFocus, hidde
 }) {
   return (
     <div className="flex items-center gap-2">
-      <form action={action} role="search" className="relative min-w-0 flex-1">
+      <form action={action} role="search" className="above-mark relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" aria-hidden />
         <input
           key={value ?? ''}

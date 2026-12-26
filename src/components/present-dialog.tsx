@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { EyeOff, Loader2, MonitorPlay, Presentation } from 'lucide-react';
+import { Clock, EyeOff, Loader2, MonitorPlay, Presentation, Tag } from 'lucide-react';
 import { beginPresenting } from '@/app/(internal)/actions';
 import { showFlash } from '@/components/flash';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
@@ -173,14 +173,14 @@ function Choices({
     <SettingsGroup>
       {canPresent ? (
         <>
-          <SettingsRow icon={<Presentation />} label="With MRP" value="Products are shown with MRP." onClick={() => onPick('mrp')} />
-          <SettingsRow icon={<EyeOff />} label="Without prices" value="Products are shown without prices." onClick={() => onPick('none')} />
+          <SettingsRow icon={<Tag />} label="With MRP" onClick={() => onPick('mrp')} />
+          <SettingsRow icon={<EyeOff />} label="Without prices" onClick={() => onPick('none')} />
         </>
       ) : null}
       <SettingsRow
         icon={<MonitorPlay />}
         label="Showroom slideshow"
-        value="Filter and play full screen."
+        value="Choose what plays, full screen"
         onClick={onOpenSlideshow}
       />
       <button
@@ -193,9 +193,13 @@ function Choices({
         }}
         className="flex min-h-14 w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       >
-        <span className="min-w-0 flex-1 pl-[2.375rem]">
-          <span className="block text-[15px] leading-snug font-medium text-ink">Start automatically after 5 minutes</span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-muted">Begins when this device is inactive.</span>
+        {/* The same icon slot as the rows above, so all four labels start on one line. */}
+        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center text-ink-2 [&_svg]:size-5">
+          <Clock />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] leading-snug font-medium text-ink">Start slideshow when idle</span>
+          <span className="mt-0.5 block text-[13px] leading-snug text-muted">After 5 minutes without use, on this device</span>
         </span>
         <span aria-hidden className={cn('flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors', auto ? 'bg-primary' : 'bg-line-strong')}>
           <span className={cn('size-5 rounded-full bg-surface shadow-sm transition-transform motion-reduce:transition-none', auto && 'translate-x-4')} />

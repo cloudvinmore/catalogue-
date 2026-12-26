@@ -7,7 +7,7 @@ export function cn(...inputs: ClassValue[]) {
 
 const NAME_TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'er', 'ar', 'sri', 'smt']);
 
-/** "Thouheed Sha" -> "TS", "Rajesh K Menon" -> "RM", "Anu" -> "A". First and last name letters; titles like "Dr." are skipped. */
+/** "Thouheed Sha" -> "TS", "Rajesh K Menon" -> "RM", "Anu" -> "AN". Always two letters: first and last name, or a single name's first two; titles like "Dr." are skipped. */
 export function initialsOf(name: string | null | undefined): string {
   const words = (name ?? '')
     .split(/\s+/)
@@ -15,7 +15,7 @@ export function initialsOf(name: string | null | undefined): string {
     .filter((w) => w && !NAME_TITLES.has(w.replace(/\./g, '').toLowerCase()));
   if (!words.length) return '?';
   const letter = (w: string) => (Array.from(w)[0] ?? '').toUpperCase();
-  return words.length === 1 ? letter(words[0]) : `${letter(words[0])}${letter(words[words.length - 1])}`;
+  return words.length === 1 ? Array.from(words[0]).slice(0, 2).join('').toUpperCase() : `${letter(words[0])}${letter(words[words.length - 1])}`;
 }
 
 /**

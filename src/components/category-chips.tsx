@@ -18,9 +18,9 @@ const chip = 'press-sm hit-44 relative isolate flex h-10 shrink-0 items-center w
  * never wraps into a wall of chips above the photos). The active fill glides to the tapped chip straight away, and the active chip
  * is scrolled into view. Shared by the staff and dealer catalogues.
  */
-export function CategoryChipRow({ items, active, layoutId = 'category-chip-pill', className }: { items: CategoryChipItem[]; active?: string; layoutId?: string; className?: string }) {
+export function CategoryChipRow({ items, active, layoutId = 'category-chip-pill', before, className }: { items: CategoryChipItem[]; active?: string; layoutId?: string; /** What is switched on (a colour, a search), ahead of the categories in the same rail. */ before?: React.ReactNode; className?: string }) {
   const [picked, setPicked] = useState<string | undefined>(active);
-  const rail = useRef<HTMLElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
   useEffect(() => setPicked(active), [active]);
   useScrollFade(rail);
 
@@ -32,7 +32,11 @@ export function CategoryChipRow({ items, active, layoutId = 'category-chip-pill'
   }, [active]);
 
   return (
-    <nav ref={rail} aria-label="Category" className={cn('scroll-fade-x -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1 no-scrollbar md:mx-0 md:px-0', className)}>
+    // To the screen's right edge below 768px, with the page margin as end padding, so the last pill is never cut.
+    <div ref={rail} className={cn('scroll-fade-x relative -mx-4 flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain px-4 py-0.5 no-scrollbar md:mx-0 md:px-0', className)}>
+      {before}
+      {items.length ? (
+      <nav aria-label="Category" className="flex shrink-0 items-center gap-2">
       {items.map((it) => {
         const on = (picked ?? '') === it.key;
         return (
@@ -50,6 +54,8 @@ export function CategoryChipRow({ items, active, layoutId = 'category-chip-pill'
           </Link>
         );
       })}
-    </nav>
+      </nav>
+      ) : null}
+    </div>
   );
 }

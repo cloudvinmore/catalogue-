@@ -24,6 +24,8 @@ type HeroText = {
   caption?: React.ReactNode;
   /** The line sits above the picture instead of under it. */
   captionAbove?: boolean;
+  /** Staff Home on phones and tablets: a band, not a stage, so New arrivals is on the first screen. Desktop keeps its stage. */
+  band?: boolean;
 };
 
 type HeroProps = { view: BrandView; slides: HeroSlide[]; delayMs?: number; headroom?: number } & HeroText;
@@ -35,6 +37,9 @@ const SLIDE_BUTTON =
 /** One frame for the pictures and for the typographic panel, so changing brand never moves the page. Sizes: `heroFrameVars`. */
 const STAGE =
   'relative w-full overflow-hidden rounded-gallery [aspect-ratio:var(--hero-ar-phone)] max-h-[var(--hero-max-phone)] min-h-[var(--hero-min-phone)] md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[var(--hero-max-tablet)] md:min-h-[var(--hero-min-tablet)] xl:[aspect-ratio:auto] xl:h-[var(--hero-h-desktop)] xl:max-h-none xl:min-h-[var(--hero-min-desktop)]';
+
+/** The band's height limits (phone about 2.1:1, tablet about 3:1); the picture still sits full-bleed on its focal point. */
+const BAND = { '--hero-min-phone': '150px', '--hero-max-phone': '168px', '--hero-min-tablet': '200px', '--hero-max-tablet': '232px' };
 
 const DRAG_START_PX = 8;
 const SETTLE_MS = 340;
@@ -74,14 +79,14 @@ export function HomeHero(props: HeroProps) {
   return props.slides.length ? <HeroCarousel {...props} /> : <HeroPanel {...props} />;
 }
 
-function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', caption, captionAbove, ctaHref, ctaLabel }: HeroProps) {
+function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', caption, captionAbove, band = false, ctaHref, ctaLabel }: HeroProps) {
   const copy = BRAND_VIEW_HERO[view];
   const name = heroName(view, title);
   const wordmark = view === 'BOTH' && !title;
   return (
     <section aria-labelledby="hero-h" className="flex flex-col gap-1.5">
       {caption && captionAbove ? <div className="flex min-h-11 items-center px-1">{caption}</div> : null}
-      <div data-brand-theme={themeForView(view)} style={heroFrameVars(headroom) as React.CSSProperties} className={cn(STAGE, 'flex flex-col justify-end bg-primary p-6 text-on-primary md:p-10 xl:p-14')}>
+      <div data-brand-theme={themeForView(view)} style={{ ...heroFrameVars(headroom), ...(band ? BAND : {}) } as React.CSSProperties} className={cn(STAGE, 'flex flex-col justify-end bg-primary p-6 text-on-primary xl:p-14', !band && 'md:p-10')}>
         <Heading id="hero-h" className="flex flex-col gap-3">
           {!title && hasWordmark(view) ? (
             <BrandWordmark
@@ -118,7 +123,7 @@ function HeroPanel({ view, headroom = 0, title, headingAs: Heading = 'h1', capti
  * - One `<video>` at a time: poster-only by default on mobile/touch viewports and when network type is unknown (e.g. iOS Safari),
  *   with a subtle "Play video" tap control so 15–25 MB clips never auto-download on 4G/5G phones.
  */
-function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', caption, captionAbove }: HeroProps) {
+function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', caption, captionAbove, band = false }: HeroProps) {
   // Signed links are kept while the files stay the same, so a later render never restarts a playing video.
   const mediaKey = [view, ...latest.map((s) => [s.url.split('?')[0], s.posterUrl?.split('?')[0], s.w, s.h, s.fx, s.fy, s.link?.href].join(' '))].join('|');
   const [held, setHeld] = useState({ key: mediaKey, slides: latest });
@@ -412,7 +417,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
           e.stopPropagation();
         }}
         data-swiped={swiped}
-        style={{ ...heroFrameVars(headroom), '--dwell': `${safeDelay + 700}ms` } as React.CSSProperties}
+        style={{ ...heroFrameVars(headroom), ...(band ? BAND : {}), '--dwell': `${safeDelay + 700}ms` } as React.CSSProperties}
         className={cn(STAGE, 'hero-stage touch-pan-y bg-tint shadow-contact select-none')}
       >
         {slides.map((slide, i) => {
@@ -487,7 +492,7 @@ function HeroCarousel({ view, slides: latest, delayMs = 4500, headroom = 0, ctaH
                     aria-label={`Show slide ${i + 1} of ${total}`}
                     aria-current={i === current ? 'true' : undefined}
                     onClick={() => goTo(i)}
-                    className="relative flex h-11 w-7 min-w-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
+                    className="relative flex h-11 w-11 min-w-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
                   >
                     <span
                       className={cn(

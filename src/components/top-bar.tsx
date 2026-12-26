@@ -15,7 +15,7 @@ import type { SessionProfile } from '@/lib/types';
 
 /**
  * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: the brand mark on the left; on the
- * right only Search (left out on screens with their own, see UnifiedSearch), the shortlist count while there is one, the Bell
+ * right only Search (left out on screens with their own, see UnifiedSearch), the shortlist button while something is on it, the Bell
  * (notifications and whatever is waiting), the Workspace 4-box button (hidden when empty) and the round portrait, a link to Settings.
  * Present and the slideshow never render this bar. The mark is always INDFURN: the catalogue's own heading carries the brand. When a customer
  * visit is active, the slim customer strip sits below.
@@ -45,7 +45,7 @@ export function TopBar({
         <div className="min-w-0 overflow-hidden">
           <BrandMark theme="default" />
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center sm:gap-1">
           <ConnectionBadge />
           {/* A driver's screens are pickups and the scanner: no product search. */}
           {profile.permissions.view_catalogue && !(isOpsDriver(profile) && canHandleReturnPickup(profile)) ? <UnifiedSearch categories={categories} customers={searchRights(profile)} /> : null}

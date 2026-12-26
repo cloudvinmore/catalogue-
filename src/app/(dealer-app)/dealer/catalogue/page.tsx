@@ -9,7 +9,7 @@ import { LetterJumpStrip } from '@/components/letter-jump-strip';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { CatalogueSearch } from '@/components/catalogue-search';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
-import { CategoryChipRow } from '@/components/category-chips';
+import { colourLabel } from '@/lib/color-presets';
 import { PromoEntryBanner } from '@/components/promo-entry-banner';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { getSessionProfile } from '@/lib/auth/session';
@@ -130,15 +130,14 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
         />
       ) : null}
 
-      <div className="flex flex-col gap-3">
-        {categories.length ? (
-          <CategoryChipRow
-            layoutId="dealer-category-pill"
-            active={cat || undefined}
-            items={[{ key: '', label: 'All', href: href({ cat: '', letter: '', n: '' }) }, ...categories.map((c) => ({ key: c, label: c, href: href({ cat: c, letter: '', n: '' }) }))]}
-          />
-        ) : null}
+      <div className="flex min-w-0 flex-col gap-3">
         <CatalogueToolbar
+          categories={
+            categories.length
+              ? { layoutId: 'dealer-category-pill', active: cat || undefined, items: [{ key: '', label: 'All', href: href({ cat: '', letter: '', n: '' }) }, ...categories.map((c) => ({ key: c, label: c, href: href({ cat: c, letter: '', n: '' }) }))] }
+              : null
+          }
+          total={total}
           basePath="/dealer/catalogue"
           query={current}
           resetKey="n"
@@ -186,7 +185,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
       ) : (
         <EmptyState
           icon={<SearchX />}
-          title={q ? `No products match “${q}”` : colour || inStock ? `No ${colour ? `${colour} ` : ''}products${inStock ? ' available to order' : ''}` : letter ? `No products starting with “${letter}”` : 'No products available'}
+          title={q ? `No products match “${q}”` : colour || inStock ? `No ${colour ? `${colourLabel(colour)} ` : ''}products${inStock ? ' available to order' : ''}` : letter ? `No products starting with “${letter}”` : 'No products available'}
           actions={
             letter && !q ? (
               <Link href={href({ letter: '', n: '' })} className={buttonVariants({ variant: 'outline' })}>

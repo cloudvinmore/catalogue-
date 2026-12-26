@@ -8,6 +8,7 @@ import { ModelStage, type ArPhase, type ModelStageHandle } from '@/components/pr
 import type { ShowcaseModel } from '@/components/product-3d-button';
 import { Button } from '@/components/ui/button';
 import { arAdvice, isHandheldUa, type ArProblem } from '@/lib/ar-launch';
+import { rememberModelSize } from '@/components/model-size';
 import { modelSizeLabel } from '@/lib/model-file';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +22,7 @@ const productLink = () => window.location.origin + window.location.pathname;
  * The 3D studio and the way into the room view (how each phone opens it: lib/ar-launch.ts). Fetched only when someone opens it.
  * No price, reference or watermark belongs in here.
  */
-export default function Product3DModal({ model, name, onClose }: { model: ShowcaseModel; name: string; onClose: () => void }) {
+export default function Product3DModal({ model, name, productId, onClose }: { model: ShowcaseModel; name: string; productId: string; onClose: () => void }) {
   const stage = useRef<ModelStageHandle>(null);
   const [open, setOpen] = useState(true);
   const [handheld] = useState(() => isHandheldUa(navigator.userAgent, navigator.maxTouchPoints));
@@ -121,6 +122,8 @@ export default function Product3DModal({ model, name, onClose }: { model: Showca
         onReady={(s) => {
           setReady(Boolean(s));
           setSize(s && modelSizeLabel(s));
+          // The page's size line, when nobody has typed the dimensions.
+          if (s) rememberModelSize(productId, modelSizeLabel(s));
         }}
         onArChange={(phase, problem) => {
           setAr(phase);

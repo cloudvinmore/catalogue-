@@ -21,8 +21,8 @@ export function todayPermissions(profile: SessionProfile): Show {
 }
 
 /**
- * Home's compact "Today" hairline strip: sits inside the unified Home top surface panel as a row of linked metrics with
- * tabular figures (quiet styling for 0 or unreadable counts). Counts stay strictly in the caller's own scope.
+ * Home's "Today" strip: one slim row of linked figures (quiet styling for 0 or unreadable counts). From 768 to 1279px it stands
+ * beside the actions, so each figure sits over its word there. Counts stay strictly in the caller's own scope.
  */
 export async function TodayStrip({ show, className }: { show: Show; className?: string }) {
   const [followups, drafts, complaints] = await Promise.all([
@@ -40,7 +40,7 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
     <nav
       aria-label="Today"
       className={cn(
-        'flex min-w-0 divide-x divide-line overflow-hidden rounded-b-panel',
+        'flex h-full min-w-0 divide-x divide-line overflow-hidden rounded-card border border-line bg-surface shadow-contact',
         className,
       )}
     >
@@ -51,26 +51,26 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
             key={c.href}
             href={c.href}
             className={cn(
-              'flex min-h-12 min-w-0 basis-auto items-baseline justify-center gap-1 px-1 py-3 transition-colors sm:basis-0 hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:min-h-[58px] sm:justify-start sm:gap-2.5 sm:px-6 sm:py-3.5 xl:px-7',
+              'flex min-h-11 min-w-0 basis-auto items-baseline justify-center gap-1.5 px-1 py-2.5 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:basis-0 md:flex-col md:items-center md:justify-center md:gap-1 xl:flex-row xl:items-baseline xl:gap-2.5 xl:px-4',
               c.lead ? 'grow-[1.1]' : 'grow',
             )}
           >
             <span
               className={cn(
                 'leading-none tabular-nums',
-                'text-xl tracking-[-0.02em] sm:text-2xl',
+                'text-lg tracking-[-0.02em] md:text-[22px]',
                 quiet ? 'font-medium text-muted' : 'font-semibold text-ink',
               )}
             >
               {c.count ?? '–'}
             </span>
-            <span className={cn('min-w-0 truncate text-[13px] leading-snug sm:text-sm', quiet ? 'text-muted' : 'font-medium text-ink-2')}>
+            <span className={cn('max-w-full min-w-0 truncate text-[13px] leading-snug xl:text-sm', quiet ? 'text-muted' : 'font-medium text-ink-2')}>
               {c.shortLabel === c.label ? (
                 c.label
               ) : (
                 <>
-                  <span className="sm:hidden">{c.shortLabel}</span>
-                  <span className="hidden sm:inline">{c.label}</span>
+                  <span className="xl:hidden">{c.shortLabel}</span>
+                  <span className="hidden xl:inline">{c.label}</span>
                 </>
               )}
             </span>
@@ -83,12 +83,8 @@ export async function TodayStrip({ show, className }: { show: Show; className?: 
 
 export function TodayStripSkeleton() {
   return (
-    <LoadingRegion label="Loading today" className="min-w-0 px-4 py-3 sm:px-6 xl:px-7">
-      <div className="flex items-center gap-6">
-        <Skeleton className="h-6 w-24 rounded-tag" />
-        <Skeleton className="h-6 w-28 rounded-tag" />
-        <Skeleton className="hidden h-6 w-24 rounded-tag sm:block" />
-      </div>
+    <LoadingRegion label="Loading today" className="h-full min-w-0">
+      <Skeleton className="h-[46px] w-full rounded-card md:h-full md:min-h-16" />
     </LoadingRegion>
   );
 }

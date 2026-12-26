@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ModelViewerElement } from '@google/model-viewer';
-import { ProductPhoto } from '@/components/product-photo';
 import { RoomOverlay } from '@/components/room-overlay';
 import { Button } from '@/components/ui/button';
 import { appOpened, arModes, arProblemFor, arRoute, isInAppBrowser, type ArProblem } from '@/lib/ar-launch';
@@ -298,7 +297,6 @@ export function ModelStage({
           // The library remembers a failed address, so another try needs a different one. The part after # is never sent.
           src={attempt ? `${src}#${attempt}` : src}
           {...(resolvedIosSrc ? { 'ios-src': resolvedIosSrc } : {})}
-          {...(poster ? { poster } : {})}
           alt={alt}
           loading="eager"
           ar
@@ -331,11 +329,12 @@ export function ModelStage({
       <div
         aria-hidden={!covered}
         className={cn(
-          'absolute inset-0 z-10 transition-opacity duration-500 ease-[var(--ease-arch)]',
-          covered ? 'opacity-100' : 'pointer-events-none invisible opacity-0 [transition:opacity_500ms_var(--ease-arch),visibility_0s_500ms]',
+          'absolute inset-0 z-10 transition-opacity duration-200 ease-[var(--ease-arch)]',
+          covered ? 'opacity-100' : 'pointer-events-none invisible opacity-0 [transition:opacity_200ms_var(--ease-arch),visibility_0s_200ms]',
         )}
       >
-        {poster ? <ProductPhoto src={poster} alt="" loading="eager" draggable={false} className={state === 'failed' ? 'opacity-40' : undefined} /> : null}
+        {/* The whole photo on the stage's own light, no blurred bands; the only poster, so photo and model are never both half visible. */}
+        {poster ? <img src={poster} alt="" draggable={false} decoding="async" className={cn('size-full object-contain p-4 sm:p-8', state === 'failed' && 'opacity-40')} /> : null}
       </div>
       {children}
       {state === 'loading' ? (

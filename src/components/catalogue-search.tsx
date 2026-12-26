@@ -48,7 +48,7 @@ export function CatalogueSearch({ basePath, q, keep, placeholder, label }: { bas
         if (timer.current) window.clearTimeout(timer.current);
         go(value);
       }}
-      className="relative"
+      className="above-mark relative"
     >
       {Object.entries(keep).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
       <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />

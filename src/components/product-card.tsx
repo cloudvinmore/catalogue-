@@ -15,7 +15,8 @@ import { cn } from '@/lib/utils';
  * Gallery tile: a square photo framed automatically (`ProductPhoto`: whole photo by default, square shots stay a single crisp image
  * with no blur layer, odd shapes sit whole over a soft blurred copy so no legs or backs are cut), a neutral 10% photo outline, then
  * the footer: the brand name in its own typeface when browsing all brands, the product name (two lines at most), the price and the
- * finish dots. The top-left of the photo stays completely clean. On hover the tile lifts 6px, the photo zooms to 106% and its shadow
+ * finish dots; the price follows the name directly, whatever its length. The person's reference is not printed on tiles (Wave 1): the
+ * photo mark carries it here, the product page prints it beside the price. The top-left of the photo stays completely clean. On hover the tile lifts 6px, the photo zooms to 106% and its shadow
  * blooms; on a mouse the cursor is the gloved hand. Renders ZERO price markup for Warehouse (`card.price` is absent).
  */
 export function ProductCard({
@@ -50,7 +51,7 @@ export function ProductCard({
   return (
     <div
       className={cn(
-        'group relative flex w-full flex-col transition-[translate] duration-500 ease-[var(--ease-arch)] hover:-translate-y-1.5 motion-reduce:hover:translate-y-0',
+        'group above-mark relative flex w-full flex-col transition-[translate] duration-500 ease-[var(--ease-arch)] hover:-translate-y-1.5 motion-reduce:hover:translate-y-0',
         virtualize && '[contain-intrinsic-size:auto_360px] [content-visibility:auto]',
       )}
     >
@@ -60,7 +61,7 @@ export function ProductCard({
           <ShortlistToggle
             variant="card"
             item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
-            className="absolute top-2.5 right-2.5 z-20"
+            className="absolute top-1 right-1 z-20"
           />
         )}
         <TapLink href={href} prefetch={prefetch} data-cursor="view" className="press block">
@@ -103,13 +104,12 @@ export function ProductCard({
         </TapLink>
       </div>
 
-      <TapLink href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
+      <TapLink href={href} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1 px-0.5 pt-2.5">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
-          <span className={cn('line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary', price && 'min-h-[2.6em]')}>{card.name}</span>
+          <span className={cn('line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary')}>{card.name}</span>
         </span>
 
-        {/* With a price, the fixed name slot keeps the figures on one line across a row. Without one it would only leave a gap. */}
         <span className="flex min-w-0 flex-col gap-1.5">
         {price ? (
           price.dp != null ? (
@@ -132,12 +132,6 @@ export function ProductCard({
           </span>
         ) : null}
         <ColourAvailability swatches={card.swatches} />
-        {/* The person's reference, once per tile and close under the figure, so a photo of the price carries it. */}
-        {card.ref ? (
-          <span className="text-[11px] leading-none text-muted tabular-nums" translate="no">
-            Ref {card.ref}
-          </span>
-        ) : null}
         </span>
       </TapLink>
     </div>

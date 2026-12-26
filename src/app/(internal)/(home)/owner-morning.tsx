@@ -33,7 +33,7 @@ async function bankMissing(): Promise<boolean> {
 type Line = { key: string; label: string; text: string; href: string; tone?: 'quiet' | 'warn' };
 
 /**
- * The owner's morning, inside Home's top panel: what happened today, what waits for an answer, and only when there is one, what to
+ * The owner's morning, a panel of its own on Home: what happened today, what waits for an answer, and only when there is one, what to
  * watch and what is still to set up. Owner only (the page checks the role); every read is a count on the owner's own session.
  */
 export async function OwnerMorning({ viewer }: { viewer: Viewer }) {
@@ -77,7 +77,7 @@ export async function OwnerMorning({ viewer }: { viewer: Viewer }) {
   ];
 
   return (
-    <nav aria-label="This morning" className="grid overflow-hidden rounded-b-panel sm:grid-cols-2">
+    <nav aria-label="This morning" className="grid overflow-hidden rounded-panel sm:grid-cols-2">
       {lines.map((l, i) => (
         <Link
           key={l.key}

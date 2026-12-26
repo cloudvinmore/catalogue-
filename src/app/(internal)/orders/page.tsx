@@ -179,7 +179,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 {g.label || 'Highest total first'}
                 {i === 0 && range ? <span className="block text-[13px] font-normal text-muted">Updated {range}</span> : null}
               </h2>
-              <ul className="grid gap-3 xl:grid-cols-2">
+              <ul className="grid gap-2.5 md:grid-cols-2 md:gap-3">
                 {g.rows.map((r) => (
                   <li key={r.id} className="min-w-0">
                     <OrderCard row={r} followup={followups.get(r.customerId)} showMaker={seesAll} />

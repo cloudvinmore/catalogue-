@@ -3,7 +3,7 @@ import { LoadingRegion, Skeleton, SkeletonChips } from '@/components/ui/skeleton
 /** Promotions catalogue skeleton: title, search, category chips, 2 / 3 / 4-column product grid. */
 export default function PromotionsLoading() {
   return (
-    <LoadingRegion label="Loading promotions" className="flex flex-col gap-5">
+    <LoadingRegion label="Loading promotions" className="flex flex-col gap-2.5 md:gap-3.5 lg:gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-2">
           <Skeleton className="h-10 w-44 rounded-panel" />
@@ -13,7 +13,7 @@ export default function PromotionsLoading() {
       </div>
       <Skeleton className="h-12 w-full rounded-full" />
       <SkeletonChips count={6} />
-      <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:gap-x-6 lg:gap-y-10 xl:grid-cols-4">
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className={i >= 6 ? 'hidden flex-col gap-3 sm:flex' : 'flex flex-col gap-3'}>
             <Skeleton className="aspect-square rounded-panel" />

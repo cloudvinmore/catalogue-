@@ -90,11 +90,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <SegmentBadge segment={c.segment as Segment} />
-            <MissingBadge
-              gstMissing={isGstMissing(c.segment as Segment, c.gstin)}
-              complete={c.profile_complete !== false}
-              href={c.profile_complete === false ? '#complete-profile' : '#contact'}
-            />
+            {/* The form right below already says the profile is incomplete. */}
+            {c.profile_complete === false ? null : <MissingBadge gstMissing={isGstMissing(c.segment as Segment, c.gstin)} complete href="#contact" />}
             {c.gstin ? <HealthBadge status={c.gst_health_status} /> : null}
             <span className="text-[13px] text-muted tabular-nums">
               {visitCount} {visitCount === 1 ? 'visit' : 'visits'}

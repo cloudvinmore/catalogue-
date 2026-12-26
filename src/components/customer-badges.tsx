@@ -30,9 +30,9 @@ export function SegmentBadge({ segment, short = false, label, className }: { seg
 }
 
 /** What is still to be asked for. One label everywhere, the same rule as the "Incomplete profile" count; `href` makes it the way there. */
-export function MissingBadge({ gstMissing, complete, href, className }: { gstMissing: boolean; complete: boolean; href?: string; className?: string }) {
+export function MissingBadge({ gstMissing, complete, href, brief = false, className }: { gstMissing: boolean; complete: boolean; href?: string; /** On a list card: the two words, without what is missing. */ brief?: boolean; className?: string }) {
   if (!gstMissing && complete) return null;
-  const text = gstMissing && complete ? 'Incomplete profile: GST number' : 'Incomplete profile';
+  const text = gstMissing && complete && !brief ? 'Incomplete profile: GST number' : 'Incomplete profile';
   const style = cn('inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-gold-ink', className);
   return href ? (
     <Link href={href} className={cn(style, 'hit-44 relative z-10 underline underline-offset-2')}>

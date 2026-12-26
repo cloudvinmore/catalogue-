@@ -1,16 +1,14 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
-import { Bookmark, ListChecks, X } from 'lucide-react';
+import { Bookmark, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { flyToCart, SHORTLIST_TARGET } from '@/components/motion/fly-to-cart';
-import { MakeQuotation } from '@/components/shortlist-quote';
 import { ShortlistSheet } from '@/components/shortlist-sheet';
 import { Button } from '@/components/ui/button';
 import type { ShortlistItem } from '@/lib/catalogue-shared';
-import { MAX_COMPARE, MAX_SHORTLIST, readShortlist, scopeShortlistToVisit, SHORTLIST_CLEARED_EVENT, SHORTLIST_KEY, toShortlistItem, writeShortlist } from '@/lib/shortlist-storage';
+import { MAX_SHORTLIST, readShortlist, scopeShortlistToVisit, SHORTLIST_CLEARED_EVENT, SHORTLIST_KEY, toShortlistItem, writeShortlist } from '@/lib/shortlist-storage';
 import { DOCK_ASIDE } from '@/components/ui/task-bar';
 import { cn } from '@/lib/utils';
 
@@ -133,23 +131,30 @@ export function ShortlistToggle({ item, variant = 'card', iconOnPhone = false, c
       }}
       aria-pressed={active}
       aria-label={active ? 'Shortlisted' : 'Shortlist'}
-      className={cn(
-        // Phones: a small round icon with a 44px touch area. From 768px: a short pill with its word.
-        'press-sm inline-flex size-8 items-center justify-center gap-1 rounded-full text-xs font-medium transition-colors after:absolute after:-inset-1.5',
-        'md:h-7 md:w-auto md:px-2 md:after:inset-x-0 md:after:-inset-y-2',
-        active ? 'border border-primary bg-primary text-on-primary shadow-contact' : 'glass border border-line/80 text-ink hover:border-primary/60',
-        className,
-      )}
+      title={active ? 'Remove from shortlist' : 'Add to shortlist'}
+      // The button is the whole 44px square; the disc a person sees is smaller, so it covers little of the photo.
+      className={cn('press-sm group/pick inline-flex size-11 items-center justify-center rounded-full', className)}
     >
-      <Bookmark className={cn('size-4 md:size-3.5', active && 'fill-current')} aria-hidden />
-      <span className="hidden md:inline">{active ? 'Added' : 'Shortlist'}</span>
+      <span
+        aria-hidden
+        className={cn(
+          'inline-flex size-8 items-center justify-center rounded-full border transition-colors md:size-9',
+          active ? 'border-primary bg-primary text-on-primary shadow-contact' : 'glass border-line/80 text-ink group-hover/pick:border-primary/60',
+        )}
+      >
+        <Bookmark className={cn('size-4 md:size-[18px]', active && 'fill-current')} />
+      </span>
     </button>
   );
 }
 
-/** Top bar, tablets and wider (a phone's top bar is full; its count is on the shortlist bar). */
+/**
+ * The one way into the shortlist wherever the floating bar is not on screen: every size from 768px, and on a phone every screen but the
+ * two lists people browse. 44px, with the live count on its corner.
+ */
 export function ShortlistCount() {
   const list = useShortlist();
+  const browsing = useBrowsing();
   if (!list || list.items.length === 0) return null;
   const n = list.items.length;
   return (
@@ -158,28 +163,35 @@ export function ShortlistCount() {
       onClick={() => list.review(true)}
       aria-label={`Shortlist, ${n} ${n === 1 ? 'product' : 'products'}`}
       title="Shortlist"
-      className="press-sm hidden h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:flex"
+      className={cn(
+        'press-sm relative size-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink',
+        // Where the bar floats it holds the count, unless the page pins its own actions there and the bar has stepped aside.
+        browsing ? 'hidden max-md:[body:has([data-task-bar])_&]:flex md:flex' : 'flex',
+      )}
     >
-      <ListChecks className="icon-strong size-5" aria-hidden />
-      <span data-shortlist-target key={n} className="tick-in inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] text-on-primary tabular-nums">
+      <Bookmark className="size-5" aria-hidden />
+      <span data-shortlist-target key={n} className="tick-in absolute top-0.5 right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] leading-none font-bold text-on-primary tabular-nums ring-2 ring-surface">
         {n}
       </span>
     </button>
   );
 }
 
-/** Screens that are doing their own job with the picks, or have nothing to do with them. */
-const NO_BAR = ['/catalogue/compare', '/catalogue/lookbook', '/admin', '/orders', '/customers/new', '/pending', '/team', '/account'];
+/**
+ * The screens where people walk the furniture and pick. The floating bar exists on these alone, and on phones alone: anywhere else a
+ * second bar over the dock would cover someone's work. An allow-list on purpose, so a new screen never gets one by accident.
+ */
+const BROWSING = [/^\/catalogue\/?$/, /^\/promotions\/?$/, /^\/products\/[^/]+\/?$/, /^\/p\/[^/]+\/?$/];
 
-function useBarShown(): boolean {
-  const list = useShortlist();
+function useBrowsing(): boolean {
   const pathname = usePathname();
-  return Boolean(list && list.items.length > 0 && !NO_BAR.some((p) => pathname === p || pathname.startsWith(`${p}/`)));
+  return BROWSING.some((screen) => screen.test(pathname));
 }
 
 /** Room at the end of the page, so the floating bar never covers the last row. */
 export function ShortlistSpacer() {
-  return useBarShown() ? <div aria-hidden className={cn('h-20', DOCK_ASIDE)} /> : null;
+  const list = useShortlist();
+  return useBrowsing() && list && list.items.length > 0 ? <div aria-hidden className={cn('h-16 md:hidden', DOCK_ASIDE)} /> : null;
 }
 
 export type ShortlistRights = {
@@ -192,10 +204,13 @@ export type ShortlistRights = {
 export const compareHref = (ids: string[]) => `/catalogue/compare?ids=${ids.join(',')}`;
 export const lookbookHref = (ids: string[]) => `/catalogue/lookbook?ids=${ids.join(',')}`;
 
-/** The floating bar above the dock, and the review sheet it (or the top-bar count) opens. */
+/**
+ * The floating bar above the dock (phones, browsing screens) and the shortlist it and the top-bar button open. Compare, Lookbook PDF
+ * and the quotation live in the opened shortlist, once.
+ */
 export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
   const list = useShortlist();
-  const shown = useBarShown();
+  const browsing = useBrowsing();
   const pathname = usePathname();
   const review = list?.review;
 
@@ -203,16 +218,12 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
 
   if (!list) return null;
   const { items } = list;
-  const ids = items.map((i) => i.id);
-  const many = items.length > MAX_COMPARE;
-  const action = 'press-sm inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-[13px] font-semibold whitespace-nowrap text-ink transition-colors hover:border-primary hover:bg-tint';
 
   return (
     <>
-      {shown ? (
-        <div role="region" aria-label="Shortlist" className={cn('pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-28', DOCK_ASIDE)}>
-          {/* One row at every size: on a phone the actions live in the sheet, so the bar covers as little of the page as it can. */}
-          <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-2 rounded-panel border border-line/80 p-2 shadow-float">
+      {browsing && items.length > 0 ? (
+        <div role="region" aria-label="Shortlist" className={cn('pointer-events-none fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex justify-center md:hidden', DOCK_ASIDE)}>
+          <div className="glass pointer-events-auto flex w-full max-w-lg items-center gap-1 rounded-full border border-line/80 p-1.5 pl-2 shadow-float">
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className="press-sm flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-2 pl-1 text-left">
                 <span aria-hidden className="flex -space-x-2">
@@ -231,24 +242,9 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
                 <X className="size-4" aria-hidden />
               </button>
             </div>
-            <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className={cn(action, 'shrink-0 border-primary bg-primary px-4 text-on-primary hover:bg-primary-hover sm:hidden')}>
+            <Button onClick={() => list.review(true)} aria-haspopup="dialog" className="shrink-0">
               Review
-            </button>
-            <div className="hidden shrink-0 gap-1.5 sm:flex">
-              {many ? (
-                <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className={action}>
-                  Compare
-                </button>
-              ) : (
-                <Link href={compareHref(ids)} className={action}>
-                  Compare
-                </Link>
-              )}
-              <Link href={lookbookHref(ids)} className={action}>
-                Lookbook PDF
-              </Link>
-              {canQuote ? <MakeQuotation items={items} customerName={customerName} compact /> : null}
-            </div>
+            </Button>
           </div>
         </div>
       ) : null}

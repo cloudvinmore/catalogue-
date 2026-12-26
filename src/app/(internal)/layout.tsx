@@ -47,10 +47,10 @@ export default async function InternalLayout({ children }: { children: React.Rea
   scheduleSlaSweep();
   // Every internal login except the owner carries the photo shield and the per-photo marks / references, in the normal shell AND in
   // Present mode (so switching to it is no way round them). The diagonal page watermark is the one mark that steps aside while
-  // presenting to a customer (`markPolicy`, both with and without MRP). The tile that photo marks read is set once on <main>.
+  // presenting to a customer (`markPolicy`, both with and without MRP). The tiles that photo marks read are set once, around the page.
   const marks = markPolicy(profile.role, { presenting: viewer.present !== null });
   const marked = marks.shield;
-  const mainStyle = marked ? staffWatermarkVars(profile) : undefined;
+  const markStyle = marked ? staffWatermarkVars(profile) : undefined;
   const scopeClass = cn('min-h-dvh bg-paper transition-colors duration-300', marked && 'staff-guard');
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
   // Shortlist and the idle showcase face a customer: never part of the Digital Marketing workspace.
@@ -71,7 +71,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         <PendingCountProvider initial={null}>
           <ShortlistProvider enabled={false}>
             <PresentBar brand={viewer.present.brand} prices={viewer.present.prices} categories={presentChips} expiresAt={viewer.present.expiresAt} />
-            <main style={mainStyle} className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
+            <main style={markStyle} className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} role={profile.role}>
                 {children}
@@ -109,9 +109,9 @@ export default async function InternalLayout({ children }: { children: React.Rea
           <PendingCountSeed profile={profile} />
         </Suspense>
         <ShortlistProvider enabled={showroom} visitId={viewer.customer?.visitId ?? null}>
-          <div className="flex min-h-dvh flex-col">
+          <div style={markStyle} className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} draft={draft} ordersPlacement={ordersPlacement} />
-            <main style={mainStyle} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] has-[[data-task-bar=always]]:pb-[calc(10rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
+            <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] has-[[data-task-bar=always]]:pb-[calc(10rem+env(safe-area-inset-bottom))] md:px-8 md:pt-6 lg:px-12 lg:pt-8 lg:pb-32">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} role={profile.role}>
                 {children}

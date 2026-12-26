@@ -4,10 +4,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, m } from 'motion/react';
-import { ImageOff, ScanLine, Search, X } from 'lucide-react';
+import { Armchair, ScanLine, Search, X } from 'lucide-react';
 import { CustomerResults, useCustomerSearch, type CallerRights } from '@/components/caller-card';
 import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { SETTLE } from '@/components/motion/presets';
+import { ScrollRail } from '@/components/ui/scroll-rail';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { formatBrandLabel, type CategoryChip, type SearchHit } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -62,8 +63,8 @@ export function UnifiedSearch(props: Props) {
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        aria-label="Search"
-        title="Search"
+        aria-label={open ? 'Close search' : 'Search'}
+        title={open ? 'Close search' : 'Search'}
         aria-expanded={open}
         aria-controls="unified-search-panel"
         onClick={() => setOpen((v) => !v)}
@@ -75,6 +76,8 @@ export function UnifiedSearch(props: Props) {
         </span>
       </button>
 
+      {/* The page behind goes quiet, so nothing competes with the results. */}
+      {open ? <div aria-hidden onClick={close} className="fade-in fixed inset-x-0 top-14 -z-10 hidden h-dvh bg-scrim/35 md:block" /> : null}
       <AnimatePresence>
         {open ? (
           <m.div
@@ -83,9 +86,10 @@ export function UnifiedSearch(props: Props) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6, transition: { duration: 0.16 } }}
             transition={SETTLE}
-            className="fixed inset-x-0 top-14 z-40 border-b border-line bg-paper/95 shadow-float backdrop-blur-md"
+            className="fixed inset-x-0 top-14 z-40 border-b border-line bg-paper shadow-float"
           >
-            <div className="mx-auto max-h-[calc(100dvh-9rem)] max-w-3xl overflow-y-auto overscroll-contain px-4 py-3 md:px-8">
+            {/* Solid, and the whole screen on a phone: product photos underneath must never read through the results. */}
+            <div className="mx-auto h-[calc(100dvh-3.5rem)] max-w-3xl overflow-y-auto overscroll-contain px-4 pt-3 pb-28 md:h-auto md:max-h-[calc(100dvh-10rem)] md:px-8 md:pb-5">
               <SearchBody {...props} panel onDone={close} />
             </div>
           </m.div>
@@ -95,18 +99,48 @@ export function UnifiedSearch(props: Props) {
   );
 }
 
-export function UnifiedSearchField(props: Props) {
+/** `float`: from 768px the results open as a panel under the field instead of pushing the page down (Home, where the field is half a row). */
+export function UnifiedSearchField(props: Props & { float?: boolean }) {
   // A new key after an action: the box, and anything a customer typed into it, starts empty again.
   const [round, setRound] = useState(0);
   return <SearchBody key={round} {...props} onDone={() => setRound((n) => n + 1)} />;
 }
 
-/** A photo that cannot load says so with an icon instead of leaving a blank square. */
-function Thumb({ src }: { src: string | null }) {
-  const [broken, setBroken] = useState(false);
-  if (!src || broken) return <ImageOff className="size-4 text-muted" aria-hidden />;
-  return <img src={src} alt="" width={56} height={56} loading="lazy" decoding="async" onError={() => setBroken(true)} className="size-full object-cover" />;
+/**
+ * A result's photo. The links are full-size pictures, so a quiet chair glyph holds the square until the photo is drawn, and stays when
+ * there is none or it cannot load: never a blank square. The rows on screen are asked for at once; waiting for a lazy-load check is
+ * what left them empty while someone was already reading.
+ */
+function Thumb({ src, first }: { src: string | null; first: boolean }) {
+  const [state, setState] = useState<'waiting' | 'shown' | 'none'>(src ? 'waiting' : 'none');
+  const img = useRef<HTMLImageElement>(null);
+  // Already in the browser's cache: its load event may have fired before React was listening.
+  useEffect(() => {
+    if (img.current?.complete) setState(img.current.naturalWidth ? 'shown' : 'none');
+  }, []);
+  return (
+    <>
+      {state === 'shown' ? null : <Armchair className="size-5 text-muted/70" aria-hidden />}
+      {src && state !== 'none' ? (
+        <img
+          ref={img}
+          src={src}
+          alt=""
+          width={56}
+          height={56}
+          loading={first ? 'eager' : 'lazy'}
+          fetchPriority={first ? 'high' : 'auto'}
+          decoding="async"
+          onLoad={() => setState('shown')}
+          onError={() => setState('none')}
+          className={cn('absolute inset-0 size-full bg-surface object-cover transition-opacity duration-200', state === 'shown' ? 'opacity-100' : 'opacity-0')}
+        />
+      ) : null}
+    </>
+  );
 }
+
+const CHIP = 'press inline-flex min-h-11 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-[13px] font-medium whitespace-nowrap text-ink hover:border-primary';
 
 type Products = { term: string; hits: SearchHit[]; closest: boolean; failed: boolean };
 
@@ -140,8 +174,11 @@ function useProducts(term: string, more: boolean) {
   return { ...result, loading: Boolean(term) && result.term !== term };
 }
 
-function SearchBody({ categories = [], customers = null, present = false, panel = false, onDone }: Props & { panel?: boolean; onDone: () => void }) {
+function SearchBody({ categories = [], customers = null, present = false, panel = false, float = false, onDone }: Props & { panel?: boolean; float?: boolean; onDone: () => void }) {
   const router = useRouter();
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** The floating results were put away by a tap elsewhere; the field brings them back. */
+  const [away, setAway] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsId = useId();
   const [q, setQ] = useState('');
@@ -165,7 +202,17 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
     return () => cancelAnimationFrame(id);
   }, [panel]);
 
+  useEffect(() => {
+    if (!float || !active || away) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setAway(true);
+    };
+    document.addEventListener('pointerdown', onDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [float, active, away]);
+
   function type(value: string) {
+    setAway(false);
     setQ(value);
     setMore(false);
   }
@@ -182,16 +229,17 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
   const label = rights ? 'Search products or customers' : 'Search products';
 
   return (
-    <div role="search" className="flex flex-col gap-3">
+    <div ref={rootRef} role="search" data-searching={active || undefined} className="relative flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 z-[3] size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
             ref={inputRef}
             type="search"
             name="unified-search"
             value={q}
             onChange={(e) => type(e.target.value)}
+            onFocus={() => setAway(false)}
             // No <form>: Enter must never put what was typed into an address.
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !panel) type('');
@@ -207,8 +255,8 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
             spellCheck={false}
             enterKeyHint="search"
             className={cn(
-              'w-full rounded-full border border-field bg-surface pr-12 pl-11 text-base placeholder-shown:pr-4 text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden',
-              panel ? 'h-11' : 'h-12 shadow-contact',
+              'above-mark w-full rounded-full border border-field bg-surface pr-12 pl-11 text-base placeholder-shown:pr-4 text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden',
+              panel ? 'h-11 pr-18' : 'h-12 shadow-contact',
             )}
           />
           {q ? (
@@ -219,9 +267,13 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
                 type('');
                 inputRef.current?.focus();
               }}
-              className="hit-44 absolute top-1/2 right-1.5 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink"
+              className={cn(
+                'absolute top-1/2 z-[3] flex h-11 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:text-ink',
+                panel ? 'right-1.5 px-3 text-[13px] font-semibold' : 'right-0.5 w-11',
+              )}
             >
-              <X className="size-4" aria-hidden />
+              {/* In the panel the cross in the bar above closes the search, so this one is a word. */}
+              {panel ? 'Clear' : <X className="size-4" aria-hidden />}
             </button>
           ) : null}
         </div>
@@ -241,11 +293,29 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
         {active && !products.loading && !people.looking ? `${shown.length} ${shown.length === 1 ? 'product' : 'products'}${rights ? `, ${people.rows.length} ${people.rows.length === 1 ? 'customer' : 'customers'}` : ''} shown` : ''}
       </p>
 
-      <div id={resultsId} className={cn('flex flex-col gap-4', !active && !chips.length && 'hidden')}>
-        {chips.length ? (
+      <div
+        id={resultsId}
+        className={cn(
+          'flex flex-col gap-4',
+          !active && !chips.length && 'hidden',
+          float &&
+            'md:absolute md:top-[calc(100%+0.5rem)] md:right-0 md:z-20 md:max-h-[calc(100dvh-15rem)] md:w-[min(40rem,calc(100vw-4rem))] md:overflow-y-auto md:overscroll-contain md:rounded-panel md:border md:border-line md:bg-paper md:p-4 md:shadow-float',
+          float && away && 'md:hidden',
+        )}
+      >
+        {chips.length && active ? (
+          // One row beside a query: the products are what was asked for.
+          <ScrollRail as="div" label="Categories" className="-mx-4 flex gap-2 px-4">
+            {chips.map((c) => (
+              <Link key={c.category} href={catHref(c.category)} onClick={onDone} className={CHIP}>
+                {c.category}
+              </Link>
+            ))}
+          </ScrollRail>
+        ) : chips.length ? (
           <div role="group" aria-label="Categories" className="flex flex-wrap gap-2">
             {chips.map((c) => (
-              <Link key={c.category} href={catHref(c.category)} onClick={onDone} className="press inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-primary">
+              <Link key={c.category} href={catHref(c.category)} onClick={onDone} className={CHIP}>
                 {c.category}
               </Link>
             ))}
@@ -266,18 +336,19 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
                 No products match “{term}”. {present ? 'Try a colour or a category.' : 'Try a code, colour or category.'}
               </p>
             ) : (
-              <div className="overflow-hidden rounded-card border border-line bg-surface">
+              // The panel hides the page and its watermark, so the list carries the mark itself, behind its rows.
+              <div className={cn('overflow-hidden rounded-card border border-line bg-surface', panel ? 'staff-wm-panel' : float && 'md:staff-wm-panel')}>
                 {products.closest && !products.loading ? <ClosestMatchesNote term={term} className="border-b border-line px-4 py-2.5" /> : null}
                 <ul className="divide-y divide-line">
-                  {shown.map((h) => (
+                  {shown.map((h, i) => (
                     <li key={h.id}>
                       <Link
                         href={h.matchedVariant ? `/p/${encodeURIComponent(h.matchedVariant)}` : `/products/${h.id}`}
                         onClick={onDone}
                         className="flex min-h-16 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-tint/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                       >
-                        <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint ring-1 ring-black/5">
-                          <Thumb key={h.thumbUrl} src={h.thumbUrl} />
+                        <span className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint ring-1 ring-black/5">
+                          <Thumb key={h.thumbUrl} src={h.thumbUrl} first={i < 8} />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-ink">{h.name}</span>

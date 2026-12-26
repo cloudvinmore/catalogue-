@@ -150,7 +150,7 @@ export function FloatingDialog({
               const t = e.target;
               if (t instanceof HTMLElement && t.matches('input, textarea, select, [contenteditable="true"]')) t.scrollIntoView({ block: 'nearest' });
             }}
-            className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6', bodyClassName)}
+            className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-8 sm:px-6 sm:pb-8', bodyClassName)}
           >
             {children}
           </div>
@@ -173,7 +173,7 @@ export function useFooterSlot() {
   return { slot: <div ref={setEl} />, el };
 }
 
-/** The buttons of a `FloatingDialog` footer: primary on top on phones (full width), right-aligned from `sm`. List Cancel first, the main action last. */
+/** The buttons of a `FloatingDialog` footer: one row at every size, sharing the width on a phone, right-aligned from `sm`. List Cancel first, the main action last: words too long for one row put the main action on top. */
 export function DialogActions({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>*]:max-sm:w-full', className)}>{children}</div>;
+  return <div className={cn('flex flex-wrap-reverse gap-2 sm:flex-nowrap sm:justify-end [&>*]:max-sm:grow', className)}>{children}</div>;
 }

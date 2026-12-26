@@ -144,7 +144,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
                   {marks.watermark ? <StaffWatermark profile={viewer.profile} place="lightbox" /> : null}
                   {/* Above the thumbnail strip, so it never covers a control. */}
                   <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-center">
-                    <RefTag code={ref} tone="scrim" />
+                    <RefTag code={ref} />
                   </div>
                 </>
               ),
@@ -163,6 +163,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         manufacturerInfo={detail.manufacturer_info}
         categories={detail.categories}
         order={extras}
+        {...(extras?.model ? { modelOf: detail.id } : {})}
         contact={
           audience !== 'staff' || hasDetailedSpecs(detail.specs, detail.description, detail.manufacturer_info) ? undefined : (
             <Suspense fallback={null}>

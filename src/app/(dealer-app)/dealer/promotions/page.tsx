@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { SearchX, Tag } from 'lucide-react';
 import { CatalogueSearch } from '@/components/catalogue-search';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
-import { CategoryChipRow } from '@/components/category-chips';
+import { colourLabel } from '@/lib/color-presets';
 import { DealerGrid } from '@/components/dealer/dealer-grid';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
@@ -112,22 +112,18 @@ export default async function DealerPromotionsPage({ searchParams }: { searchPar
         basePath="/dealer/promotions"
         q={q || undefined}
         keep={{ cat: current.cat, sort: current.sort, colour: current.colour }}
-        placeholder="Search promotions by name, code or colour…"
+        placeholder="Search promotions"
         label="Search promotional products"
       />
 
-      <div className="flex flex-col gap-3">
-        {categories.length ? (
-          <CategoryChipRow
-            layoutId="dealer-promo-category-pill"
-            active={cat || undefined}
-            items={[
-              { key: '', label: 'All', href: href({ cat: '', letter: '', n: '' }) },
-              ...categories.map((c) => ({ key: c, label: c, href: href({ cat: c, letter: '', n: '' }) })),
-            ]}
-          />
-        ) : null}
+      <div className="flex min-w-0 flex-col gap-3">
         <CatalogueToolbar
+          categories={
+            categories.length
+              ? { layoutId: 'dealer-promo-category-pill', active: cat || undefined, items: [{ key: '', label: 'All', href: href({ cat: '', letter: '', n: '' }) }, ...categories.map((c) => ({ key: c, label: c, href: href({ cat: c, letter: '', n: '' }) }))] }
+              : null
+          }
+          total={total}
           basePath="/dealer/promotions"
           query={current}
           resetKey="n"
@@ -169,7 +165,7 @@ export default async function DealerPromotionsPage({ searchParams }: { searchPar
             q
               ? `No promotions match “${q}”`
               : colour
-                ? `No ${colour} items in promotions right now`
+                ? `No ${colourLabel(colour)} items in promotions right now`
                 : letter
                   ? `No promotions starting with “${letter}”`
                   : 'No matching promotions'

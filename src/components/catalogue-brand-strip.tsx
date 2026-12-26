@@ -12,12 +12,14 @@ import { cn } from '@/lib/utils';
 export function CatalogueBrandStrip({
   art,
   hrefs,
+  className,
 }: {
   art: Partial<Record<Brand, BrandArt>>;
   hrefs: Record<Brand, string>;
+  className?: string;
 }) {
   return (
-    <nav aria-label="Brands" translate="no" className="grid grid-cols-3 gap-2 md:gap-3">
+    <nav aria-label="Brands" translate="no" className={cn('grid grid-cols-3 gap-2 md:gap-3', className)}>
       {brandsForView('BOTH').map((brand) => {
         const picture = art[brand];
         return (
@@ -27,9 +29,9 @@ export function CatalogueBrandStrip({
             replace
             scroll={false}
             className={cn(
-              'press relative isolate flex h-[88px] min-w-0 justify-center overflow-hidden rounded-card md:h-[140px]',
+              'press relative isolate flex h-[60px] min-w-0 justify-center overflow-hidden rounded-card md:h-24',
               // A dark tile under a picture keeps the white mark readable if the file fails to load.
-              picture ? 'items-end bg-scrim pb-2.5 text-on-scrim md:pb-4' : 'items-center border border-line bg-surface text-ink shadow-contact',
+              picture ? 'items-end bg-scrim pb-2.5 text-on-scrim md:pb-3.5' : 'items-center border border-line bg-surface text-ink shadow-contact',
             )}
           >
             {picture ? (
@@ -39,7 +41,8 @@ export function CatalogueBrandStrip({
                   {picture.wideUrl !== picture.url ? <source media="(min-width: 768px)" srcSet={picture.wideUrl} /> : null}
                   <img src={picture.url} alt="" decoding="async" fetchPriority="low" className="absolute inset-0 -z-20 size-full object-cover" style={{ objectPosition: focalPosition(picture) }} />
                 </picture>
-                <span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-scrim/75 via-scrim/20 to-transparent" />
+                {/* General is typed, not drawn, and its pictures are the lightest: it needs a firmer veil to read as well as the two marks. */}
+                <span aria-hidden className={cn('absolute inset-0 -z-10 bg-linear-to-t to-transparent', brand === 'GENERAL' ? 'from-scrim/90 via-scrim/50' : 'from-scrim/80 via-scrim/30')} />
               </>
             ) : null}
             {hasWordmark(brand) ? (

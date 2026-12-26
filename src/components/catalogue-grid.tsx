@@ -42,10 +42,10 @@ export function CatalogueGrid({
 
   return (
     <>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:gap-x-6 lg:gap-y-10 xl:grid-cols-4">
         {list.items.map((c, i) => (
           // The stagger counts within a batch, so an appended batch rises like the first one did.
-          <li key={c.id} className="card-rise flex" style={{ '--i': i % CATALOGUE_PAGE } as React.CSSProperties}>
+          <li key={c.id} className="card-rise above-mark flex" style={{ '--i': i % CATALOGUE_PAGE } as React.CSSProperties}>
             <ProductCard card={c} eager={i < 4} showBrand={showBrand} showCode={showCode} virtualize={false} />
           </li>
         ))}

@@ -11,9 +11,9 @@ import { canAccess, isShowroomClosed } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { isInternalRole } from '@/lib/auth/roles';
 import { PRESENT_EXIT_MAX_FAILURES, clearFailures, presentExitFailures, presentExitKey, recordPresentExitFailure } from '@/lib/auth/attempts';
-import { BRAND_VIEWS, PRICE_MODE_COOKIE, type BrandView, type PriceMode } from '@/lib/catalogue-shared';
+import { BRAND_VIEWS, PRICE_MODE_COOKIE, type BrandView, type CatalogueCard, type PriceMode } from '@/lib/catalogue-shared';
 import { isB2B } from '@/lib/customer-shared';
-import { getHeroBannerSlides, getViewer, lockedBrandView, type HeroSlide } from '@/lib/catalogue';
+import { getHeroBannerSlides, getViewer, listCatalogueInStock, lockedBrandView, type HeroSlide } from '@/lib/catalogue';
 import { getPromoCatalogueState } from '@/lib/promo';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { logPriceAudit } from '@/lib/price-audit';
@@ -160,5 +160,23 @@ export async function loadHeroSlides(view: BrandView): Promise<ActionResult<{ sl
   } catch (e) {
     console.error('[home] hero slides', e instanceof Error ? e.message : e);
     return { ok: false, error: 'Unable to load banners right now.' };
+  }
+}
+
+/** New arrivals of one collection, for Home when another collection is chosen. The same list, lock and price guard as Home's own. */
+export async function loadNewArrivals(view: BrandView): Promise<ActionResult<{ cards: CatalogueCard[] }>> {
+  const auth = await authorizePermission('view_catalogue');
+  if (!auth.ok) return auth;
+  const parsed = z.enum(BRAND_VIEWS).exclude(['PROMO']).safeParse(view);
+  if (!parsed.success) return { ok: false, error: 'This collection could not be found.' };
+  const viewer = await getViewer();
+  if (!viewer) return { ok: false, error: SIGNED_OUT_ERROR };
+  const locked = lockedBrandView(viewer);
+  if (locked && locked !== parsed.data) return { ok: false, error: 'Your screen is locked to another collection.' };
+  try {
+    return { ok: true, data: { cards: await listCatalogueInStock(viewer, { view: parsed.data, limit: 8, sort: 'newest' }) } };
+  } catch (e) {
+    console.error('[home] new arrivals', e instanceof Error ? e.message : e);
+    return { ok: false, error: 'Unable to load new arrivals right now.' };
   }
 }

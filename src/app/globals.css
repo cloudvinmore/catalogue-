@@ -312,7 +312,8 @@ html,
 
 /* Grid entrance: each item rises 6px and fades in, 25ms apart, capped at 12 steps so a long grid is never kept waiting. */
 @utility stagger-in {
-  animation: rise-in 320ms var(--ease-arch) both;
+  /* `backwards`, not `both`: a kept end state would hold a layer over the item for good, and trap what `above-mark` lifts. */
+  animation: rise-in 320ms var(--ease-arch) backwards;
   animation-delay: calc(min(var(--i, 0), 12) * 25ms);
 }
 
@@ -339,7 +340,7 @@ html,
 
 /* Number feedback: a changed total (keyed on its value) settles in from 2px below. */
 @utility tick-in {
-  animation: tick-in 180ms var(--ease-arch) both;
+  animation: tick-in 180ms var(--ease-arch) backwards;
 }
 
 /* Tactile press for cards and large surfaces: goes down in 90ms (feels instant), comes back over 200ms. */
@@ -616,6 +617,11 @@ html,
     top: min(0px, calc(50% - 22px));
     bottom: min(0px, calc(50% - 22px));
   }
+}
+
+/* A results panel drawn over the page hides the page watermark: the same mark as its own backdrop, behind the rows. */
+@utility staff-wm-panel {
+  background-image: var(--staff-wm-panel, none);
 }
 
 @utility no-scrollbar {
@@ -1409,6 +1415,24 @@ html[data-nav='done'] .nav-progress {
 }
 .staff-wm-sheet {
   background-image: var(--staff-wm-photo);
+}
+/*
+  What a person reads or taps stays clear of the page watermark (z 1): the mark passes behind it. Low on purpose, so sticky headings
+  (z 10) and the header, dock and bars (z 20 to 30) still slide over it. A utility on the element itself (`absolute`, `z-20`) wins.
+*/
+@layer components {
+  .staff-guard main .above-mark {
+    position: relative;
+    z-index: 2;
+  }
+  /* A dialog is above the mark already; in it a lifted button would only climb over a sticky footer. */
+  .staff-guard main dialog .above-mark {
+    z-index: auto;
+  }
+}
+/* The idle showcase hides the page and its mark, so the mark rises over it. */
+html:has([data-showcase]) [data-staff-wm='page'] {
+  z-index: 60;
 }
 /*
   Nothing in the staff app prints through the browser (quotations, lookbooks, vouchers, ID cards and QR sheets are PDFs the app

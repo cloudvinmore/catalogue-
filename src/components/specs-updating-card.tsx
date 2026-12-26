@@ -18,13 +18,13 @@ const ASK: Record<SpecsAudience, string | null> = {
   present: null,
 };
 
-export function SpecsUpdatingCard({ audience, contact, className }: { audience: SpecsAudience; /** Who to reach, as buttons. Never on a presented screen. */ contact?: React.ReactNode; className?: string }) {
+export function SpecsUpdatingCard({ audience, contact, in3d = false, className }: { audience: SpecsAudience; /** The product has a 3D model, which knows its own size: say so instead of "coming soon". */ in3d?: boolean; /** Who to reach, as buttons. Never on a presented screen. */ contact?: React.ReactNode; className?: string }) {
   return (
     <div className={cn('flex items-start gap-3 rounded-card border border-line bg-tint/55 px-4 py-3 text-sm text-ink-2', className)}>
       <Ruler className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
         <p>
-          <span className="font-semibold text-ink">{audience === 'internal' ? 'Measurements not added yet.' : 'Measurements coming soon.'}</span> {ASK[audience]}
+          <span className="font-semibold text-ink">{in3d ? 'Open View in 3D to see the size.' : audience === 'internal' ? 'Measurements not added yet.' : 'Measurements coming soon.'}</span> {ASK[audience]}
         </p>
         {contact ? <div className="mt-2.5 flex flex-wrap gap-2 empty:hidden">{contact}</div> : null}
       </div>

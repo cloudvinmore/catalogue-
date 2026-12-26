@@ -1,14 +1,18 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { loadHeroSlides } from '@/app/(internal)/actions';
+import dynamic from 'next/dynamic';
+import { loadHeroSlides, loadNewArrivals } from '@/app/(internal)/actions';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 import { HomeHero, pictureOnThisScreen } from '@/components/home-hero';
 import type { HeroSlide } from '@/lib/catalogue';
-import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_LABEL, type BrandView, type CatalogueCard } from '@/lib/catalogue-shared';
 import { runSafeAction } from '@/lib/net-action';
 import { cn } from '@/lib/utils';
+
+/** Drawn on the server for the collection Home opens on; the browser needs it only once another collection is tapped. */
+const RecentStrip = dynamic(() => import('./recent-strip').then((mod) => mod.RecentStrip));
 
 const BASE_CHOICES: BrandView[] = ['BOTH', 'WESTLA', 'WONDERWOOD'];
 
@@ -22,7 +26,9 @@ async function firstPictureReady(slides: HeroSlide[]): Promise<void> {
 }
 
 /**
- * Staff Home's banner: one picture card showing one collection, with a single quiet line ABOVE it, so it reads as this picture's own choice and never as a filter for New arrivals below. That line is the only thing that
+ * Staff Home's banner: one picture band showing one collection, with a single quiet line ABOVE it, and New arrivals under it
+ * (`children`, drawn on the server for the collection Home opens on). The line is the choice for both, so a VESLA picture never sits
+ * over Wonderwud arrivals. Promotions keep their own page: there the arrivals stay as they are. That line is the only thing that
  * changes collection (a swipe on the picture moves between its own pictures, never to another brand). Other pools load on demand
  * when tapped so Home only signs the visible deck initially: the tapped name is marked at once, and the picture on screen stays until
  * the new one is ready (or says so when it could not be loaded). While a customer is being attended to it shows that customer's
@@ -35,6 +41,8 @@ export function BrandPanel({
   locked,
   showPromo = false,
   promoTitle,
+  showCode = false,
+  children,
 }: {
   initialView?: BrandView;
   slidesByView: Partial<Record<BrandView, HeroSlide[]>>;
@@ -42,10 +50,15 @@ export function BrandPanel({
   locked: boolean;
   showPromo?: boolean;
   promoTitle?: string;
+  /** People without prices name products by code. */
+  showCode?: boolean;
+  /** New arrivals for `initialView`. */
+  children?: React.ReactNode;
 }) {
   const choices: BrandView[] = showPromo ? [...BASE_CHOICES, 'PROMO'] : BASE_CHOICES;
   const [chosen, setChosen] = useState<BrandView>(initialView);
   const [cache, setCache] = useState<Partial<Record<BrandView, HeroSlide[]>>>(initialSlides);
+  const [arrivals, setArrivals] = useState<Partial<Record<BrandView, CatalogueCard[]>>>({});
   const [delayMs, setDelayMs] = useState(initialDelay);
   const [waiting, setWaiting] = useState<BrandView | null>(null);
   const [failed, setFailed] = useState<BrandView | null>(null);
@@ -56,10 +69,19 @@ export function BrandPanel({
   const deckOf = (v: BrandView) => initialSlides[v] ?? cache[v];
   const view = locked || !deckOf(chosen) ? initialView : chosen;
   const marked = waiting ?? view;
+  /** The arrivals of the collection on screen. Until they are here (or when they could not be read) the first ones stay. */
+  const fresh = view === initialView ? undefined : arrivals[view];
+
+  const fetchArrivals = async (next: BrandView) => {
+    if (next === initialView || next === 'PROMO' || arrivals[next]) return;
+    const res = await runSafeAction(() => loadNewArrivals(next));
+    if (res.ok) setArrivals((prev) => ({ ...prev, [next]: res.data.cards }));
+  };
 
   const pick = async (next: BrandView) => {
     asked.current = next;
     setFailed(null);
+    void fetchArrivals(next);
     if (deckOf(next)) {
       setWaiting(null);
       setChosen(next);
@@ -112,12 +134,15 @@ export function BrandPanel({
 
   // Attending a customer: `/catalogue` is already theirs, so no brand goes in the address.
   return (
+    <>
     <div>
-      <HomeHero view={view} slides={deckOf(view) ?? []} delayMs={delayMs} headingAs="h2" caption={caption} captionAbove={!locked} ctaHref={locked ? '/catalogue' : undefined} />
+      <HomeHero view={view} slides={deckOf(view) ?? []} delayMs={delayMs} headingAs="h2" caption={caption} captionAbove={!locked} band ctaHref={locked ? '/catalogue' : undefined} />
       {/* Always in the page, so a screen reader hears it when the words arrive. */}
       <p role="status" className={cn('px-1 text-sm text-muted', failed && !locked && 'mt-2')}>
         {failed && !locked ? `Unable to load the ${BRAND_VIEW_LABEL[failed]} pictures. Tap ${BRAND_VIEW_LABEL[failed]} to try again.` : null}
       </p>
     </div>
+    {fresh?.length ? <RecentStrip key={view} cards={fresh} view={view} title="New arrivals" showCode={showCode} /> : children}
+    </>
   );
 }

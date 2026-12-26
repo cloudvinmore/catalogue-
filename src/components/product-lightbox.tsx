@@ -19,7 +19,7 @@ const middle = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
- * Full-screen photos of one colour, on a native modal <dialog> (focus stays inside, Escape closes, focus goes back to the
+ * Full-screen photos of one colour on the light gallery stage (the same as the 3D viewer's, never a dark letterbox), on a native modal <dialog> (focus stays inside, Escape closes, focus goes back to the
  * photo that opened it). Swipe is the browser's own scroll-snap; double tap zooms to 2.5×, two fingers pinch up to 4×, one
  * finger pans while zoomed (swipe is off then). ← → step, thumbnails jump. The zoom is written straight to the image, so a
  * moving finger never re-renders. No dependency: the CSP allows none.
@@ -181,7 +181,7 @@ export function ProductLightbox({
   }
 
   const close = () => dialog.current?.close();
-  const control = 'press-sm flex size-11 items-center justify-center rounded-full text-on-scrim hover:bg-on-scrim/12 focus-visible:outline-on-scrim';
+  const control = 'press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-primary';
 
   return (
     <dialog
@@ -194,7 +194,7 @@ export function ProductLightbox({
         else return;
         e.preventDefault();
       }}
-      className="fade-in fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-scrim p-0 text-on-scrim backdrop:bg-scrim"
+      className="fade-in fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-[radial-gradient(ellipse_at_50%_38%,var(--surface),var(--paper)_78%)] p-0 text-ink backdrop:bg-paper"
     >
       <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center justify-between gap-3 px-3 py-2">
@@ -261,8 +261,8 @@ export function ProductLightbox({
                   aria-current={i === index ? 'true' : undefined}
                   onClick={() => go(i)}
                   className={cn(
-                    'press-sm size-14 shrink-0 overflow-hidden rounded-field border-2 transition-opacity focus-visible:outline-on-scrim',
-                    i === index ? 'border-on-scrim opacity-100' : 'border-transparent opacity-60 hover:opacity-100',
+                    'press-sm size-14 shrink-0 overflow-hidden rounded-field border-2 transition-opacity focus-visible:outline-primary',
+                    i === index ? 'border-primary opacity-100' : 'border-transparent opacity-60 hover:opacity-100',
                   )}
                 >
                   <img src={src} alt="" draggable={false} loading="lazy" className="size-full object-cover" />

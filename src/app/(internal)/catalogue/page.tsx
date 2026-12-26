@@ -5,8 +5,8 @@ import { PackageOpen, ScanLine, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { getBrandStripArt, getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess, type BrandArt } from '@/lib/catalogue';
 import type { Brand } from '@/lib/types';
-import { getPromoCatalogueState } from '@/lib/promo';
-import { formatPromoWindow } from '@/lib/promo-shared';
+import { getPromoCatalogueState, promoTotalsFor } from '@/lib/promo';
+import { colourLabel } from '@/lib/color-presets';
 import { canAccess } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { canOpen } from '@/lib/nav';
@@ -19,11 +19,10 @@ import { CatalogueBrandStrip } from '@/components/catalogue-brand-strip';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
-import { CategoryChipRow } from '@/components/category-chips';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
 import { PresentButton } from '@/components/present-dialog';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
-import { PromoEntryBanner } from '@/components/promo-entry-banner';
+import { PromoEntryPill, PromoEntryTile } from '@/components/promo-entry-banner';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
@@ -46,9 +45,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
     redirect(rest ? `/promotions?${rest}` : '/promotions');
   }
 
-  const promoLive = promoState.live && promoState.count > 0;
   const promoTitle = promoState.settings.title || BRAND_VIEW_LABEL.PROMO;
-  const promoWindow = formatPromoWindow(promoState.settings.starts_at, promoState.settings.ends_at);
   const lockedView = lockedBrandView(viewer);
 
   // An open customer visit or Present mode locks `/catalogue` to that visit's brand pool.
@@ -98,15 +95,14 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
 
-  const promoSummary =
-    promoState.pieces > 0
-      ? `${promoState.pieces.toLocaleString('en-IN')} clearance ${promoState.pieces === 1 ? 'piece' : 'pieces'} across ${promoState.count} ${promoState.count === 1 ? 'model' : 'models'}`
-      : `${promoState.count} clearance ${promoState.count === 1 ? 'model' : 'models'}`;
+  // Only what this collection has on promotion; nothing to say, no entry. Never while presenting.
+  const promoCount = promoState.live && !presenting ? promoTotalsFor(promoState, listView).count : 0;
+  const promoPill = (className: string) => (promoCount ? <PromoEntryPill href="/promotions" title={promoTitle} count={promoCount} className={className} /> : null);
 
   return (
-    <div className="flex flex-col gap-3 md:gap-6">
+    <div className="flex flex-col gap-2.5 md:gap-3.5 lg:gap-5">
       <BrandThemeSync theme={themeForView(listView)} override />
-      <div className="-mt-2 flex items-start justify-between gap-3 md:mt-0 md:items-end md:gap-4">
+      <div className="-mt-2 flex items-center justify-between gap-3 md:mt-0 md:items-end md:gap-4">
         <div className="min-w-0">
           <h1 translate="no" className={cn('page-title', heading === BRAND_VIEW_LABEL.GENERAL && listView === 'GENERAL' && 'face-general font-bold')}>
             {heading === BRAND_VIEW_LABEL[listView] && hasWordmark(listView) ? (
@@ -115,8 +111,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
               heading
             )}
           </h1>
-          <p className="mt-1 text-[13px] text-muted tabular-nums md:mt-2">
-            {BRAND_TAGLINE[listView] ? `${BRAND_TAGLINE[listView]}, ` : ''}
+          {/* The tagline needs a line to itself: from 768px, where there is one. */}
+          <p className="mt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums md:mt-1">
+            {BRAND_TAGLINE[listView] ? <span className="max-md:hidden">{BRAND_TAGLINE[listView]} · </span> : null}
             {total} {total === 1 ? 'product' : 'products'}
           </p>
         </div>
@@ -132,41 +129,41 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
 
       {locked ? (
         customerName && !presenting ? (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <BrandLockBadge brand={locked} />
-            </div>
-            {promoLive ? <PromoEntryBanner href="/promotions" title={promoTitle} summary={promoSummary} windowLabel={promoWindow} /> : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <BrandLockBadge brand={locked} />
+            {promoPill('max-md:hidden')}
           </div>
         ) : null
       ) : showBrandStrip ? (
-        <div className="flex flex-col gap-2.5 md:gap-3">
+        <div className="flex gap-2 md:gap-3">
           <CatalogueBrandStrip
+            className="min-w-0 flex-1"
             art={brandArt}
             hrefs={{ WESTLA: brandHref('WESTLA'), WONDERWOOD: brandHref('WONDERWOOD'), GENERAL: brandHref('GENERAL') }}
           />
-          {promoLive ? <PromoEntryBanner href="/promotions" title={promoTitle} summary={promoSummary} windowLabel={promoWindow} /> : null}
+          {promoCount ? <PromoEntryTile href="/promotions" title={promoTitle} count={promoCount} /> : null}
         </div>
       ) : (
-        <div className="flex flex-col gap-2.5">
-          <div className="hidden md:block">
+        <div className="hidden items-center justify-between gap-3 md:flex">
+          <div className="min-w-0">
             <BrandSwitcher
               current={listView}
               items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: brandHref(v.view), dot: v.dot }))}
             />
           </div>
-          {promoLive && !presenting && !q ? <PromoEntryBanner href="/promotions" title={promoTitle} summary={promoSummary} windowLabel={promoWindow} /> : null}
+          {promoPill('')}
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5 md:gap-3">
-        {categories.length ? (
-          <CategoryChipRow
-            active={cat}
-            items={[{ key: '', label: 'All', href: href({ cat: undefined, letter: undefined }) }, ...categories.map((c) => ({ key: c.category, label: c.category, href: href({ cat: c.category, letter: undefined }) }))]}
-          />
-        ) : null}
+      <div className="flex min-w-0 flex-col gap-1.5 lg:gap-3">
         <CatalogueToolbar
+          categories={
+            categories.length
+              ? { active: cat, items: [{ key: '', label: 'All', href: href({ cat: undefined, letter: undefined }) }, ...categories.map((c) => ({ key: c.category, label: c.category, href: href({ cat: c.category, letter: undefined }) }))] }
+              : null
+          }
+          promo={showBrandStrip ? null : promoPill('md:hidden')}
+          total={total}
           basePath="/catalogue"
           query={current}
           resetKey="show"
@@ -178,7 +175,6 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           brands={locked || showBrandStrip ? null : BRAND_SWITCH_ITEMS.map((v) => ({ value: v.view, view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
           brandValue={listView}
           showSearch
-          stockFirst={codes}
         />
         {showLetterStrip ? (
           <LetterJumpStrip
@@ -193,7 +189,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       </div>
 
       {presenting || q || cat || letter || colour || inStock ? null : (
-        <RecentlyViewed userId={viewer.profile.id} scope="staff" brands={brandsForView(listView)} photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))} />
+        <RecentlyViewed compact userId={viewer.profile.id} scope="staff" brands={brandsForView(listView)} photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))} />
       )}
 
       {cards.length === 0 ? (
@@ -243,7 +239,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         ) : colour || inStock ? (
           <EmptyState
             icon={<SearchX />}
-            title={colour ? `No ${colour} products${inStock ? ' available to order' : ''}.` : 'No products available to order.'}
+            title={colour ? `No ${colourLabel(colour)} products${inStock ? ' available to order' : ''}.` : 'No products available to order.'}
             actions={
               <Link href={href({ colour: undefined, stock: undefined, letter: undefined })} className={buttonVariants()}>
                 Clear filters

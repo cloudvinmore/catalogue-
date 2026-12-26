@@ -37,6 +37,7 @@ export function RecentlyViewed({
   photos,
   refs,
   verify,
+  compact = false,
 }: {
   userId: string;
   scope: RecentScope;
@@ -44,6 +45,8 @@ export function RecentlyViewed({
   photos: Record<string, string>;
   refs?: Record<string, string>;
   verify?: (ids: string[]) => Promise<string[]>;
+  /** One row of 44px chips, so the grid stays on the first screen (staff). */
+  compact?: boolean;
 }) {
   // Nothing on the server and during hydration: the list exists only in the browser.
   const raw = useSyncExternalStore(subscribe, readRecentlyViewedRaw, () => null);
@@ -69,6 +72,24 @@ export function RecentlyViewed({
   const items = verify ? (verified?.key === candidateKey ? candidates.filter((i) => verified.ids.has(i.id)) : []) : candidates;
   // One or two would only repeat the first tiles of the grid below.
   if (items.length < 3) return null;
+  if (compact)
+    return (
+      <section aria-label="Recently viewed" className="fade-in min-w-0">
+        <ScrollRail className="-mx-4 flex items-center gap-2 px-4 py-0.5 md:mx-0 md:px-0">
+          <li className="shrink-0 pr-0.5 text-[13px] font-medium text-muted">Recent</li>
+          {items.map((i) => (
+            <li key={i.id} className="shrink-0">
+              <Link href={i.href} prefetch={false} draggable={false} className="press-sm flex h-11 max-w-48 items-center gap-2 rounded-full border border-line bg-surface pr-3.5 pl-1 text-[13px] font-medium text-ink transition-colors hover:border-line-strong">
+                <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tint">
+                  {photos[i.id] ? <img src={photos[i.id]} alt="" width={36} height={36} draggable={false} loading="lazy" decoding="async" className="size-full object-cover" /> : <span className={cn('size-2 rounded-full', brandDot[i.brand])} aria-hidden />}
+                </span>
+                <span className="truncate">{i.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ScrollRail>
+      </section>
+    );
   return (
     <section aria-labelledby="recently-viewed" className="fade-in flex min-w-0 flex-col gap-2.5">
       <h2 id="recently-viewed" className="text-[13px] font-semibold text-ink-2">

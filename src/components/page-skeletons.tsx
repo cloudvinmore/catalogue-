@@ -99,9 +99,9 @@ export function CardListSkeleton({ label, title, tabs = false }: { label: string
         </div>
       ) : null}
       <SkeletonChips count={4} />
-      <div className="grid gap-3 xl:grid-cols-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-60 w-full rounded-panel sm:h-48" />
+      <div className="grid gap-2.5 md:grid-cols-2 md:gap-3">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-36 w-full rounded-card" />
         ))}
       </div>
     </LoadingRegion>

@@ -52,6 +52,9 @@ export function NavIcon({ icon, className }: { icon: IconKey; className?: string
  */
 const SKELETON_AHEAD = new Set(['/customers', '/orders', '/pending']);
 
+/** Outline-only glyphs: filling their open strokes would draw wedges. The active one gets the heavier line alone. */
+const LINE_ONLY = new Set<IconKey>(['scan', 'qr', 'jobs', 'scoreboard']);
+
 function Badge({ n, className }: { n?: number; className?: string }) {
   if (!n) return null;
   return (
@@ -79,7 +82,8 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   return (
     <nav aria-label="Main" className={cn('pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:pb-5', DOCK_ASIDE)}>
       <ul
-        className="glass pointer-events-auto grid h-16 w-full max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float transition-colors duration-300 lg:flex lg:h-[4.5rem] lg:w-auto lg:max-w-none lg:gap-1 lg:px-2"
+        // 28px outside, 6px of padding on every side, 22px inside: the two curves share one centre.
+        className="glass pointer-events-auto grid h-16 w-full max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float transition-colors duration-300 lg:flex lg:h-[4.5rem] lg:w-auto lg:max-w-none lg:gap-1"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map((item) => {
@@ -98,14 +102,14 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 aria-current={current ? 'page' : undefined}
                 className={cn(
                   'press-sm group relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-0.5 text-xs transition-colors',
-                  active ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink',
+                  active ? 'font-bold text-ink' : 'font-medium text-ink-2 hover:text-ink',
                 )}
               >
-                {active ? <m.span layoutId="nav-bar-indicator" transition={GLIDE} className="absolute inset-0 -z-10 rounded-[calc(var(--radius-gallery)-6px)] bg-primary/[0.09] shadow-sheen" aria-hidden /> : null}
+                {active ? <m.span layoutId="nav-bar-indicator" transition={GLIDE} className="absolute inset-0 -z-10 rounded-[calc(var(--radius-gallery)-6px)] bg-primary/[0.11] shadow-sheen" aria-hidden /> : null}
                 {/* Desktop hover: the icon rises 4px and grows 12% (transform only; off under reduced motion). */}
                 <span className="relative flex items-center justify-center transition-transform duration-300 ease-[var(--ease-arch)] lg:group-hover:-translate-y-1 lg:group-hover:scale-[1.12] motion-reduce:transition-none motion-reduce:lg:group-hover:translate-y-0 motion-reduce:lg:group-hover:scale-100">
-                  {/* Active: the palette colour on the icon, ink on the label (terracotta text would dip under 4.5:1 over dark content). */}
-                  <Icon className={cn('size-6', active && 'icon-strong text-primary')} />
+                  {/* Active: the palette colour on the icon, softly filled with a heavier line; ink on the label (terracotta text would dip under 4.5:1 over dark content). */}
+                  <Icon className={cn('size-6', active && 'icon-strong text-primary', active && !LINE_ONLY.has(item.icon) && 'fill-primary/20')} />
                   {item.icon === 'pending' ? (
                     <span className="absolute -top-1.5 -right-3 flex">
                       <CountBadge n={waiting} className="ring-2 ring-surface" />

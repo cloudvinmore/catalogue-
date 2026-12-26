@@ -229,7 +229,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   </Link>
                 </div>
               ) : null}
-              <ul className="grid gap-3 xl:grid-cols-2">
+              <ul className="grid gap-2.5 md:grid-cols-2 md:gap-3">
                 {rows.map((c) => (
                   <li key={c.id} className="min-w-0">
                     <CustomerRow row={c} href={`/customers/${c.id}${nextQuery}`} lock={locks.get(c.id)} attending={inSession} next={next} followup={followupDates.get(c.id)} showSalesperson={!ownOnly} openDraft={openDrafts.get(c.id)} canQuote={canQuote} />

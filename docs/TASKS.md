@@ -1635,3 +1635,14 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 
 ### Fonts kept in the project (2026-12-25, zero SQL, zero new deps)
 - [x] Figtree, Marcellus, Cinzel, Fraunces and Bodoni Moda load from `src/app/fonts` through `next/font/local`, like Jost: `npm run build` no longer asks Google Fonts, whose answer sometimes held addresses Next cannot read. Same files, weights and look; the `-ext` fonts carry accents and ₹.
+
+### Wave 1: selling screens on phone and tablet (2026-12-26, zero SQL, zero new deps)
+- [x] Shell: one floating bar at a time, shortlist count in the top bar, dock shape and current tab, lighter watermark that stays off buttons and totals, "Install INDFURN app" for Sales.
+- [x] Home and search: shorter banner, no helper line, tablet two-column top, New arrivals follow the brand, search pictures appear, greeting steps aside while searching on a phone.
+- [x] Catalogue and Promotions: one Filter row, 60 / 96px brand strip, Promotions tile and pill per brand, colour names and families, no Ref text on staff tiles (the photo mark stays).
+- [x] Product page: tighter spacing, sizes from the 3D model, light full-screen photos. AR code path unchanged.
+- [x] Customers, quotations, complaints: compact cards, two columns on tablet, summary straight after the lines, two-decimal rupees, dialogs with pinned footers.
+- [x] Checked with made-up data on a production build at both sizes: no sideways scroll, one bottom bar, no control under 44px on the screens opened. All pure checks, typecheck, lint and build exit 0.
+- [ ] Real phone: open "View in your room" and take a photo (no desktop browser can prove this).
+- [ ] React #418 (hydration) appears on a small share of full page loads, before this wave as well. Find the cause.
+- [ ] Owner: say what the colour codes RDB and WB mean.

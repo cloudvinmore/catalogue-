@@ -44,7 +44,7 @@ const tools: Action[] = [
 
 const dealers: Action = { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' };
 
-const GREETING = 'font-display text-[25px] leading-[1.15] text-balance break-words text-ink lg:text-[40px]';
+const GREETING = 'font-display text-[26px] leading-[1.15] text-balance break-words text-ink lg:text-[36px]';
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
@@ -77,6 +77,25 @@ async function PulseSection({ viewer }: { viewer: Viewer }) {
 async function MediaWorkSection({ profile, alwaysShow }: { profile: Viewer['profile']; alwaysShow: boolean }) {
   const waiting = await getPendingCounts(profile);
   return alwaysShow || waiting.total ? <MediaWork counts={waiting} /> : null;
+}
+
+/**
+ * The top of Home, straight on the canvas: the greeting, and the search. Side by side from 768px. On a phone the greeting folds away
+ * while there are results, so they start at the top of the screen (`data-searching`, set by the field).
+ */
+function HomeTop({ first, children }: { first: string; children?: React.ReactNode }) {
+  return (
+    <section className="group/top md:grid md:grid-cols-2 md:items-center md:gap-4 lg:gap-6">
+      <div className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none max-md:group-has-[[data-searching]]/top:grid-rows-[0fr] max-md:group-has-[[data-searching]]/top:opacity-0">
+        <div className="min-h-0 overflow-hidden">
+          <h1 className={cn(GREETING, 'max-md:pb-3')}>
+            {greeting()}, {first}
+          </h1>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
 }
 
 function ToolPill({ action }: { action: Action }) {
@@ -133,7 +152,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const canPending = can(profile, 'pending');
   const graphics = isGraphics(profile);
 
-  // Price-free and Digital Marketing lobby: unified greeting + search surface panel, then standard wide-screen HomeHero footer bar untouched.
+  // Price-free and Digital Marketing lobby: greeting and search, then the wide banner with its own footer bar.
   const marketing = isDigitalMarketing(profile);
   if (marketing || (!viewer.priced && !can(profile, 'customers'))) {
     const browse = can(profile, 'catalogue');
@@ -147,22 +166,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
     return (
       <div className="flex flex-col gap-6 pb-24 lg:pb-10">
-        <section className="rounded-panel border border-line bg-surface shadow-contact">
-          <div className={cn('flex flex-col', browse && 'xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line')}>
-            <div className="flex items-center px-5 py-4 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
-              <h1 className={GREETING}>
-                {greeting()}, {first}
-              </h1>
-            </div>
-            {browse ? (
-              <div className="flex min-w-0 items-center border-t border-line px-4 py-2.5 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
-                <div className="min-w-0 flex-1">
-                  <UnifiedSearchField categories={categories} />
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </section>
+        <HomeTop first={first}>{browse ? <UnifiedSearchField categories={categories} float /> : null}</HomeTop>
 
         {deniedNote}
 
@@ -218,8 +222,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  // Staff Home (Batch 5): ONE refined surface panel (greeting, search, compact Today hairline strip), primary actions cleanly
-  // beneath (two balanced columns inside the panel from 1280px up), then one banner at a time and New arrivals.
+  // Staff Home: greeting and search on the canvas, the actions with Today beside them, one banner band, New arrivals. Two columns
+  // from 768px, so the first row of furniture is on the first screen of a phone and of a tablet.
   const browse = can(profile, 'catalogue');
   const canCustomers = can(profile, 'customers');
   const rights = searchRights(profile);
@@ -251,36 +255,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const hasActions = Boolean(active) || actions.addCustomer || actions.newQuote;
 
   return (
-    <div className="flex flex-col gap-3 pb-24 sm:gap-5 lg:gap-7 lg:pb-10">
-      <section className="rounded-panel border border-line bg-surface shadow-contact">
-        <div className={cn('flex flex-col', browse && 'xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line')}>
-          <div className="flex items-center px-5 py-2.5 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
-            <h1 className={GREETING}>
-              {greeting()}, {first}
-            </h1>
-          </div>
-          {browse ? (
-            <div className="flex min-w-0 items-center border-t border-line px-4 py-2.5 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
-              <div className="min-w-0 flex-1">
-                <UnifiedSearchField categories={categories} customers={rights} />
-              </div>
-            </div>
-          ) : null}
-        </div>
-        {owner ? (
-          <div className="border-t border-line">
-            <Suspense fallback={<OwnerMorningSkeleton />}>
-              <OwnerMorning viewer={viewer} />
-            </Suspense>
-          </div>
-        ) : hasToday ? (
-          <div className="border-t border-line">
-            <Suspense fallback={<TodayStripSkeleton />}>
-              <TodayStrip show={today} />
-            </Suspense>
-          </div>
-        ) : null}
-      </section>
+    <div className="flex flex-col gap-3 pb-24 md:gap-4 lg:gap-6 lg:pb-10">
+      <HomeTop first={first}>{browse ? <UnifiedSearchField categories={categories} customers={rights} float /> : null}</HomeTop>
 
       {deniedNote}
 
@@ -298,15 +274,29 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Suspense>
       ) : null}
 
-      {hasActions ? (
-        <HomeActions
-          active={active}
-          {...actions}
-          canPresentPrices={canAccess(profile, 'view_mrp')}
-          pool={view}
-          canOpenCustomers={canOpen(profile, '/customers')}
-        />
-      ) : null}
+      {/* The customer being attended to, and the owner's morning, take the whole width; otherwise the two halves share a row. */}
+      <div className={cn('grid gap-3 empty:hidden md:gap-4 lg:gap-6', !active && !owner && hasActions && hasToday && 'md:grid-cols-2')}>
+        {hasActions ? (
+          <HomeActions
+            active={active}
+            {...actions}
+            canPresentPrices={canAccess(profile, 'view_mrp')}
+            pool={view}
+            canOpenCustomers={canOpen(profile, '/customers')}
+          />
+        ) : null}
+        {owner ? (
+          <div className="rounded-panel border border-line bg-surface shadow-contact">
+            <Suspense fallback={<OwnerMorningSkeleton />}>
+              <OwnerMorning viewer={viewer} />
+            </Suspense>
+          </div>
+        ) : hasToday ? (
+          <Suspense fallback={<TodayStripSkeleton />}>
+            <TodayStrip show={today} />
+          </Suspense>
+        ) : null}
+      </div>
 
       {heroData ? (
         <BrandPanel
@@ -316,13 +306,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           locked={customer !== null}
           showPromo={Boolean(promoState?.live && promoState.count > 0)}
           promoTitle={promoState?.settings.title}
-        />
-      ) : null}
-
-      {browse ? (
-        <Suspense fallback={<RecentSkeleton />}>
-          <RecentSection viewer={viewer} />
-        </Suspense>
+          showCode={!viewer.priced}
+        >
+          <Suspense fallback={<RecentSkeleton />}>
+            <RecentSection viewer={viewer} />
+          </Suspense>
+        </BrandPanel>
       ) : null}
 
       {showPulse ? (

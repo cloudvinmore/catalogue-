@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import { categoryHref } from '@/lib/catalogue-shared';
+import { ModelSizeOr } from '@/components/model-size';
 import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updating-card';
 import { packLabel, type ProductExtras } from '@/lib/product-extras-shared';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ export function ProductSpecsSection({
   order,
   contact,
   unavailableColours = [],
+  modelOf,
 }: {
   audience: SpecsAudience;
   /** Call or WhatsApp buttons for the "Measurements coming soon" card. */
@@ -40,6 +42,8 @@ export function ProductSpecsSection({
   categories?: readonly string[];
   /** MOQ and carton quantity as numbers (057). A number replaces the older free-text row, so the same fact never shows twice. */
   order?: Pick<ProductExtras, 'moqQty' | 'packQty'>;
+  /** The product's id when it has a 3D model: without typed dimensions, the model's own size stands in once it has been opened. */
+  modelOf?: string;
 }) {
   const shown = shownSpecRows(specs, description, manufacturerInfo);
   const { detailed } = shown;
@@ -50,6 +54,7 @@ export function ProductSpecsSection({
   const rows = [...numbers, ...shown.rows.filter((r) => !numbers.some((n) => n.key === r.key))].map((r) =>
     r.key === 'availability' && unavailableColours.length ? { ...r, value: `${isOutOfStock(r.value) ? 'In stock' : r.value}, except ${unavailableColours.join(', ')} (unavailable)` } : r,
   );
+  const unsized = !(typeof specs.dimensions === 'string' && specs.dimensions.trim());
   const facts = (categories?.length ? 1 : 0) + (piecesPerSet > 1 ? 1 : 0) + rows.length;
 
   return (
@@ -88,7 +93,11 @@ export function ProductSpecsSection({
             </tbody>
           </table>
         ) : null}
-        {detailed ? null : <SpecsUpdatingCard audience={audience} contact={contact} className={facts ? 'mt-5' : undefined} />}
+        {modelOf && unsized ? (
+          <ModelSizeOr productId={modelOf}>{detailed ? null : <SpecsUpdatingCard audience={audience} contact={contact} in3d className={facts ? 'mt-5' : undefined} />}</ModelSizeOr>
+        ) : detailed ? null : (
+          <SpecsUpdatingCard audience={audience} contact={contact} className={facts ? 'mt-5' : undefined} />
+        )}
       </details>
 
       {description || manufacturerInfo ? (

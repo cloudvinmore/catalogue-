@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, MessageCircle } from 'lucide-react';
+import { Eye, FilePlus2, FileText, Loader2, Send, Trash2, UserRound } from 'lucide-react';
 import Link from '@/components/app-link';
 import { showFlash } from '@/components/flash';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
@@ -30,9 +30,9 @@ export type OrderCardActionsProps = {
   blocked: boolean;
 };
 
-const side = 'relative z-10 px-3';
+const main = 'relative z-10 border-line-strong px-4';
 
-/** The bar under a quotation card: at most two buttons and ⋯, on one line. Deleting and cancelling live in ⋯ and ask first. */
+/** A quotation card's one main button and ⋯. Everything else lives in ⋯; deleting and cancelling ask first. */
 export function OrderCardActions(p: OrderCardActionsProps) {
   const router = useRouter();
   const [dialog, setDialog] = useState<'preview' | 'create' | 'share' | 'cancel' | null>(null);
@@ -57,56 +57,34 @@ export function OrderCardActions(p: OrderCardActionsProps) {
     router.push(`/orders/${r.data.id as string}`);
   }
 
-  const cancel: ActionMenuItem = { key: 'cancel', label: p.kind === 'draft' ? 'Delete draft' : 'Cancel quotation', tone: 'danger', onSelect: () => setDialog('cancel') };
-  const customer: ActionMenuItem = { key: 'customer', label: 'Open customer', href: `/customers/${p.customerId}` };
+  const ready = p.kind === 'draft' && !p.empty && !p.blocked;
+  const cancel: ActionMenuItem = { key: 'cancel', label: p.kind === 'draft' ? 'Delete draft' : 'Cancel quotation', icon: <Trash2 aria-hidden />, tone: 'danger', onSelect: () => setDialog('cancel') };
+  const customer: ActionMenuItem = { key: 'customer', label: 'Open customer', icon: <UserRound aria-hidden />, href: `/customers/${p.customerId}` };
+  const share: ActionMenuItem = { key: 'share', label: 'Share or download PDF', icon: <Send aria-hidden />, onSelect: () => setDialog('share') };
   const items: ActionMenuItem[] =
     p.kind === 'draft'
-      ? [...(p.empty ? [] : [{ key: 'preview', label: 'Preview', onSelect: () => setDialog('preview') }]), customer, cancel]
-      : [{ key: 'share', label: 'Download or share PDF', onSelect: () => setDialog('share') }, { key: 'revise', label: 'Revise', onSelect: () => void run('revise') }, customer, cancel];
-  const ready = p.kind === 'draft' && !p.empty && !p.blocked;
-
-  if (p.kind === 'other' || p.kind === 'pi') {
-    return (
-      <div className="grid gap-2 border-t border-line p-3 sm:flex sm:justify-end sm:px-4">
-        {p.kind === 'pi' ? (
-          <Button type="button" variant="outline" className={side} onClick={() => setDialog('share')} aria-label={`WhatsApp ${title} ${forWhom}`}>
-            <MessageCircle aria-hidden /> WhatsApp
-          </Button>
-        ) : null}
-        <Link href={href} aria-label={`View ${title} ${forWhom}`} className={cn(buttonVariants({ variant: 'outline' }), side)}>
-          {p.kind === 'pi' ? 'View proforma invoice' : 'View document'}
-        </Link>
-        <Share {...p} open={dialog === 'share'} onClose={() => setDialog(null)} />
-      </div>
-    );
-  }
+      ? [
+          ...(ready ? [{ key: 'continue', label: 'Continue draft', icon: <FileText aria-hidden />, href }] : []),
+          ...(p.empty ? [] : [{ key: 'preview', label: 'Preview', icon: <Eye aria-hidden />, onSelect: () => setDialog('preview') }]),
+          customer,
+          cancel,
+        ]
+      : p.kind === 'quotation'
+        ? [share, { key: 'revise', label: 'Revise', icon: <FilePlus2 aria-hidden />, onSelect: () => void run('revise') }, customer, cancel]
+        : [...(p.kind === 'pi' ? [share] : []), customer];
 
   return (
-    <div className="flex items-center gap-2 border-t border-line p-3 sm:px-4">
-      {p.kind === 'draft' ? (
-        <>
-          <Link href={href} aria-label={`Continue draft ${forWhom}`} className={cn(buttonVariants({ variant: ready ? 'outline' : 'default' }), side, 'min-w-0 flex-1')}>
-            Continue draft
-          </Link>
-          {ready ? (
-            <Button type="button" className={cn(side, 'min-w-0 flex-1')} onClick={() => setDialog('create')} aria-haspopup="dialog" aria-label={`Finalise draft ${forWhom}`}>
-              Finalise draft
-            </Button>
-          ) : null}
-        </>
+    <div className="ml-auto flex shrink-0 items-center gap-1">
+      {ready ? (
+        <Button type="button" variant="outline" className={main} onClick={() => setDialog('create')} aria-haspopup="dialog" aria-label={`Finalise draft ${forWhom}`}>
+          Finalise draft
+        </Button>
       ) : (
-        <>
-          <Button type="button" variant="outline" className={cn(side, 'min-w-0 flex-1')} onClick={() => setDialog('share')} aria-haspopup="dialog" aria-label={`WhatsApp ${title} ${forWhom}`}>
-            <MessageCircle aria-hidden /> WhatsApp
-          </Button>
-          <Link href={href} aria-label={`View ${title} ${forWhom}`} className={cn(buttonVariants(), side, 'min-w-0 flex-1')}>
-            {busy === 'revise' ? <Loader2 className="animate-spin" aria-hidden /> : null} View quotation
-          </Link>
-        </>
+        <Link href={href} aria-label={`${p.kind === 'draft' ? 'Continue' : 'View'} ${title} ${forWhom}`} className={cn(buttonVariants({ variant: 'outline' }), main)}>
+          {busy === 'revise' ? <Loader2 className="animate-spin" aria-hidden /> : null} {p.kind === 'draft' ? 'Continue draft' : p.kind === 'quotation' ? 'View quotation' : 'View'}
+        </Link>
       )}
-      <div className="relative z-10 shrink-0">
-        <ActionMenu label={`More actions for ${title} ${forWhom}`} items={items} />
-      </div>
+      <ActionMenu quiet label={`More actions for ${title} ${forWhom}`} items={items} className="relative z-10 -mr-1.5" />
 
       {p.kind === 'draft' ? <QuotationPreview orderId={p.orderId} open={dialog === 'preview' || dialog === 'create'} title={dialog === 'create' ? 'Finalise draft' : undefined} onClose={() => setDialog(null)} /> : <Share {...p} open={dialog === 'share'} onClose={() => setDialog(null)} />}
       <FloatingDialog

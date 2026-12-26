@@ -83,11 +83,12 @@ export function ShareButtons({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
-        <a href={href} download={`${docNumber}.pdf`} className={cn(buttonVariants({ variant: 'outline' }))}>
+      {/* Side by side on every size; each takes the room its words need. */}
+      <div className="flex flex-wrap gap-2">
+        <a href={href} download={`${docNumber}.pdf`} className={cn(buttonVariants({ variant: 'outline' }), 'grow gap-1.5 px-3')}>
           <Download /> Download PDF
         </a>
-        <Button onClick={share}>
+        <Button onClick={share} className="grow gap-1.5 px-3">
           <Send /> Share on WhatsApp
         </Button>
       </div>

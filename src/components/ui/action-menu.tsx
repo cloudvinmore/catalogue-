@@ -35,6 +35,9 @@ const ROW_H = 44;
 const MENU_PAD = 14;
 const MENU_MAX = 448;
 
+/** A phone call, or another site such as WhatsApp. */
+const OUTSIDE = /^(tel:|https?:)/;
+
 /** Arrow keys, Home and End over a menu's entries. */
 function stepFocus(e: React.KeyboardEvent, menu: HTMLElement | null) {
   const entries = Array.from(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
@@ -58,6 +61,7 @@ export function ActionMenu({
   label = 'More actions',
   className,
   trigger,
+  quiet = false,
 }: {
   items: ActionMenuItem[];
   /** The menu's accessible name (and the `⋯` button's). */
@@ -65,6 +69,8 @@ export function ActionMenu({
   className?: string;
   /** A pill trigger instead of `⋯`: its content and classes (it is still a 44px-tall button). */
   trigger?: { content: React.ReactNode; className?: string };
+  /** A borderless `⋯`, on a card where the one main button carries the outline. */
+  quiet?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -147,7 +153,7 @@ export function ActionMenu({
           {trigger.content}
         </button>
       ) : (
-        <Button variant="outline" size="icon" aria-label={label} {...triggerProps}>
+        <Button variant={quiet ? 'ghost' : 'outline'} size="icon" aria-label={label} {...triggerProps}>
           <MoreHorizontal aria-hidden />
         </Button>
       )}
@@ -173,7 +179,11 @@ export function ActionMenu({
                 );
                 const role = radio ? 'menuitemradio' : 'menuitem';
                 const checked = radio ? Boolean(it.selected) : undefined;
-                return it.href !== undefined ? (
+                return it.href !== undefined && OUTSIDE.test(it.href) ? (
+                  <a key={it.key} href={it.href} {...(it.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})} role={role} tabIndex={-1} className={ITEM} onClick={() => setOpen(false)}>
+                    {body}
+                  </a>
+                ) : it.href !== undefined ? (
                   <Link key={it.key} href={it.href} replace={it.replace} scroll={it.scroll} role={role} aria-checked={checked} aria-label={it.content ? it.label : undefined} tabIndex={-1} className={cn(ITEM, it.tone === 'danger' && 'text-danger [&_svg]:text-danger')} onClick={() => setOpen(false)}>
                     {body}
                   </Link>

@@ -31,11 +31,11 @@ export function View3DButton({ onOpen }: { onOpen: () => void }) {
 }
 
 /** Holds the open state outside the gallery, which is replaced whenever a colour is picked. */
-export function useProduct3D(model: ShowcaseModel | undefined, name: string): { button: ReactNode; modal: ReactNode } {
+export function useProduct3D(model: ShowcaseModel | undefined, name: string, productId: string): { button: ReactNode; modal: ReactNode } {
   const [open, setOpen] = useState(false);
   if (!model) return { button: null, modal: null };
   return {
     button: <View3DButton onOpen={() => setOpen(true)} />,
-    modal: open ? <Product3DModal model={model} name={name} onClose={() => setOpen(false)} /> : null,
+    modal: open ? <Product3DModal model={model} name={name} productId={productId} onClose={() => setOpen(false)} /> : null,
   };
 }

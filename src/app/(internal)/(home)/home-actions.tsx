@@ -25,7 +25,7 @@ export type ActiveCustomerCard = {
 
 /** One row at every size: Attend customer leads (the only filled one), the other two stay quiet. */
 const ACTION =
-  'press flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border px-1 py-2 text-center text-[13px] leading-tight font-semibold shadow-contact transition-colors sm:min-h-14 sm:flex-row sm:gap-2.5 sm:px-4 sm:text-[15px] [&_svg]:size-5';
+  'press above-mark flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border px-1 py-2 text-center text-[13px] leading-tight font-semibold shadow-contact transition-colors sm:max-md:min-h-14 sm:max-md:flex-row sm:max-md:gap-2.5 sm:max-md:text-[15px] xl:flex-row xl:gap-2.5 xl:px-4 xl:text-[15px] [&_svg]:size-5';
 const LEAD = 'border-primary bg-primary text-on-primary hover:bg-primary-hover';
 const QUIET = 'border-line bg-surface text-ink hover:bg-tint';
 
@@ -40,7 +40,7 @@ type Props = {
   canOpenCustomers: boolean;
 };
 
-/** The Home actions beneath the top panel, or the customer being attended in their place. */
+/** The Home actions, or the customer being attended in their place. */
 export function HomeActions({ active, addCustomer, newQuote, present, canPresentPrices, pool, canOpenCustomers }: Props) {
   const [ending, setEnding] = useState(false);
   const [attending, setAttending] = useState(false);
@@ -96,8 +96,7 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <nav aria-label="Quick actions" className="grid min-w-0 auto-cols-auto grid-flow-col gap-2 sm:auto-cols-fr sm:gap-3">
+      <nav aria-label="Quick actions" className="grid min-w-0 auto-cols-auto grid-flow-col gap-2 sm:max-md:auto-cols-fr xl:auto-cols-fr">
         {addCustomer ? (
           <button type="button" aria-haspopup="dialog" onClick={() => setAttending(true)} className={cn(ACTION, LEAD)}>
             <UserRoundCheck aria-hidden /> Attend customer
@@ -115,7 +114,5 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
         ) : null}
         {addCustomer ? <QuickAttendDialog open={attending} onClose={() => setAttending(false)} purpose="attend" canQuote={newQuote} /> : null}
       </nav>
-      {addCustomer ? <p className="px-1 text-[13px] text-muted">Attend: choose a customer, then show them the catalogue.</p> : null}
-    </div>
   );
 }

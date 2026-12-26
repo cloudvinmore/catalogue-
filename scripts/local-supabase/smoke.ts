@@ -2090,7 +2090,7 @@ async function main() {
       const importRow = (brand: string, n: number) => ({ sku_code: `ZZ-BRAND-${n}`, name: 'Brand spelling probe', brand, categories: 'Chair', dp_price: 100, mrp_price: 200, color_name: 'Walnut' });
       const plan = planImport([importRow('VESLA', 1), importRow('westla', 2), importRow('Wonderwud', 3), importRow('WONDERWOOD', 4), importRow('General', 5), importRow('Westly', 6)]);
       check('Excel import accepts VESLA/WESTLA and Wonderwud/WONDERWOOD (stored as the enum), rejects other names', plan.products.map((x) => x.brand).join() === 'WESTLA,WESTLA,WONDERWOOD,WONDERWOOD,GENERAL' && plan.issues.length === 1 && /VESLA, Wonderwud or General/.test(plan.issues[0].message), { brands: plan.products.map((x) => x.brand), issues: plan.issues });
-      check('initials come from the full name', initialsOf('Thouheed Sha') === 'TS' && initialsOf('Dr. Anu Menon') === 'AM' && initialsOf('Local Admin') === 'LA' && initialsOf('Rajesh') === 'R' && initialsOf('') === '?');
+      check('initials come from the full name', initialsOf('Thouheed Sha') === 'TS' && initialsOf('Dr. Anu Menon') === 'AM' && initialsOf('Local Admin') === 'LA' && initialsOf('Rajesh') === 'RA' && initialsOf('') === '?');
 
       // themes on the server-rendered shell
       const page = async (route: string, cookie: string) => (await call(route, { cookie })).text();

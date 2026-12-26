@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 /** Pill buttons. Waiting or disabled: a solid pale stone with readable text (5:1), the same on every door and form. A press scales to 0.97 (0.98 on the wide lg size), never below 0.95; colours ease over 200ms. */
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold tracking-[0.005em] transition-[background-color,border-color,color,box-shadow,scale] duration-200 ease-[var(--ease-out)] active:duration-[90ms] disabled:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'above-mark inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold tracking-[0.005em] transition-[background-color,border-color,color,box-shadow,scale] duration-200 ease-[var(--ease-out)] active:duration-[90ms] disabled:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {

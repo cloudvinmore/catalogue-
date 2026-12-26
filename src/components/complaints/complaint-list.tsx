@@ -6,6 +6,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ComplaintFlags } from '@/components/complaints/complaint-flags';
 import { ageText, complaintAge, complaintDate, ticketLabel, type ComplaintTicket } from '@/lib/complaints/shared';
+import { formatMobile } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
 import { TicketNo } from '@/components/complaints/ticket-no';
 
@@ -19,9 +20,10 @@ export function ComplaintList({ tickets, emptyTitle, emptyText, emptyAction }: {
     );
   }
   return (
-    <ul className="flex flex-col gap-3">
+    // Staff cards stand two across from a tablet up; a dealer's own list stays one column.
+    <ul className={cn('grid gap-3', tickets[0].contact && 'md:grid-cols-2')}>
       {tickets.map((t, i) => (
-        <li key={t.id} className="stagger-in" style={{ '--i': i } as React.CSSProperties}>
+        <li key={t.id} className="stagger-in min-w-0" style={{ '--i': i } as React.CSSProperties}>
           {t.contact && (t.status === 'CLOSED' || t.status === 'REJECTED') ? <ClosedRow ticket={t} /> : t.contact ? <StaffCard ticket={t} contact={t.contact} /> : <Link href={t.href} className="press flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact hover:border-line-strong">
             <TicketBody ticket={t} />
           </Link>}
@@ -55,23 +57,19 @@ function ClosedRow({ ticket: t }: { ticket: ComplaintTicket }) {
 function StaffCard({ ticket: t, contact }: { ticket: ComplaintTicket; contact: NonNullable<ComplaintTicket['contact']> }) {
   const action = t.todo === 'decide' ? 'Decide' : t.todo === 'check' ? 'Check' : 'Open';
   return (
-    <div className="flex flex-col rounded-card border border-line bg-surface shadow-contact">
-      <Link href={t.href} className="press flex flex-col gap-3 rounded-card p-4 pb-3">
+    <div className="flex h-full flex-col rounded-card border border-line bg-surface shadow-contact">
+      <Link href={t.href} className="press flex flex-1 flex-col gap-3 rounded-card p-4 pb-3">
         <TicketBody ticket={t} />
       </Link>
-      <div className="flex flex-col gap-2 border-t border-line px-4 pt-3 pb-4">
-        {contact.name || contact.mobile ? (
-          <p className="truncate text-[13px] text-ink-2">
-            <span className="font-semibold text-ink">{contact.name ?? 'Dealer'}</span>
-            {contact.mobile ? <span className="ml-2 tabular-nums">{contact.mobile}</span> : null}
-          </p>
-        ) : null}
-        <div className="flex gap-2">
-          <ContactButtons contact={contact} tokenNo={t.tokenNo} />
-          <Link href={t.href} aria-label={`${action} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants({ variant: t.todo ? 'default' : 'outline' }), 'min-w-0 flex-1 px-2')}>
-            {action}
-          </Link>
-        </div>
+      <div className="flex items-center gap-2 border-t border-line p-3 pl-4">
+        <p className="min-w-0 flex-1 text-[13px] leading-snug text-ink-2">
+          <span className="block truncate font-semibold text-ink">{contact.name ?? 'Dealer'}</span>
+          {contact.mobile ? <span className="block whitespace-nowrap tabular-nums">{formatMobile(contact.mobile)}</span> : null}
+        </p>
+        <ContactButtons contact={contact} tokenNo={t.tokenNo} iconOnly />
+        <Link href={t.href} aria-label={`${action} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants({ variant: t.todo ? 'default' : 'outline' }), 'shrink-0 px-4')}>
+          {action}
+        </Link>
       </div>
     </div>
   );
@@ -82,12 +80,12 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
     <>
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <TicketNo no={t.tokenNo} className="text-sm font-bold tracking-[-0.01em] tabular-nums" />
-        {/* On a phone the date sits beside the ticket number; from sm it moves to the right edge, after the status. */}
-        <span className="text-xs text-muted tabular-nums sm:order-last sm:ml-auto">{complaintDate(t.createdAt)}</span>
+        {/* On a phone the date sits beside the ticket number; from sm it moves to the right edge, after the status. A staff card says "open 3 days" below instead. */}
+        {t.contact && t.waitingOn ? null : <span className="text-xs text-muted tabular-nums sm:order-last sm:ml-auto">{complaintDate(t.createdAt)}</span>}
         <StatusPill status={t.status}>{t.statusText}</StatusPill>
+        {/* Staff lists only: a dealer ticket is never built with this. */}
+        {t.contact ? <ComplaintFlags priority={t.contact.priority} /> : null}
       </span>
-      {/* Staff lists only: a dealer ticket is never built with these. */}
-      {t.contact ? <ComplaintFlags priority={t.contact.priority} /> : null}
       <span className="flex gap-3.5">
         {t.thumbUrl ? (
           <img src={t.thumbUrl} alt="" width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-field bg-tint object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />

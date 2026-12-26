@@ -94,7 +94,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
             <DealerWatermark viewer={viewer} place="lightbox" />
             {/* Above the thumbnail strip, so it never covers a control. */}
             <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-center">
-              <RefTag code={ref} tone="scrim" />
+              <RefTag code={ref} />
             </div>
           </>
         }
@@ -125,6 +125,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
       />
 
       <ProductSpecsSection
+        {...(extras?.model ? { modelOf: product.id } : {})}
         order={extras}
         audience="dealer"
         unavailableColours={soldOut ? [] : product.variants.filter((v) => oosSet.has(v.id.toLowerCase())).map((v) => v.color_name)}

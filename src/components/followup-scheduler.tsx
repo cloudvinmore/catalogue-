@@ -92,7 +92,7 @@ export function CustomerFollowupsPanel({
   }
 
   return (
-    <section id="followups" className="@container flex flex-col gap-4 rounded-card border border-line bg-surface px-4 py-3.5 sm:px-6 sm:py-5">
+    <section id="followups" className="above-mark @container flex flex-col gap-4 rounded-card border border-line bg-surface px-4 py-3.5 sm:px-6 sm:py-5">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="text-lg leading-tight font-semibold text-ink">Follow-ups</h2>
         <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setAdding(true)}>

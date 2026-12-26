@@ -21,7 +21,7 @@ export function TabLinks({ items, current, label, className }: { items: TabLink[
             )}
           >
             {t.label}
-            {t.count != null ? <span className="tabular-nums">({t.count})</span> : null}
+            {t.count != null ? <span className="text-sm font-medium text-muted tabular-nums">{t.count}</span> : null}
             {t.due ? <CountBadge n={t.due} /> : null}
           </Link>
         );

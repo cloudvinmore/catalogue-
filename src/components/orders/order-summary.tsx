@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 export type SummaryOrder = Pick<OrderView, 'totals' | 'gstType'> & { advance?: OrderView['advance'] };
 
 /** Subtotal, taxable value, the GST split and the grand total, on the draft, the issued document and the preview. */
-export function OrderSummary({ order, className }: { order: SummaryOrder; className?: string }) {
+export function OrderSummary({ order, place = false, className }: { order: SummaryOrder; /** Say where it is delivered: it decides the tax lines below. Left out while that can still be chosen. */ place?: boolean; className?: string }) {
   const t = order.totals;
   const one = t.byRate.length === 1 ? t.byRate[0].rate : null;
   const rows: [string, string, boolean?][] = [
@@ -28,10 +28,11 @@ export function OrderSummary({ order, className }: { order: SummaryOrder; classN
       <h2 className="text-lg leading-tight font-semibold">
         Summary
       </h2>
-      <p className="mt-1 mb-4 text-[13px] text-muted tabular-nums">
+      <p className="mt-1 mb-3.5 text-[13px] text-pretty text-muted tabular-nums">
         {t.gstInclusive ? 'Retail price (MRP), GST included' : one ? `Dealer price + GST ${one}%` : 'Dealer price + GST'}
+        {place ? (order.gstType === 'INTRA_STATE' ? '. Delivery within Kerala, so CGST + SGST' : '. Delivery to another state, so IGST') : ''}
       </p>
-      <dl className="flex flex-col gap-3 text-[15px]">
+      <dl className="above-mark flex flex-col gap-3 text-[15px]">
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-baseline justify-between gap-3">
             <dt className="text-muted tabular-nums">{k}</dt>

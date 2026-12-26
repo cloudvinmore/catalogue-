@@ -45,7 +45,7 @@ function Steps({ step }: { step: 1 | 2 }) {
  * "Create quotation": with a customer in session, one tap; otherwise Customer (pick or add) and then Review. Only product and
  * colour ids and quantities go to the server: it picks the price from the customer's own record.
  */
-export function MakeQuotation({ items, customerName, compact = false }: { items: ShortlistItem[]; customerName: string | null; compact?: boolean }) {
+export function MakeQuotation({ items, customerName }: { items: ShortlistItem[]; customerName: string | null }) {
   const router = useRouter();
   const [picking, setPicking] = useState(false);
   // "Add customer" is a step of the same sheet: its buttons sit in the sheet's pinned footer.
@@ -68,7 +68,6 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
       const res = await runSafeAction(() => startQuoteFromShortlist({ customerId, brand: SESSION_BRANDS.find((b) => b === brand) as SessionBrand | undefined, items: items.map((i) => ({ productId: i.id, variantId: i.variantId, qty: i.qty })) }));
       if (!res.ok) {
         setError(res.error);
-        if (compact && !picking) showFlash(res.error);
         return;
       }
       const { added, already, skipped, redirect } = res.data;
@@ -95,15 +94,12 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
         onClick={() => (customerName && !picking ? quote() : setPicking(true))}
         disabled={pending}
         aria-haspopup={customerName ? undefined : 'dialog'}
-        className={cn(
-          'press inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full bg-primary font-semibold whitespace-nowrap text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-60',
-          compact ? 'h-11 px-3 text-[13px]' : 'h-12 w-full px-5 text-[15px]',
-        )}
+        className="press inline-flex h-12 w-full min-w-0 items-center justify-center gap-1.5 rounded-full bg-primary px-5 text-[15px] font-semibold whitespace-nowrap text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-60"
       >
         {pending ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden /> : null}
         <span className="truncate">{label}</span>
       </button>
-      {!compact && error && !picking ? <Alert tone="error">{error}</Alert> : null}
+      {error && !picking ? <Alert tone="error">{error}</Alert> : null}
       <Sheet
         open={picking}
         onClose={close}

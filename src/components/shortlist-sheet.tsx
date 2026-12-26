@@ -85,7 +85,7 @@ export function ShortlistSheet({ canQuote, customerName }: ShortlistRights) {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:grid-cols-2">
               <Link href={lookbookHref(ids)} onClick={close} className={cn(buttonVariants({ variant: 'outline' }), 'px-4')}>
                 Lookbook PDF
               </Link>

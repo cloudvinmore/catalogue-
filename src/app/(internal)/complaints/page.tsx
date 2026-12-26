@@ -35,7 +35,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
   const oldest = openRows.length ? Math.max(...openRows.map((r) => complaintAge(r.created_at))) : 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title">Complaints</h1>

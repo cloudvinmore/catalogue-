@@ -110,7 +110,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </div>
       </header>
 
-      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-8">
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-5">
           {drift.length ? <PriceDriftBanner orderId={order.id} drift={drift} status={order.status} canUpdate /> : null}
           {order.status === 'DRAFT' ? (
@@ -122,52 +122,59 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <>
               <ReadOnlyLines items={order.items} showRequested={usesVerifiedQty(order.status)} gstInclusive={order.totals.gstInclusive} />
               {steps.canReopen ? <OldStockCheck orderId={order.id} /> : null}
-              {steps.hasPdf && order.docNumber ? (
-                <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label="Document">
-                  <div>
-                    <h2 className="text-lg leading-tight font-semibold">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
-                    <p className="mt-1 text-sm text-muted tabular-nums">
-                      {order.docNumber}
-                      {kind === 'QUOTATION' ? ', subject to stock availability' : ', read only'}
-                    </p>
-                  </div>
-                  {missingCompany ? (
-                    <p role="status" className="rounded-panel border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
-                      The PDF does not yet show the company {missingCompany}.{' '}
-                      {profile.role === 'super_admin' ? (
-                        <Link href="/account#company" className="font-semibold underline underline-offset-4">
-                          Complete Settings
-                        </Link>
-                      ) : (
-                        'Ask the owner to complete Settings.'
-                      )}
-                    </p>
-                  ) : null}
-                  <ShareButtons orderId={order.id} version={`${order.updatedAt}|${order.notes ?? ''}`} docNumber={order.docNumber} kind={kind} customerName={c.name} whatsapp={c.whatsapp ?? c.mobile} total={order.totals.grandTotal} balance={kind === 'PI' ? order.advance.balance : undefined} />
-                  {qrItems.length ? (
-                    <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-                      <ProductQrPrint items={qrItems} fileStem={order.docNumber} />
-                      <p className="text-[13px] text-muted">Optional labels for cartons and products.</p>
-                    </div>
-                  ) : null}
-                  {steps.canRevise || steps.canCancel ? <DocActions orderId={order.id} canRevise={steps.canRevise} canCancel={steps.canCancel} /> : null}
-                </section>
-              ) : null}
               {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This quotation has been cancelled.</p> : null}
             </>
           )}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-5 md:sticky md:top-24">
-          <OrderSummary order={order} />
+        {/* Sticky makes it a layer of its own: it stands over the page watermark, so the summary carries the mark behind its figures. */}
+        <aside className="flex min-w-0 flex-col gap-5 md:sticky md:top-24 md:z-[2]">
+          <OrderSummary order={order} place={!steps.canEdit} className="md:staff-wm-panel" />
           {order.status === 'DRAFT' ? (
             <DraftBar orderId={order.id} total={formatINR(order.totals.grandTotal)} hasItems={order.items.length > 0} stuckLines={order.items.filter((l) => l.unavailable || l.outOfStock).length} />
           ) : null}
+          {/* Right under the total: getting the document to the customer is what comes next. */}
+          {steps.hasPdf && order.docNumber ? (
+            <section className="flex flex-col gap-2.5" aria-label={kind === 'PI' ? 'Proforma invoice' : 'Quotation'}>
+              <ShareButtons orderId={order.id} version={`${order.updatedAt}|${order.notes ?? ''}`} docNumber={order.docNumber} kind={kind} customerName={c.name} whatsapp={c.whatsapp ?? c.mobile} total={order.totals.grandTotal} balance={kind === 'PI' ? order.advance.balance : undefined} />
+              <p className="text-[13px] text-muted">{kind === 'PI' ? 'Read only.' : 'Subject to stock availability.'}</p>
+              {missingCompany ? (
+                <p role="status" className="rounded-panel border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
+                  The PDF does not yet show the company {missingCompany}.{' '}
+                  {profile.role === 'super_admin' ? (
+                    <Link href="/account#company" className="font-semibold underline underline-offset-4">
+                      Complete Settings
+                    </Link>
+                  ) : (
+                    'Ask the owner to complete Settings.'
+                  )}
+                </p>
+              ) : null}
+              {qrItems.length ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <ProductQrPrint items={qrItems} fileStem={order.docNumber} />
+                  <p className="text-[13px] text-muted">Optional labels for cartons and products.</p>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
           <CustomerCard order={order} />
-          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 lg:p-6">
-            <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} addGstinHref={canOpen(profile, '/customers') && takesGstin(c.segment) ? `/customers/${c.id}?edit=1` : undefined} />
-            {steps.canEditNotes ? <NotesField orderId={order.id} notes={order.notes} /> : order.notes ? <p className="text-sm whitespace-pre-line break-words text-ink-2">{order.notes}</p> : null}
-          </div>
+          {steps.canEdit || steps.canEditNotes || order.notes ? (
+            <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 lg:p-6">
+              {steps.canEdit ? <GstToggle orderId={order.id} gstType={order.gstType} gstin={c.gstin} addGstinHref={canOpen(profile, '/customers') && takesGstin(c.segment) ? `/customers/${c.id}?edit=1` : undefined} /> : null}
+              {steps.canEditNotes ? (
+                <NotesField orderId={order.id} notes={order.notes} />
+              ) : order.notes ? (
+                <section aria-labelledby="notes-title">
+                  <h2 id="notes-title" className="text-lg leading-tight font-semibold">
+                    Notes
+                  </h2>
+                  <p className="mt-1.5 text-sm whitespace-pre-line break-words text-ink-2">{order.notes}</p>
+                </section>
+              ) : null}
+            </div>
+          ) : null}
+          {steps.hasPdf && order.docNumber && (steps.canRevise || steps.canCancel) ? <DocActions orderId={order.id} canRevise={steps.canRevise} canCancel={steps.canCancel} /> : null}
         </aside>
       </div>
     </div>

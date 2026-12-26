@@ -7,7 +7,7 @@ import { repriceDraftOrderAction } from '@/app/(internal)/orders/actions';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/notice';
-import { formatRupees, round2 } from '@/lib/money';
+import { formatINR, round2 } from '@/lib/money';
 import type { OrderStatus, PriceDrift } from '@/lib/orders-shared';
 
 /** How many changed lines are listed before the rest fold away. */
@@ -23,13 +23,13 @@ function Change({ d }: { d: PriceDrift }) {
       </span>
       :{' '}
       {d.newRate === null ? (
-        <span className="text-ink-2">No longer available, kept at {formatRupees(d.oldRate)}</span>
+        <span className="text-ink-2">No longer available, kept at {formatINR(d.oldRate)}</span>
       ) : (
         <>
-          {formatRupees(d.oldRate)} → {formatRupees(d.newRate)}{' '}
+          {formatINR(d.oldRate)} → {formatINR(d.newRate)}{' '}
           <span className="text-ink-2">
             ({diff > 0 ? '+' : '−'}
-            {formatRupees(Math.abs(diff))})
+            {formatINR(Math.abs(diff))})
           </span>
         </>
       )}

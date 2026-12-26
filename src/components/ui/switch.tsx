@@ -15,7 +15,7 @@ export function Switch({
       aria-checked={checked}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200 after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45",
+        "relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200 after:absolute after:inset-x-0 after:-inset-y-[9px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45",
         // Off keeps the `field` ring (3:1 on white, WCAG 1.4.11; the lighter `line-strong` is about 1.8:1). A locked switch reads
         // flatter than an off one: dashed, no thumb shadow, no ring colour.
         checked

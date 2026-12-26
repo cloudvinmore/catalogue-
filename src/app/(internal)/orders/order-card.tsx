@@ -1,8 +1,6 @@
-import { CalendarDays } from 'lucide-react';
 import Link from '@/components/app-link';
 import { DotList } from '@/components/dot-list';
 import { Monogram } from '@/components/monogram';
-import { SEGMENT_SHORT } from '@/lib/customer-shared';
 import { formatHumanDay, istDay } from '@/lib/ist-date';
 import { formatINR } from '@/lib/money';
 import { isLockedStatus, nextSteps, validityState, type OrderListRow } from '@/lib/orders-shared';
@@ -22,96 +20,79 @@ const stateOf = (r: OrderListRow): State =>
           : { label: 'Stock review', className: 'bg-tint text-ink-2' };
 
 const day = (iso: string) => istDay(new Date(iso));
+/** "today" inside a sentence; a date keeps its capitals ("21 Dec"). */
+const said = (d: string) => formatHumanDay(d).replace(/^[TY]/, (c) => c.toLowerCase());
 
-/** One document: who it is for, its state and total, then its number and dates, then what to do next with it. */
+/** One document, short enough to scan: who it is for and its total, its number and size, the one date that matters; then its state beside one main button and `⋯`. */
 export function OrderCard({ row, followup, showMaker }: { row: OrderListRow; /** The customer's next follow-up (YYYY-MM-DD), for a draft. */ followup?: string; /** Say whose it is, for people who see everyone's. */ showMaker: boolean }) {
   const name = row.customerBusiness || row.customerName;
   const state = stateOf(row);
   const draft = row.status === 'DRAFT';
   const pi = isLockedStatus(row.status);
-  const contact = [row.customerBusiness ? row.customerName : null, row.town, SEGMENT_SHORT[row.segment]].filter((p): p is string => Boolean(p));
-  const facts = [
-    `${row.itemCount} ${row.itemCount === 1 ? 'product' : 'products'}`,
-    row.issuedAt && !draft ? `Sent ${formatHumanDay(day(row.issuedAt)).replace(/^[TY]/, (c) => c.toLowerCase())}` : `Updated ${formatHumanDay(day(row.updatedAt)).replace(/^[TY]/, (c) => c.toLowerCase())}`,
-  ];
-  const today = istDay();
   const until = row.validUntil ? day(row.validUntil) : null;
   const validity = row.validUntil ? validityState(row.validUntil) : null;
-  const lapsed = validity === 'expired';
-  const payment = row.status === 'FULLY_PAID' ? 'Paid in full' : row.status === 'ADVANCE_PAID' ? 'Advance paid' : 'Not recorded';
+  const overdue = draft && followup != null && followup < istDay();
+  const payment = row.status === 'FULLY_PAID' ? 'Paid in full' : row.status === 'ADVANCE_PAID' ? 'Advance paid' : 'Payment not recorded';
+  // The one date (or, on an earlier proforma, the payment) somebody scanning the list is looking for.
+  const when = draft && followup ? `${overdue ? 'Follow-up due' : 'Follow-up'} ${said(followup)}` : until ? `${validity === 'expired' ? 'Expired' : 'Valid until'} ${said(until)}` : pi ? payment : `Updated ${said(day(row.updatedAt))}`;
+  const about = [row.customerBusiness ? row.customerName : null, showMaker && row.madeBy ? `by ${row.madeBy}` : null].filter((p): p is string => Boolean(p));
 
   return (
-    <article className="relative flex h-full flex-col rounded-panel border border-line bg-surface shadow-contact transition-colors has-[[data-open]:hover]:border-line-strong">
-      <div className="flex items-start gap-3 p-4 sm:px-5">
+    <article className="relative flex h-full flex-col gap-2.5 rounded-card border border-line bg-surface p-3 pl-3.5 shadow-contact transition-colors has-[[data-open]:hover]:border-line-strong">
+      <div className="flex items-start gap-3">
         {row.imageUrl ? (
-          <img src={row.imageUrl} alt="" width={56} height={56} loading="lazy" decoding="async" className="size-14 shrink-0 rounded-field border border-line bg-tint/40 object-cover object-[50%_72%]" />
+          <img src={row.imageUrl} alt="" width={44} height={44} loading="lazy" decoding="async" className="size-11 shrink-0 rounded-field border border-line bg-tint/40 object-cover object-[50%_72%]" />
         ) : (
           <Monogram name={name} />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <h3 className="min-w-0 text-base leading-snug font-semibold text-ink">
-              <Link data-open href={`/orders/${row.id}`} className="line-clamp-3 break-words after:absolute after:inset-0 after:rounded-panel focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary">
+              <Link data-open href={`/orders/${row.id}`} className="line-clamp-2 break-words after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary">
                 {name}
               </Link>
             </h3>
-            <p className="shrink-0 text-base leading-snug font-bold text-ink tabular-nums">{formatINR(row.grandTotal)}</p>
+            <p className="above-mark pointer-events-none shrink-0 text-base leading-snug font-bold text-ink tabular-nums">{formatINR(row.grandTotal)}</p>
           </div>
-          <p className="mt-1 text-sm break-words text-ink-2">
-            <DotList parts={contact} />
+          <p className="mt-0.5 truncate text-sm text-ink-2 tabular-nums">
+            <DotList parts={[row.docNumber ?? (draft ? 'Draft quotation' : 'No document number'), `${row.itemCount} ${row.itemCount === 1 ? 'product' : 'products'}`]} />
           </p>
-          {showMaker && row.madeBy ? (
-            <p className="mt-0.5 text-sm text-muted">
-              {draft ? 'Prepared by' : 'Quoted by'} {row.madeBy}
-            </p>
-          ) : null}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', state.className)}>{state.label}</span>
-            {row.blocked ? (
-              <Link href={`/orders/${row.id}`} className="hit-44 relative z-10 inline-flex items-center rounded-full bg-danger/[0.08] px-2.5 py-0.5 text-xs font-medium text-danger tabular-nums underline underline-offset-2">
-                Needs attention · {row.blocked} {row.blocked === 1 ? 'product' : 'products'} unavailable
-              </Link>
-            ) : row.outdatedPrices ? (
-              <Link href={`/orders/${row.id}#prices`} className="hit-44 relative z-10 inline-flex items-center rounded-full bg-accent/[0.09] px-2.5 py-0.5 text-xs font-medium text-accent-strong underline underline-offset-2">
-                Prices have changed, review
-              </Link>
-            ) : null}
-          </div>
+          <p className="mt-0.5 truncate text-[13px] text-muted tabular-nums">
+            <span className={cn(overdue || validity === 'expired' ? 'font-medium text-danger' : validity === 'soon' ? 'font-medium text-gold-ink' : (until || (draft && followup)) && 'font-medium text-ink-2')}>{when}</span>
+            {validity === 'soon' ? <span className="sr-only">, expiring soon</span> : null}
+            {about.length ? ' · ' : null}
+            <DotList parts={about} />
+          </p>
         </div>
       </div>
 
-      <dl className="mt-auto grid grid-cols-[1.25fr_1fr] divide-x sm:grid-cols-2 divide-line border-t border-line">
-        <div className="min-w-0 px-4 py-3 sm:px-5">
-          <dt className="truncate text-sm font-medium text-ink tabular-nums">{row.docNumber ?? (draft ? 'Draft quotation' : 'No document number')}</dt>
-          <dd className="mt-0.5 text-[13px] text-muted tabular-nums">
-            <DotList parts={facts} />
-          </dd>
+      <div className="mt-auto flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', state.className)}>{state.label}</span>
+          {row.blocked ? (
+            <Link href={`/orders/${row.id}`} aria-label={`${row.blocked} ${row.blocked === 1 ? 'product' : 'products'} unavailable, open the quotation`} className="hit-44 relative z-10 inline-flex items-center rounded-full bg-danger/[0.08] px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-danger tabular-nums">
+              {row.blocked} unavailable
+            </Link>
+          ) : row.outdatedPrices ? (
+            <Link href={`/orders/${row.id}#prices`} aria-label="Prices have changed, review them" className="hit-44 relative z-10 inline-flex items-center rounded-full bg-accent/[0.09] px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-accent-strong">
+              Prices changed
+            </Link>
+          ) : null}
         </div>
-        <div className="min-w-0 px-4 py-3 sm:px-5">
-          <dt className="flex items-center gap-1.5 text-[13px] text-muted">
-            <CalendarDays className="size-4 shrink-0" aria-hidden />
-            {draft ? 'Next follow-up' : until ? 'Valid until' : pi ? 'Payment' : 'Last updated'}
-          </dt>
-          <dd className={cn('mt-0.5 text-sm tabular-nums', draft && !followup ? 'text-muted' : lapsed || (draft && followup && followup < today) ? 'font-medium text-danger' : validity === 'soon' ? 'font-medium text-gold-ink' : 'font-medium text-ink')}>
-            {draft ? (followup ? formatHumanDay(followup) : 'None planned') : until ? formatHumanDay(until) : pi ? payment : formatHumanDay(day(row.updatedAt))}
-            {lapsed ? <span className="sr-only">, expired</span> : validity === 'soon' ? <span className="sr-only">, expiring soon</span> : null}
-          </dd>
-        </div>
-      </dl>
-
-      <OrderCardActions
-        orderId={row.id}
-        customerId={row.customerId}
-        kind={draft ? 'draft' : nextSteps(row.status).canRevise ? 'quotation' : pi ? 'pi' : 'other'}
-        docNumber={row.docNumber}
-        customer={name}
-        contact={row.customerName}
-        whatsapp={row.whatsapp || row.mobile}
-        total={row.grandTotal}
-        version={row.updatedAt}
-        empty={row.itemCount === 0}
-        blocked={row.blocked > 0}
-      />
+        <OrderCardActions
+          orderId={row.id}
+          customerId={row.customerId}
+          kind={draft ? 'draft' : nextSteps(row.status).canRevise ? 'quotation' : pi ? 'pi' : 'other'}
+          docNumber={row.docNumber}
+          customer={name}
+          contact={row.customerName}
+          whatsapp={row.whatsapp || row.mobile}
+          total={row.grandTotal}
+          version={row.updatedAt}
+          empty={row.itemCount === 0}
+          blocked={row.blocked > 0}
+        />
+      </div>
     </article>
   );
 }

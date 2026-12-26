@@ -33,7 +33,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
     );
   }
   return (
-    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
+    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[16px] text-ink min-[375px]:text-[18px]" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
       INDFURN
     </Link>
   );

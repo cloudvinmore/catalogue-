@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { cartonLabel } from '@/lib/carton';
 import { TRAY } from '@/components/ui/pill-styles';
-import { discountError, formatINR, formatRupees, gstBasisLabel, lineFigures, loosePiece, type DiscountType } from '@/lib/money';
+import { colourLabel } from '@/lib/color-presets';
+import { discountError, formatINR, gstBasisLabel, lineFigures, loosePiece, type DiscountType } from '@/lib/money';
 import { patchOrder } from '@/lib/orders-client';
 import type { OrderLine } from '@/lib/orders-shared';
 import { setPendingSave } from '@/lib/pending-saves';
@@ -24,7 +25,7 @@ function Thumb({ url, name }: { url: string | null; name: string }) {
   );
 }
 
-const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType === 'PERCENT' ? `${l.discountValue}% off` : `${formatRupees(l.discountValue)} off each`) : 'No discount');
+const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType === 'PERCENT' ? `${l.discountValue}% off` : `${formatINR(l.discountValue)} off each`) : 'No discount');
 
 /** How a dealer-price line splits into cartons, and what the loose pieces carry. Nothing when the quantity fills cartons. */
 function LooseNote({ qty, packQty, charge, className }: { qty: number; packQty: number | null; charge: number; className?: string }) {
@@ -36,7 +37,7 @@ function LooseNote({ qty, packQty, charge, className }: { qty: number; packQty: 
       {charge > 0 ? (
         <>
           {' · '}
-          <span className="whitespace-nowrap">Loose-piece charge {formatRupees(charge)}</span>
+          <span className="whitespace-nowrap">Loose-piece charge {formatINR(charge)}</span>
         </>
       ) : null}
     </p>
@@ -163,7 +164,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
         <Thumb url={line.imageUrl} name={line.name} />
         <div className="min-w-0 flex-1">
           <p className="leading-snug font-semibold break-words text-ink">{line.name}</p>
-          <p className="mt-0.5 text-sm text-ink-2">{line.color}</p>
+          <p className="mt-0.5 text-sm text-ink-2">{line.color ? colourLabel(line.color) : null}</p>
           <p className="mt-0.5 text-[13px] text-muted">
             Code <span className="tabular-nums">{line.sku}</span>
           </p>
@@ -184,7 +185,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
       </div>
 
       <p className="mt-3 text-sm text-ink-2 tabular-nums">
-        {rateName(gstInclusive)} <span className="font-semibold text-ink">{formatRupees(line.base)}</span> each, {gstInclusive ? 'GST included' : `+ GST ${line.gstRate}%`}
+        {rateName(gstInclusive)} <span className="font-semibold text-ink">{formatINR(line.base)}</span> each, {gstInclusive ? 'GST included' : `+ GST ${line.gstRate}%`}
       </p>
 
       <div className="mt-3 flex items-center justify-between gap-3">
@@ -209,11 +210,11 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
             <Plus className="size-4" />
           </button>
         </div>
-        <div className="min-w-0 text-right">
+        <div className="above-mark min-w-0 text-right">
           <p key={fig.netTotal} className="tick-in text-lg leading-tight font-semibold text-ink tabular-nums">
             {formatINR(fig.netTotal)}
           </p>
-          {fig.discountPerUnit > 0 ? <p className="mt-0.5 text-[13px] text-muted tabular-nums">{formatRupees(fig.netUnit)} each after discount</p> : null}
+          {fig.discountPerUnit > 0 ? <p className="mt-0.5 text-[13px] text-muted tabular-nums">{formatINR(fig.netUnit)} each after discount</p> : null}
         </div>
       </div>
 
@@ -239,7 +240,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
                 aria-pressed={type === t}
                 aria-label={t === 'PERCENT' ? 'Percentage' : 'Rupees off each'}
                 onClick={() => setType(t)}
-                className={cn('hit-44 relative h-9 w-10 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70' : 'text-ink-2 hover:text-ink')}
+                className={cn('hit-44 relative h-9 w-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong/70' : 'text-ink-2 hover:text-ink')}
               >
                 {t === 'PERCENT' ? '%' : '₹'}
               </button>
@@ -297,7 +298,7 @@ function StuckNotice({ orderId, line, onRemove }: { orderId: string; line: Order
   return (
     <div role="status" className="mb-4 rounded-panel bg-danger/[0.05] p-3.5">
       <p className="text-sm font-semibold text-danger">
-        {line.color && colours.length ? line.color : line.name} is {line.unavailable ? 'no longer available' : 'out of stock'}
+        {line.color && colours.length ? colourLabel(line.color) : line.name} is {line.unavailable ? 'no longer available' : 'out of stock'}
       </p>
       {open ? (
         <div className="mt-2">
@@ -357,18 +358,18 @@ export function ReadOnlyLines({ items, showRequested, gstInclusive }: { items: O
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-3">
                 <p className="min-w-0 leading-snug font-semibold break-words text-ink">{l.name}</p>
-                <p className={cn('shrink-0 text-[15px] leading-snug font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>
+                <p className={cn('above-mark shrink-0 text-[15px] leading-snug font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>
                   {formatINR(gstInclusive ? lineFigures({ base: l.base, qty: l.qty, discountType: l.discountType, discountValue: l.discountValue, gstRate: l.gstRate }).netTotal : l.lineTotal)}
                 </p>
               </div>
               <p className="mt-0.5 text-sm text-muted">
-                {l.color ? `${l.color} · ` : ''}
+                {l.color ? `${colourLabel(l.color)} · ` : ''}
                 <span className="whitespace-nowrap tabular-nums">{l.sku}</span>
               </p>
               <div className="mt-1.5 flex items-baseline justify-between gap-3 text-muted">
                 <p className="min-w-0 text-sm tabular-nums">
                   <span className="whitespace-nowrap">
-                    {l.qty} × {formatRupees(l.netUnit)}
+                    {l.qty} × {formatINR(l.netUnit)}
                   </span>
                   {/* the space stays outside the span, or the two never break apart on a phone */}
                   {l.discountValue > 0 ? <> <span className="whitespace-nowrap">· {discountLabel(l)}</span></> : null}
