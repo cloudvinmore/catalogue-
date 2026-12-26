@@ -1656,3 +1656,9 @@ Driven by six outside review reports. Details per track are in `CLAUDE.md` (Outs
 - [x] Checked on a production build against a stand-in with made-up data (deleted afterwards; Cloud never touched) at 390 x 844 and 768 x 1024: no sideways scroll, no control under 44px on the screens measured, no price on any Operations screen. AR, promotions, password, catalogue-access and bundle checks, typecheck and build exit 0; lint has no errors (one warning inside `ui-audit-captures/`).
 - [ ] React #418: not reproduced in more than 250 loads on the production build (manager and warehouse screens, slowed processor, slow network without cache, slow and uneven database answers), so nothing was changed for it. Unproven candidates for Wave 3, each a date formatted without `timeZone` (server and browser can disagree): `src/components/returning-visitor-card.tsx:11`, `src/components/passkey-manager.tsx:13`, `src/components/gst-health-card.tsx:112`; and `src/lib/promo-shared.ts` (`promoCampaignStatus` defaults to `Date.now()`). Next step if it returns: note the page and whether the message says `text` or `HTML`.
 - [ ] Not verified on a real phone or tablet, or with real Cloud data.
+
+### Catalogue for every Operations login (2026-12-26, zero SQL, zero new deps)
+- [x] Drivers had no link to the catalogue: their dock is now Pickups, Catalogue, Scan, Settings, with the price-free search and Promotions under More. The other Operations teams already had the tab.
+- [x] "Browse catalogue" is locked on for every internal login, on screen and on save. No SQL: no Cloud account had it off.
+- [x] `scripts/check-staff-catalogue.ts` covers all eight Operations sub-roles. AR, promotions, password, MCP, speed, QA and bundle checks, typecheck and build exit 0; lint has no errors (one warning inside `ui-audit-captures/`).
+- [ ] Sign in as a warehouse and a driver login after deploy (not tried signed in).

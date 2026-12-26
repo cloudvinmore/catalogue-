@@ -115,6 +115,7 @@ Owner → Managers → feature-controlled staff. Internal roles: `super_admin` (
   Empty on insert (or a role change that leaves flags alone) = role defaults. The trigger `app.guard_profile_write` validates keys, applies ceilings and stores the result.
 - Ceilings (SQL `app.effective_permissions`, TS `effectivePermissions` must match; smoke checks parity): view_dp needs view_mrp; create_orders needs view_mrp;
   manage_products needs view_dp; Warehouse/Production departments get no prices, customers or orders; Digital Marketing holds at most `view_mrp` (owner switch, 036), never `view_dp`, customers or orders; manage_team only for managers; `ops_staff` holds nothing but `view_catalogue` and `ops_*`, and no other role (except the owner) holds an `ops_*` key.
+- **Every internal login browses the catalogue** (2026-12-26, no SQL): the "Browse catalogue" switch reads as locked on (`CATALOGUE_REASON`) and `permissionsSchema` saves `view_catalogue: true`, so no screen can turn it off. Every `ops_staff` dock carries Catalogue. `effectivePermissions` and SQL are unchanged. After a change to roles, flags or the dock run `npx tsx scripts/check-staff-catalogue.ts`.
 - Gate with flags, not role lists: `requirePermission` / `authorizePermission` / `canAccess`; RLS uses `app.has_permission(text)`, `app.can_manage_customers()`,
   `app.can_work_orders()`. `app.is_sales_or_admin()` is kept for the order and visit RPCs. Owner-only pages stay `requireRole(['super_admin'])`.
 - Managers write `profiles` with THEIR session (never the service role), so RLS + trigger apply: only `manager_id = auth.uid()`, only TEAM_ROLES, never a flag they lack.
@@ -249,6 +250,7 @@ npm run replace:staff # dry run; `npx tsx scripts/replace-cloud-staff.ts --yes` 
 npx tsx scripts/seed-us-test-data.ts # dry run: US-style TEST customers, quotations, dealers (DL9001-9003) and complaints (ids 5eed2026-...); `--yes` seeds, `--remove --yes` wipes them before go-live. Only when the user asks for either
 npm run clear:dummy-specs # dry run: audits the placeholder description / manufacturer_info / specs in Cloud; `-- --yes` clears them (backup first, availability kept). Only when the user asks for --yes
 npm run dealer:probe # read-only: what a dealer password can reach straight from Supabase (must be nothing)
+npx tsx scripts/check-staff-catalogue.ts # every internal login reaches the catalogue; Operations gets no price (no database)
 npx tsx scripts/check-loose-pieces.ts # pure checks for the loose-piece charge and carton wording (no database)
 npm run cloud:sql    # regenerate supabase/cloud_setup/*.sql from the migrations + seed (no database)
 npx tsx scripts/check-qa-fixes.ts # pure checks for the 2026-12-19 QA fixes (no database)
@@ -651,7 +653,7 @@ Newer than the sections above: where they differ (metric strips, Workspace, B2C 
 - **Bell** (`BellState { due, unread }`): red = `due`, a dot = unread news.
 - **Operations counts come from ONE read**: `loadOpsWork(profile)` (`lib/ops/work.ts`, cached per request) feeds `/ops`, `/ops/jobs` and the Bell. `todo` counts only what the person must finish; planning, on-the-way and other teams' returns are listed beside it. **Never count Operations work anywhere else.** People without a duty are redirected from `/ops/jobs`.
 - **"Now with" on Operations** (`lib/ops/now-with.ts`) reads `complaint_tasks` with the person's own session, so a dispatcher sees only "Repair handled by Service". Do not fill that gap with the service role (rule 5): it needs a column in `ops_list_tasks`.
-- **Drivers**: dock Pickups / Scan / Settings, no product search, no More. `/pickup` keeps the camera closed for them until a tap or `?scan=1`. "Call the office" uses the desk number their own public card already carries (`lib/ops/office-phone.ts`).
+- **Drivers** (catalogue since 2026-12-26): dock Pickups / Catalogue / Scan / Settings, the price-free product search, and More holds Promotions only. `/pickup` keeps the camera closed for them until a tap or `?scan=1`. "Call the office" uses the desk number their own public card already carries (`lib/ops/office-phone.ts`).
 - **Digital Marketing** never receives a colleague's full mobile in the photo queue (`phoneEnds`, `keep_phone`): the server masks it, not the screen.
 - **Watermark**: the diagonal page mark is not drawn over a live camera (`/scan`, `/pickup`); everything else about tracing is unchanged. The Ref prints once per catalogue card.
 - **Settings**: Sign out is last for every role; Company & rules has three groups (Documents, Pricing, Dealers & returns); Home banners is only on the Admin hub. The Admin hub reads live counts by the same rules as the pages it links to, and no price.

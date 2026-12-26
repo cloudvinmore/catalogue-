@@ -356,6 +356,7 @@ export const MARKETING_MRP_LABEL = { label: 'Show MRP', note: 'MRP in the catalo
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
 const OPS_BLOCK_REASON = 'Not available to Operations';
 const DUTY_BLOCK_REASON = 'Only for the Team role';
+export const CATALOGUE_REASON = 'Always on for staff';
 export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
 
 /**
@@ -384,8 +385,10 @@ export function permissionStates(
     else if (key === 'manage_team' && role !== 'manager') reason = 'Only managers can manage a team';
     else if (key === 'manage_media' && !eff.view_catalogue) reason = 'Switch on "Browse catalogue" first';
     else if (holder && !holder[key] && !(key === 'manage_media' && holder.manage_products)) reason = 'Not included in your own permissions';
+    // Every internal login browses the catalogue, so the switch cannot be turned off. One that is somehow off can still be turned on.
+    if (key === 'view_catalogue' && eff.view_catalogue) out[key] = { checked: true, disabled: true, reason: CATALOGUE_REASON };
     // Manage products includes media rights, so the switch reads as on and cannot be turned off on its own.
-    if (key === 'manage_media' && eff.manage_products) out[key] = { checked: true, disabled: true, reason: 'Included with "Manage products"' };
+    else if (key === 'manage_media' && eff.manage_products) out[key] = { checked: true, disabled: true, reason: 'Included with "Manage products"' };
     // "Show MRP" on Digital Marketing: locked for a manager both ways, on and off.
     else if (key === 'view_mrp' && role === 'marketing_staff' && holder && !blocked) out[key] = { checked: eff[key], disabled: true, reason: OWNER_ONLY_REASON };
     else out[key] = { checked: eff[key], disabled: !!reason && !eff[key], reason };

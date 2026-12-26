@@ -53,15 +53,15 @@ const GRAPHICS_JOBS: NavItem[] = [
  * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
  * gets Pending as the second tab, and what no longer fits moves to the top-bar More menu.
- * Drivers: Pickups, Scan, Settings.
+ * Drivers: Pickups, Catalogue, Scan, Settings.
  * INDFURN Team: Home, Catalogue, Scan, Tasks, Account. With the catalogue switched off, Scan opens the pickup scanner for those
  * who handle return pickups and is left out for everyone else.
  */
 export function primaryNav(profile: NavProfile): NavItem[] {
   if (isOpsStaff(profile)) {
     const pickup = can(profile, 'pickup');
-    // A driver: the pickups given to them, the scanner, and their settings. Nothing else is theirs to open from the dock.
-    if (pickup && isOpsDriver(profile)) return [{ ...PICKUP, label: 'Pickups', icon: 'jobs' }, ...(can(profile, 'catalogue') ? [SCAN] : []), ACCOUNT];
+    // A driver: the pickups given to them, the price-free catalogue, the scanner and their settings.
+    if (pickup && isOpsDriver(profile)) return [{ ...PICKUP, label: 'Pickups', icon: 'jobs' }, ...(can(profile, 'catalogue') ? [CATALOGUE, SCAN] : []), ACCOUNT];
     // Production and Support hold no duty and handle no pickups: a Jobs tab there could never have a job in it.
     const jobs = pickup || OPS_DUTIES.some((duty) => profile.permissions[duty]) ? [OPS_JOBS] : [];
     return can(profile, 'catalogue') ? [OPS_HOME, CATALOGUE, { ...SCAN, prefixes: ['/scan', '/pickup'] }, ...jobs, ACCOUNT] : [OPS_HOME, ...(pickup ? [{ ...PICKUP, label: 'Scan' }] : []), ...jobs, ACCOUNT];
@@ -94,7 +94,8 @@ export function primaryNav(profile: NavProfile): NavItem[] {
 
 /** Destinations that do not fit the five dock tabs. Listed in the top-bar More menu, before `manageNav`. */
 export function sideExtraNav(profile: NavProfile): NavItem[] {
-  if (isOpsDriver(profile) && can(profile, 'pickup')) return []; // a driver has the dock, and nothing more
+  // A driver has the dock, and Promotions (price-free for them) behind More: nothing that sells or manages.
+  if (isOpsDriver(profile) && can(profile, 'pickup')) return can(profile, 'catalogue') ? [PROMOTIONS] : [];
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
   if (can(profile, 'catalogue')) {

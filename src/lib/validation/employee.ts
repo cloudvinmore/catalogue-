@@ -81,7 +81,9 @@ export type StaffMediaInput = z.input<typeof staffMediaSchema>;
 export const permissionsSchema = z
   .object(Object.fromEntries(PERMISSIONS.map((k) => [k, z.boolean()])) as Record<Permission, z.ZodBoolean>)
   .partial()
-  .strict();
+  .strict()
+  // Every internal login browses the catalogue: no save of the switches turns it off. Prices keep their own switches.
+  .transform((flags) => ({ ...flags, view_catalogue: true }));
 
 /** Reporting line: a profile id, or '' for nobody. The database checks that it is a manager or the owner. */
 export const managerId = z.union([z.string().uuid(), z.literal('')]).default('');

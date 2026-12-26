@@ -4,7 +4,7 @@ import { ShortlistCount } from '@/components/shortlist';
 import { UnifiedSearch } from '@/components/unified-search';
 import { PresentationControls } from '@/components/presentation-controls';
 import { ConnectionBadge } from '@/components/connection-badge';
-import { canAccess, canHandleReturnPickup, isOpsDriver } from '@/lib/auth/permissions';
+import { canAccess } from '@/lib/auth/permissions';
 import { canOpen, searchRights, workspaceGroups } from '@/lib/nav';
 import { alertScope } from '@/lib/notifications/scope';
 import { BrandMark } from '@/components/top-bar-mark';
@@ -47,8 +47,7 @@ export function TopBar({
         </div>
         <div className="flex shrink-0 items-center sm:gap-1">
           <ConnectionBadge />
-          {/* A driver's screens are pickups and the scanner: no product search. */}
-          {profile.permissions.view_catalogue && !(isOpsDriver(profile) && canHandleReturnPickup(profile)) ? <UnifiedSearch categories={categories} customers={searchRights(profile)} /> : null}
+          {profile.permissions.view_catalogue ? <UnifiedSearch categories={categories} customers={searchRights(profile)} /> : null}
           <ShortlistCount />
           <AlertsBell userId={profile.id} alerts={alertScope(profile).length > 0} note="Know at once when something needs you." />
           <WorkspaceButton groups={workspaceGroups(profile)} />
